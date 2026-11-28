@@ -38,7 +38,9 @@ jobs:
           path: ~/.cache/uv
           key: uv-test-${{ hashFiles('uv.lock') }}
           restore-keys: uv-test-
-      - run: nix develop -c scripts/itest.sh --tier isolated --junitxml=.pytest_cache/junit-isolated.xml --durations=30
+      - run: |
+          nix develop -c scripts/itest.sh --tier isolated -o timeout_method=signal \
+            --junitxml=.pytest_cache/junit-isolated.xml --durations=30
       - name: Upload the JUnit report
         if: ${{ always() }}
         uses: actions/upload-artifact@v7
@@ -61,7 +63,9 @@ jobs:
           path: ~/.cache/uv
           key: uv-test-${{ hashFiles('uv.lock') }}
           restore-keys: uv-test-
-      - run: nix develop -c scripts/itest.sh --tier slow --junitxml=.pytest_cache/junit-slow.xml --durations=30
+      - run: |
+          nix develop -c scripts/itest.sh --tier slow -o timeout_method=signal \
+            --junitxml=.pytest_cache/junit-slow.xml --durations=30
       - name: Upload the JUnit report
         if: ${{ always() }}
         uses: actions/upload-artifact@v7
@@ -112,7 +116,7 @@ jobs:
           mapfile -t args <<<"$out"
           [ -n "${args[0]}" ] || args=()
           for i in $(seq 1 "$FLAKE_REPEATS"); do
-            nix develop -c scripts/itest.sh -- \
+            nix develop -c scripts/itest.sh -- -o timeout_method=signal \
               --junitxml=".pytest_cache/junit-flake-${{ matrix.shard }}-$i.xml" "${args[@]}" || true
           done
       - name: Upload the JUnit reports
@@ -137,7 +141,7 @@ jobs:
           path: junit
       - name: Print the per-test failure counts
         run: |
-          python3 -I - junit >>"$GITHUB_STEP_SUMMARY" <<'PY'
+          python3 -I - junit >"$RUNNER_TEMP/summary.md" <<'PY'
           import collections, glob, os, sys
           import xml.etree.ElementTree as ET
 
@@ -157,3 +161,4 @@ jobs:
               for key, n in sorted(failed.items(), key=lambda kv: (-kv[1], kv[0])):
                   print(f"| {n} | {runs[key]} | {key[0]} | `{key[1]}` |")
           PY
+          tee -a "$GITHUB_STEP_SUMMARY" <"$RUNNER_TEMP/summary.md"
