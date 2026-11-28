@@ -1,0 +1,162 @@
+name: weekly
+
+# Report-only: nothing requires it and the check job of ci.yml does not depend on it.
+# It runs the tiers no other workflow runs and measures flakes. It takes no cluster lock and starts no cluster.
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weekly-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  FLAKE_REPEATS: 3
+
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: DeterminateSystems/nix-installer-action@v23
+      - name: Restore the build download cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/disyard/build
+          key: build-downloads-${{ hashFiles('uv.lock', 'nix/wasm-tools.nix', 'deploy/versions.yaml') }}
+          restore-keys: build-downloads-
+      - name: Restore the uv cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/uv
+          key: uv-test-${{ hashFiles('uv.lock') }}
+          restore-keys: uv-test-
+      - run: |
+          nix develop -c scripts/itest.sh --tier isolated -o timeout_method=signal \
+            --junitxml=.pytest_cache/junit-isolated.xml --durations=30
+      - name: Upload the JUnit report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: junit-weekly-isolated
+          path: .pytest_cache/junit-isolated.xml
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 30
+
+  slow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: DeterminateSystems/nix-installer-action@v23
+      - name: Restore the uv cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/uv
+          key: uv-test-${{ hashFiles('uv.lock') }}
+          restore-keys: uv-test-
+      - run: |
+          nix develop -c scripts/itest.sh --tier slow -o timeout_method=signal \
+            --junitxml=.pytest_cache/junit-slow.xml --durations=30
+      - name: Upload the JUnit report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: junit-weekly-slow
+          path: .pytest_cache/junit-slow.xml
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 30
+
+  shards:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      shards: ${{ steps.shards.outputs.shards }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: shards
+        run: echo "shards=$(scripts/ci-shards.sh)" | tee -a "$GITHUB_OUTPUT"
+
+  flake-sample:
+    needs: shards
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.shards.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: DeterminateSystems/nix-installer-action@v23
+      - name: Restore the build download cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/disyard/build
+          key: build-downloads-${{ hashFiles('uv.lock', 'nix/wasm-tools.nix', 'deploy/versions.yaml') }}
+          restore-keys: build-downloads-
+      - name: Restore the uv cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/uv
+          key: uv-test-${{ hashFiles('uv.lock') }}
+          restore-keys: uv-test-
+      # A repeat that fails must not stop the next one, so the loop keeps going and the report job reads the files.
+      - name: Run the integration tier repeatedly
+        run: |
+          out=$(scripts/ci-shards.sh "${{ matrix.shard }}")
+          mapfile -t args <<<"$out"
+          [ -n "${args[0]}" ] || args=()
+          for i in $(seq 1 "$FLAKE_REPEATS"); do
+            nix develop -c scripts/itest.sh -- -o timeout_method=signal \
+              --junitxml=".pytest_cache/junit-flake-${{ matrix.shard }}-$i.xml" "${args[@]}" || true
+          done
+      - name: Upload the JUnit reports
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: junit-weekly-flake-${{ matrix.shard }}
+          path: .pytest_cache/junit-flake-${{ matrix.shard }}-*.xml
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 30
+
+  report:
+    needs: [isolated, slow, flake-sample]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: junit-weekly-*
+          path: junit
+      - name: Print the per-test failure counts
+        run: |
+          python3 -I - junit >"$RUNNER_TEMP/summary.md" <<'PY'
+          import collections, glob, os, sys
+          import xml.etree.ElementTree as ET
+
+          runs = collections.Counter()
+          failed = collections.Counter()
+          for f in sorted(glob.glob(os.path.join(sys.argv[1], "**", "*.xml"), recursive=True)):
+              for case in ET.parse(f).getroot().iter("testcase"):
+                  key = (os.path.basename(os.path.dirname(f)), f"{case.get('classname')}::{case.get('name')}")
+                  runs[key] += 1
+                  if case.find("failure") is not None or case.find("error") is not None:
+                      failed[key] += 1
+          print("## Weekly failures per test\n")
+          if not failed:
+              print(f"No test failed in {sum(runs.values())} executions.")
+          else:
+              print("| Failed | Runs | Report | Test |\n| ---: | ---: | --- | --- |")
+              for key, n in sorted(failed.items(), key=lambda kv: (-kv[1], kv[0])):
+                  print(f"| {n} | {runs[key]} | {key[0]} | `{key[1]}` |")
+          PY
+          tee -a "$GITHUB_STEP_SUMMARY" <"$RUNNER_TEMP/summary.md"
