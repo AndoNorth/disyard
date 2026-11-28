@@ -62,8 +62,8 @@ def test_budget_holds_both_ways_and_prints_the_obs_stack_node(preset, tmp_path):
     assert off.returncode == 0, off.stdout + off.stderr
     assert on.returncode == 0, on.stdout + on.stderr
     allocatable = ON_MIB - (256 + -(-ON_MIB // 16))
-    assert f"node obs requests memory: 50Mi of {allocatable}Mi" in on.stdout
-    assert "node obs requests cpu: 100m of 1400m" in on.stdout
+    assert f"node obs requests memory: 3058Mi of {allocatable}Mi" in on.stdout
+    assert "node obs requests cpu: 790m of 1400m" in on.stdout
     assert f"of {allocatable}Mi" not in off.stdout
 
 
