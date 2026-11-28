@@ -3,7 +3,11 @@ name = "dsy-migrate"
 version = "0.0.0"
 license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"
-dependencies = ["psycopg[binary]", "pytest"]
+dependencies = ["psycopg[binary]"]
+
+# The fixtures plugin of the package.
+[project.optional-dependencies]
+test = ["pytest"]
 
 [project.entry-points.pytest11]
 dsy_migrate = "dsy_migrate.fixtures"

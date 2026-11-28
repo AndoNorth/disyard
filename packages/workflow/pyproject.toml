@@ -14,7 +14,6 @@ dependencies = [
     "dsy-compile",
     "dsy-events",
     "dsy-eventstore",
-    "dsy-itest",
     "dsy-jobdoc",
     "dsy-jobpatch",
     "dsy-jobstate",

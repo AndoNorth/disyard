@@ -404,8 +404,12 @@ dependencies = [
     { name = "dsy-events" },
     { name = "dsy-storecheck" },
     { name = "pydantic" },
-    { name = "pytest" },
     { name = "pyyaml" },
+]
+
+[package.optional-dependencies]
+test = [
+    { name = "pytest" },
 ]
 
 [package.metadata]
@@ -416,9 +420,10 @@ requires-dist = [
     { name = "dsy-events", editable = "packages/events" },
     { name = "dsy-storecheck", editable = "packages/storecheck" },
     { name = "pydantic" },
-    { name = "pytest" },
+    { name = "pytest", marker = "extra == 'test'" },
     { name = "pyyaml" },
 ]
+provides-extras = ["test"]
 
 [[package]]
 name = "dsy-artifactindex"
@@ -473,23 +478,30 @@ source = { editable = "packages/broker" }
 dependencies = [
     { name = "dsy-compat" },
     { name = "dsy-events" },
-    { name = "dsy-itest" },
     { name = "dsy-jobdoc" },
     { name = "pydantic" },
     { name = "python-qpid-proton" },
     { name = "pyyaml" },
 ]
 
+[package.optional-dependencies]
+test = [
+    { name = "dsy-itest" },
+    { name = "pytest" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "dsy-compat", editable = "packages/compat" },
     { name = "dsy-events", editable = "packages/events" },
-    { name = "dsy-itest", editable = "packages/itest" },
+    { name = "dsy-itest", marker = "extra == 'test'", editable = "packages/itest" },
     { name = "dsy-jobdoc", editable = "packages/jobdoc" },
     { name = "pydantic" },
+    { name = "pytest", marker = "extra == 'test'" },
     { name = "python-qpid-proton", specifier = "==0.40.0" },
     { name = "pyyaml" },
 ]
+provides-extras = ["test"]
 
 [[package]]
 name = "dsy-clusterkit"
@@ -547,7 +559,6 @@ dependencies = [
     { name = "dsy-compile" },
     { name = "dsy-events" },
     { name = "dsy-eventstore" },
-    { name = "dsy-itest" },
     { name = "dsy-jobcheck" },
     { name = "dsy-jobpatch" },
     { name = "dsy-jobstate" },
@@ -580,7 +591,6 @@ requires-dist = [
     { name = "dsy-compile", editable = "packages/compile" },
     { name = "dsy-events", editable = "packages/events" },
     { name = "dsy-eventstore", editable = "packages/eventstore" },
-    { name = "dsy-itest", editable = "packages/itest" },
     { name = "dsy-jobcheck", editable = "packages/jobcheck" },
     { name = "dsy-jobpatch", editable = "packages/jobpatch" },
     { name = "dsy-jobstate", editable = "packages/jobstate" },
@@ -786,14 +796,19 @@ version = "0.0.0"
 source = { editable = "packages/migrate" }
 dependencies = [
     { name = "psycopg", extra = ["binary"] },
+]
+
+[package.optional-dependencies]
+test = [
     { name = "pytest" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "psycopg", extras = ["binary"] },
-    { name = "pytest" },
+    { name = "pytest", marker = "extra == 'test'" },
 ]
+provides-extras = ["test"]
 
 [[package]]
 name = "dsy-obs"
@@ -942,17 +957,22 @@ source = { editable = "packages/storecheck" }
 dependencies = [
     { name = "boto3" },
     { name = "pydantic" },
-    { name = "pytest" },
     { name = "pyyaml" },
+]
+
+[package.optional-dependencies]
+test = [
+    { name = "pytest" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "boto3" },
     { name = "pydantic" },
-    { name = "pytest" },
+    { name = "pytest", marker = "extra == 'test'" },
     { name = "pyyaml" },
 ]
+provides-extras = ["test"]
 
 [[package]]
 name = "dsy-temporal"
@@ -960,7 +980,6 @@ version = "0.0.0"
 source = { editable = "packages/temporal" }
 dependencies = [
     { name = "dsy-events" },
-    { name = "dsy-itest" },
     { name = "dsy-keys" },
     { name = "dsy-servicekit" },
     { name = "opentelemetry-api" },
@@ -969,10 +988,15 @@ dependencies = [
     { name = "temporalio" },
 ]
 
+[package.optional-dependencies]
+test = [
+    { name = "dsy-itest" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "dsy-events", editable = "packages/events" },
-    { name = "dsy-itest", editable = "packages/itest" },
+    { name = "dsy-itest", marker = "extra == 'test'", editable = "packages/itest" },
     { name = "dsy-keys", editable = "packages/keys" },
     { name = "dsy-servicekit", editable = "packages/servicekit" },
     { name = "opentelemetry-api" },
@@ -980,6 +1004,7 @@ requires-dist = [
     { name = "pyyaml" },
     { name = "temporalio" },
 ]
+provides-extras = ["test"]
 
 [[package]]
 name = "dsy-worker"
@@ -1038,7 +1063,6 @@ dependencies = [
     { name = "dsy-compile" },
     { name = "dsy-events" },
     { name = "dsy-eventstore" },
-    { name = "dsy-itest" },
     { name = "dsy-jobdoc" },
     { name = "dsy-jobpatch" },
     { name = "dsy-jobstate" },
@@ -1069,7 +1093,6 @@ requires-dist = [
     { name = "dsy-compile", editable = "packages/compile" },
     { name = "dsy-events", editable = "packages/events" },
     { name = "dsy-eventstore", editable = "packages/eventstore" },
-    { name = "dsy-itest", editable = "packages/itest" },
     { name = "dsy-jobdoc", editable = "packages/jobdoc" },
     { name = "dsy-jobpatch", editable = "packages/jobpatch" },
     { name = "dsy-jobstate", editable = "packages/jobstate" },

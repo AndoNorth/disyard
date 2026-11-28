@@ -72,4 +72,5 @@ def test_wheel_export_of_each_pool_lists_its_extra_only(pool):
     lines |= {line.removeprefix("-e ./packages/") for line in exported.splitlines()}
     assert ("uv" in lines) == (pool == "compile")
     assert ("aggregate" in lines) == (pool == "aggregate")
-    assert {"workflow", "compile", "runtime", "itest", "componentize-py", "psycopg"} <= lines
+    assert {"workflow", "compile", "runtime", "componentize-py", "psycopg"} <= lines
+    assert "itest" not in lines
