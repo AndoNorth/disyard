@@ -9,9 +9,12 @@ dependencies = [
     "pyyaml",
     "dsy-compat",
     "dsy-events",
-    "dsy-itest",
     "dsy-jobdoc",
 ]
+
+# The T1 container helper and the fixture factory of dsy_broker.testing.
+[project.optional-dependencies]
+test = ["dsy-itest", "pytest"]
 
 [build-system]
 requires = ["hatchling"]

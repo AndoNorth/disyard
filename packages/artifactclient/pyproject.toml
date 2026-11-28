@@ -6,13 +6,16 @@ requires-python = ">=3.13,<3.14"
 dependencies = [
     "boto3",
     "pydantic",
-    "pytest",
     "pyyaml",
     "dsy-artifactindex",
     "dsy-compat",
     "dsy-events",
     "dsy-storecheck",
 ]
+
+# The fixtures plugin of the package.
+[project.optional-dependencies]
+test = ["pytest"]
 
 [project.entry-points.pytest11]
 dsy_artifactclient = "dsy_artifactclient.testing"
