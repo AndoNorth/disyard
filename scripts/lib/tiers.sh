@@ -1,7 +1,8 @@
 # Sourced by the scripts that run pytest. The test tiers, each a pytest marker expression.
 # Every marker registered in pyproject.toml has a row here, which scripts/tiers.test.sh checks.
 # The unit tier is the default run, so it leaves out the tiers that need containers, a cluster or a long wait.
-# The isolated and cluster expressions name their marker on purpose: the fixtures that deselect those tests read the expression.
+# The isolated, cluster and slow expressions name their marker on purpose: GATED in dsy_itest.fixtures deselects those
+# tests unless the expression asks for them.
 
 declare -A TIER_EXPR=(
     [unit]='not integration and not slow and not e2e'

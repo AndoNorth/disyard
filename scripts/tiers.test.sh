@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Self-test for lib/tiers.sh: every marker registered in pyproject.toml has a tier row, a marker without one fails, the unit
-# tier keeps its expression, and an unknown tier is refused. TIERS_PYPROJECT points the marker read at another file.
+# tier keeps its expression, the gated tiers select their marker by name, and an unknown tier is refused. TIERS_PYPROJECT points the marker read at another file.
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -30,6 +30,11 @@ for m in integration slow e2e; do
     [[ " ${tier_pytest_args[1]} " == *" not $m "* || "${tier_pytest_args[1]}" == *" not $m" ]] || fail "the unit tier does not leave out $m"
 done
 ok "the unit tier leaves out integration, slow and e2e"
+
+for m in isolated cluster slow e2e; do
+    [ "${TIER_EXPR[$m]}" = "$m" ] || fail "the $m tier does not select $m by name"
+done
+ok "the isolated, cluster, slow and e2e tiers select their marker by name"
 
 rc=0
 (tier_args nonsense) 2>/dev/null || rc=$?
