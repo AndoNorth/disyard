@@ -10,12 +10,12 @@ ROOT = Path(__file__).resolve().parents[2]
 PRESETS = ["ci", "dev", "soak"]
 
 
-def budget(preset, modules=None):
+def budget(preset, modules=None, root=ROOT):
     env = {**os.environ}
     if modules is not None:
         env["DSY_MODULES_DIR"] = str(modules)
-    script = ROOT / "scripts/cluster/budget.sh"
-    return subprocess.run([script, preset], cwd=ROOT, env=env, capture_output=True, text=True)
+    script = root / "scripts/cluster/budget.sh"
+    return subprocess.run([script, preset], cwd=root, env=env, capture_output=True, text=True)
 
 
 def module(root, name, namespace, memory, tiltfile=""):
@@ -52,15 +52,11 @@ def test_ci_infra_node_figures():
     assert "dispatch (reserve)" not in run.stdout
 
 
-def test_infra_node_of_5120_mib_is_over():
-    target = ROOT / "deploy/presets/ci.yaml"
-    original = target.read_text()
-    try:
-        main = original.replace("memory_mib: 11904", "memory_mib: 10880")
-        target.write_text(main.replace("memory_mib: 6144", "memory_mib: 5120"))
-        run = budget("ci")
-    finally:
-        target.write_text(original)
+def test_infra_node_of_5120_mib_is_over(tree_copy):
+    target = tree_copy / "deploy/presets/ci.yaml"
+    main = target.read_text().replace("memory_mib: 11904", "memory_mib: 10880")
+    target.write_text(main.replace("memory_mib: 6144", "memory_mib: 5120"))
+    run = budget("ci", root=tree_copy)
     assert run.returncode == 1
     assert "node infra requests memory: 5194Mi of 4544Mi, OVER by 650Mi" in run.stdout
 

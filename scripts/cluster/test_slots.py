@@ -9,9 +9,9 @@ ROOT = Path(__file__).resolve().parents[2]
 PRESETS = ["ci", "dev", "soak"]
 
 
-def slots(preset):
+def slots(preset, root=ROOT):
     return subprocess.run(
-        [ROOT / "scripts/cluster/slots.sh", preset], cwd=ROOT, capture_output=True, text=True
+        [root / "scripts/cluster/slots.sh", preset], cwd=root, capture_output=True, text=True
     )
 
 
@@ -23,30 +23,22 @@ def test_slots_have_requests_equal_to_limits(preset):
         assert f"slot {pool}:" in run.stdout
 
 
-def test_unequal_requests_are_refused():
-    target = ROOT / "deploy/presets/slots/ci.yaml"
-    original = target.read_text()
-    try:
-        target.write_text(
-            original.replace(
-                'requests: {cpu: "1", memory: 1Gi}', 'requests: {cpu: "1", memory: 512Mi}', 1
-            )
+def test_unequal_requests_are_refused(tree_copy):
+    target = tree_copy / "deploy/presets/slots/ci.yaml"
+    target.write_text(
+        target.read_text().replace(
+            'requests: {cpu: "1", memory: 1Gi}', 'requests: {cpu: "1", memory: 512Mi}', 1
         )
-        run = slots("ci")
-    finally:
-        target.write_text(original)
+    )
+    run = slots("ci", tree_copy)
     assert run.returncode == 1
     assert "differs from limit" in run.stderr
 
 
-def test_slot_that_fits_the_allocatable_but_not_after_daemons_is_refused():
+def test_slot_that_fits_the_allocatable_but_not_after_daemons_is_refused(tree_copy):
     # 1,160 MiB fits the 1,184 MiB allocatable but not the 1,134 MiB left after daemons.
-    target = ROOT / "deploy/presets/slots/ci.yaml"
-    original = target.read_text()
-    try:
-        target.write_text(original.replace("memory: 1Gi", "memory: 1160Mi"))
-        run = slots("ci")
-    finally:
-        target.write_text(original)
+    target = tree_copy / "deploy/presets/slots/ci.yaml"
+    target.write_text(target.read_text().replace("memory: 1Gi", "memory: 1160Mi"))
+    run = slots("ci", tree_copy)
     assert run.returncode == 1
     assert "DOES NOT FIT" in run.stdout
