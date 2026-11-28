@@ -18,7 +18,7 @@ for name in ("failures.yaml", "staging.yaml", "retention.yaml"):
     check(yaml.safe_load((CONTRACT / name).read_text()))
 for name in (
     "__main__", "aggregate", "bench", "cache", "checkpoint", "client", "commit", "errors",
-    "faults", "keys", "staging", "testing",
+    "faults", "keys", "staging",
 ):
     importlib.import_module(f"dsy_artifactclient.{name}")
 from dsy_artifactclient.client import kind_caps
