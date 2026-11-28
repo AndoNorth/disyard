@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: itest.sh [--tier <name>] [domain | -- pytest-args...]
+# Usage: itest.sh [--tier <name>] [domain | [--] pytest-args...]
 # Integration tests, or the tests of another tier of scripts/lib/tiers.sh, optionally limited to packages/<domain> or by pytest arguments.
 # pytest exit 5 (nothing collected) is success, and exit 4 is a refusal: the T1 lock wait ran out.
 set -euo pipefail
@@ -21,6 +21,7 @@ tier_args "$tier" || exit
 case "${1:-}" in
     "") target=() ;;
     --) target=("${@:2}") ;;
+    -*) target=("$@") ;;
     *) target=("packages/$1") ;;
 esac
 

@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import textwrap
+from types import SimpleNamespace
 
 import pytest
 from dsy_itest import session
@@ -85,14 +86,19 @@ def test_the_canary_image_is_pinned_by_digest():
 def test_two_sessions_that_each_want_two_never_hold_one_file_while_waiting(lock_dir, monkeypatch):
     held = session._acquire_locks("run-a", 1, timeout=1)
     seen = []
+    now = [0.0]
 
     def sleep(seconds):
         # A waiter that holds nothing leaves the second file free for anyone else to take.
         seen.append(session._acquire_locks("probe", 1, timeout=0))
         for fd in seen[-1].values():
             os.close(fd)
+        now[0] += seconds
 
-    monkeypatch.setattr(session.time, "sleep", sleep)
+    # A clock that moves only when the waiter sleeps, so a slow runner cannot end the wait early.
+    monkeypatch.setattr(
+        session, "time", SimpleNamespace(monotonic=lambda: now[0], sleep=sleep), raising=True
+    )
     try:
         with pytest.raises(LockTimeout):
             session._acquire_locks("run-b", 2, timeout=0.05)

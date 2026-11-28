@@ -1,10 +1,10 @@
-"""An isolated test is deselected, never skipped, unless the marker expression asks for it."""
+"""A gated test is deselected, never skipped, unless the marker expression asks for its marker."""
 
 import subprocess
 import sys
 
 import pytest
-from dsy_itest.fixtures import names_isolated
+from dsy_itest.fixtures import names
 
 SAMPLE = """
 import pytest
@@ -58,11 +58,31 @@ def test_isolated_deselect_collects_the_sample_when_named(sample, expression):
         ("integration", False),
         ("not integration", False),
         ("not isolated", False),
+        ("not (isolated or integration)", False),
         ("integration and not isolated", False),
         ("isolated", True),
         ("not integration or isolated", True),
         ("(isolated)", True),
+        ("not not isolated", True),
     ],
 )
-def test_isolated_deselect_reads_the_expression(expression, named):
-    assert names_isolated(expression) is named
+def test_names_reads_the_parsed_expression(expression, named):
+    assert names(expression, "isolated") is named
+
+
+def test_names_asks_for_the_marker_given():
+    assert names("cluster or slow", "slow") and not names("cluster or slow", "isolated")
+
+
+def test_names_leaves_a_malformed_expression_to_pytest():
+    with pytest.raises(SyntaxError):
+        names("isolated and", "isolated")
+
+
+@pytest.mark.parametrize("marker", ["cluster", "slow"])
+def test_every_gated_marker_is_deselected_unless_named(tmp_path, marker):
+    (tmp_path / "test_gated.py").write_text(
+        f"import pytest\n\n@pytest.mark.{marker}\ndef test_gated():\n    pass\n"
+    )
+    assert "1 deselected" in run(tmp_path).stdout
+    assert "1 passed" in run(tmp_path, "-m", marker).stdout
