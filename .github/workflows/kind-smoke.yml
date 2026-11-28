@@ -53,6 +53,8 @@ jobs:
           sysctl fs.inotify.max_user_instances fs.inotify.max_user_watches
           sudo sysctl -w fs.inotify.max_user_instances=1280 fs.inotify.max_user_watches=655360
       - run: nix develop -c just up
+      - name: Placement reader against the API server
+        run: nix develop -c scripts/test.sh -m cluster packages/placement
       - name: Export cluster logs
         if: ${{ failure() }}
         run: nix develop -c kind export logs --name dsy "$RUNNER_TEMP/cluster-logs"
