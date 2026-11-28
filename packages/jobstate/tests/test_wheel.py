@@ -28,7 +28,7 @@ assert set(schema["properties"]) == set(JobRow.model_fields)
 
 @pytest.fixture(scope="module")
 def clean_python(tmp_path_factory) -> Path:
-    return clean_venv(tmp_path_factory, ("dsy-jobstate", "dsy-events", "dsy-keys"))
+    return clean_venv(tmp_path_factory, ("dsy-jobstate", "dsy-keys"))
 
 
 def test_a_wheel_in_a_clean_venv_reads_its_contract_files_and_matches_its_model(

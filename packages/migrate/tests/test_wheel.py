@@ -17,7 +17,7 @@ assert [m.name for m in discover()] == ["0001_fixture_item.sql", "0002_fixture_n
 
 @pytest.fixture(scope="module")
 def clean_python(tmp_path_factory) -> Path:
-    return clean_venv(tmp_path_factory, ("dsy-migrate", "dsy-itest"), [FIXTURE])
+    return clean_venv(tmp_path_factory, ("dsy-migrate",), [FIXTURE])
 
 
 def test_wheel_finds_the_migrations_of_an_installed_package(clean_python, tmp_path):
