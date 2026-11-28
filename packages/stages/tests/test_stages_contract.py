@@ -21,14 +21,22 @@ def emitted(stages: dict, name: str) -> set[str]:
 
 
 def test_vectors_keep_their_result():
-    vectors = ROOT / "scripts/verify/cluster/lib/vectors.sh"
-    run = subprocess.run(
-        [vectors, "contracts/stages", "contracts/stages/stages.yaml"],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-    )
-    assert run.returncode == 0, run.stdout + run.stderr
+    contract = ROOT / "contracts/stages"
+    version = (contract / "VERSION").read_text().strip()
+    assert f"Version: {version}" in (contract / "README.md").read_text().splitlines()
+    for path in [*sorted((contract / "vectors/valid").glob("*.yaml")), TABLE]:
+        check(yaml.safe_load(path.read_text()))
+    for path in sorted((contract / "vectors/invalid").glob("*/*.yaml")):
+        with pytest.raises(Invalid) as raised:
+            check(yaml.safe_load(path.read_text()))
+        assert raised.value.reason == path.parent.name, path
+    script = contract / "check.sh"
+    valid = subprocess.run([script, TABLE], capture_output=True, text=True)
+    assert valid.returncode == 0, valid.stderr
+    invalid = next((contract / "vectors/invalid/unknown-type").glob("*.yaml"))
+    refused = subprocess.run([script, invalid], capture_output=True, text=True)
+    assert refused.returncode == 1
+    assert "reason: unknown-type:" in refused.stderr
 
 
 def test_pinned_table_loads_and_names_the_six_stages_and_their_sources():
