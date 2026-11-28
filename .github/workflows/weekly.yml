@@ -6,8 +6,6 @@ on:
   schedule:
     - cron: "17 3 * * 1"
   workflow_dispatch:
-  push:
-    branches: [fm/wft-ci4]
 
 permissions:
   contents: read
