@@ -5,7 +5,6 @@ A full store has its own module, because the volume that fills holds only one bu
 """
 
 import hashlib
-import subprocess
 import time
 
 import pytest
@@ -22,6 +21,7 @@ from dsy_artifactclient.errors import (
     StoreUnavailable,
 )
 from dsy_events.models import ProducerRef
+from dsy_itest.session import Container
 from dsy_storecheck.fixtures import running
 from dsy_storecheck.s3 import Creds, dump_credentials
 
@@ -133,7 +133,7 @@ def test_a_missing_declared_output_gives_output_missing(role, scratch):
 
 def test_a_stopped_store_gives_store_unavailable_within_the_deadline(seaweed, kept):
     client = ArtifactClient(seaweed.endpoint, seaweed.credentials["aggregate"])
-    subprocess.run(["docker", "stop", seaweed.container_id], capture_output=True, check=True)
+    Container(seaweed.container_id, "seaweedfs", {}).stop()
     began = time.monotonic()
     with pytest.raises(StoreUnavailable) as down:
         client.get_bytes(kept, LIMIT, deadline=DEADLINE)

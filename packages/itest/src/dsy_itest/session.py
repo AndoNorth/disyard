@@ -211,6 +211,30 @@ class Container:
             )
         return run
 
+    def stop(self) -> None:
+        """Stops the container, which keeps its file system and its published ports."""
+        _docker("stop", self.id)
+
+    def start(self) -> None:
+        """Starts a stopped container again on the same host ports."""
+        _docker("start", self.id)
+
+    def pause(self) -> None:
+        """Freezes every process of the container, so its ports stay open and nothing answers."""
+        _docker("pause", self.id)
+
+    def resume(self) -> None:
+        _docker("unpause", self.id)
+
+    @contextmanager
+    def paused(self):
+        """Freezes the container for the block, and resumes it even when the block fails."""
+        self.pause()
+        try:
+            yield
+        finally:
+            self.resume()
+
     def wait_ready(self, k: int, timeout: float = 60) -> None:
         """Waits until the loopback port of index k accepts a TCP connection."""
         deadline = time.monotonic() + timeout

@@ -6,7 +6,6 @@ played by the guarded move that admission's claim makes.
 """
 
 import asyncio
-import subprocess
 import threading
 import time
 import uuid
@@ -46,10 +45,10 @@ class Server:
         return f"127.0.0.1:{self.container.host_ports[0]}"
 
     def stop(self) -> None:
-        subprocess.run(["docker", "stop", self.container.id], check=True, capture_output=True)
+        self.container.stop()
 
     def start(self) -> None:
-        subprocess.run(["docker", "start", self.container.id], check=True, capture_output=True)
+        self.container.start()
         self.container.wait_ready(0)
 
 
