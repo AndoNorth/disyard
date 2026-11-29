@@ -1,41 +1,42 @@
 ---
 name: Lane issue
 about: One unit of work from an approved epic breakdown spec
-title: "[#N][lane] <verb phrase>"
+title: "[#N][lane X] <verb phrase>"
 ---
 
 <!--
-Labels: epic:N, lane:<x>, tier:T0|T1|T2
-Parent: #N
+Labels: epic:N, lane:<x>, tier:T0|T1|T2, and phase:N when the lane has a phase.
 Spec: docs/delivery/epics/NN-<slug>.md#<anchor>
-Acceptance criteria rules: each one names a command or test and an observable result.
-"Works" and "is documented" are not criteria.
-A criterion that cannot run yet says which tier it waits for, and the issue is blocked or split, never weakened.
 -->
+
+## Parent and phase
+
+<!-- Parent: #N. Optional second line: Phase: N, tracked in the parent epic's Status and gates. -->
 
 ## Scope
 
-<what, in 2 to 5 lines>
+<!-- What, in 2 to 5 lines. -->
 
 ## Owns (exclusive)
 
-<path globs. Touching a path outside this list means stop and comment>
+<!-- Path globs. Touching a path outside this list means stop and comment. -->
 
 ## Consumes / produces
 
-<contract versions consumed, stubs used, contract or artifact produced with its path>
+<!-- Contract versions consumed, stubs used, contract or artifact produced with its path. -->
 
 ## Acceptance criteria (each is observable)
 
+<!--
+Each criterion names its command or test and an observable result. "Works" and "is documented" are not criteria.
+A criterion that cannot run yet says which tier it waits for, and the issue is blocked or split, never weakened.
+-->
+
 - [ ] <criterion, with the command or test that shows it>
-
-## Verifier
-
-<named test file or command>
 
 ## Needs / blocks
 
-<issue links, merge order within the lane>
+<!-- Issue links, merge order within the lane. -->
 
 ## Done means
 
