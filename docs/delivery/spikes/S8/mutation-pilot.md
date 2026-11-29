@@ -89,3 +89,23 @@ The same holds for 16, 18 and 19 with an unknown job class.
   The last one is the only survivor that could change who is admitted, so it is the first test to write.
 - Line coverage did not predict the gap, so a weekly mutation run is the better report for this kind of module.
 - No test was edited or deleted for this result.
+
+## After the tests of 2026-11-29
+
+Run: https://github.com/AndoNorth/disyard/actions/runs/46244684169 (workflow_dispatch of `weekly` from the branch that adds the tests, job `mutation`).
+Only tests were added, none edited or deleted.
+
+| Module | Killed | Survived | Timeout | Total | Score | Survivors before |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `dsy_workflow/failures` | 254 | 3 | 0 | 257 | 98.8% | 7 |
+| `dsy_workflow/budgets` | 31 | 0 | 0 | 31 | 100.0% | 0 |
+| `dsy_dispatchapi/control_table` | 189 | 0 | 0 | 189 | 100.0% | 10 |
+| `dsy_admission/policy` | 191 | 2 | 1 | 194 | 98.5% | 10 (8 survived, 2 timeout) |
+
+Survivors went from 25 to 6, and what is left needs no test:
+
+- `failures` 182, 183 and 184 are the equivalent mutants named above.
+- `policy` `plan_mutmut_33` and `plan_mutmut_89` are equivalent too, which corrects the table above: they change `opens=False` to `opens=None`, and `fits` and `take` read `opens` only as truthy, so `None` behaves as `False`.
+  The tests that grant a resume at a full open cap, and a resume before a new job with one open slot left, kill `opens=True`, the change that would alter who is admitted.
+- `policy` `plan_mutmut_62` still times out: `queue or fits(...)` grants a queue that does not fit, forever, so the first test that reaches it hangs before any assertion runs.
+  The test of a tenant without a queue kills it by assertion when run alone.
