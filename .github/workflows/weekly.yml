@@ -74,6 +74,84 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+  mutation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: DeterminateSystems/nix-installer-action@v23
+      - name: Restore the uv cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/uv
+          key: uv-test-${{ hashFiles('uv.lock') }}
+          restore-keys: uv-test-
+      # mutmut and pytest-cov come in through uv --with, so neither is in uv.lock or in any dependency of check.
+      # The mutated copy must shadow the installed package, which an editable install would not allow, so the run uses
+      # its own non-editable environment, and each module runs from a staging directory with a plain src layout.
+      - name: Mutate the four pilot modules
+        run: |
+          nix develop -c bash -euo pipefail -s <<'SH'
+          repo=$PWD
+          work=$RUNNER_TEMP/mutation-pilot
+          mkdir -p "$work"
+          export UV_PROJECT_ENVIRONMENT=$work/venv
+          uv sync --frozen --no-editable
+          ln -s "$repo/scripts" "$work/venv/scripts"
+          mm() { env PYTHONPATH=src uv run --frozen --no-editable --project "$repo" --with mutmut mutmut "$@"; }
+          echo "## Mutation pilot" >>"$GITHUB_STEP_SUMMARY"
+          echo "| Module | Killed | Survived | Timeout | Total | Score |" >>"$GITHUB_STEP_SUMMARY"
+          echo "| --- | ---: | ---: | ---: | ---: | ---: |" >>"$GITHUB_STEP_SUMMARY"
+          : >"$work/survivors.md"
+          for spec in workflow:failures:test_failures.py workflow:budgets:test_budgets.py \
+                      dispatchapi:control_table:test_control_table.py admission:policy:test_policy.py; do
+            IFS=: read -r pkg mod tests <<<"$spec"
+            dir=$work/$pkg-$mod
+            mkdir -p "$dir/src"
+            cp -rL "packages/$pkg/src/dsy_$pkg" "$dir/src/"
+            cp -rL "packages/$pkg/tests" "$dir/tests"
+            cp pyproject.toml "$dir/pyproject.toml"
+            cat >"$dir/setup.cfg" <<CFG
+          [mutmut]
+          source_paths=src/dsy_$pkg/$mod.py
+          also_copy=
+              src/dsy_$pkg/
+              tests/
+              pyproject.toml
+          pytest_add_cli_args_test_selection=tests/$tests
+          pytest_add_cli_args=-m
+              not integration and not slow and not e2e
+          CFG
+            (
+              cd "$dir"
+              mm run || true
+              mm export-cicd-stats
+              python3 -I - "dsy_$pkg/$mod" <<'PY' >>"$GITHUB_STEP_SUMMARY"
+          import json, sys
+          s = json.load(open("mutants/mutmut-cicd-stats.json"))
+          score = 100 * s["killed"] / s["total"] if s["total"] else 0
+          print(f"| `{sys.argv[1]}` | {s['killed']} | {s['survived']} | {s['timeout']} | {s['total']} | {score:.1f}% |")
+          PY
+              mm results | sed -n 's/^ *\(.*\): \(survived\|timeout\)$/\1/p' >survivors.txt
+              {
+                echo; echo "### Survivors of dsy_$pkg/$mod"
+                while read -r m; do echo '```diff'; mm show "$m"; echo '```'; done <survivors.txt
+              } >>"$work/survivors.md"
+            )
+          done
+          cat "$work/survivors.md" >>"$GITHUB_STEP_SUMMARY"
+          cat "$GITHUB_STEP_SUMMARY"
+          SH
+      - name: Measure coverage of the same packages
+        run: |
+          {
+            echo; echo "## Coverage of the same packages"; echo '```'
+            nix develop -c uv run --frozen --with pytest-cov pytest -m "not integration and not slow and not e2e" \
+              --cov=dsy_workflow --cov=dsy_dispatchapi --cov=dsy_admission --cov-report=term \
+              packages/workflow/tests packages/dispatchapi/tests packages/admission/tests || true
+            echo '```'
+          } 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+
   shards:
     runs-on: ubuntu-latest
     timeout-minutes: 5
