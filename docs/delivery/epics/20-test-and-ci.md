@@ -570,7 +570,64 @@ Estimates of effort, from the sizes: 3 XS, 8 S and 6 M issues, which is about tw
 
 ## 12. Closure (filled at close)
 
-Commit, CI run url, what the numbers of section 3 became, what moved to which epic.
+All 16 lane and spike issues (#737 to #752) are closed.
+The exit test of section 9.2 ran on 2026-11-29, by a worker who wrote none of the lanes, on `main` at `050c38c69c9ab7e63407d3018a78263405772736`.
+The CI run of that commit is https://github.com/AndoNorth/disyard/actions/runs/46244523965 (`check` green).
+The evidence of each row is pasted in the pull request that filled this section.
+
+### 12.1 Exit test result
+
+| # | Result | Evidence |
+| --- | --- | --- |
+| 1 | Differs, explained | The four commands print 4,023 + 820 + 45 + 7 = 4,895 of the 4,913 tests a bare `pytest --collect-only` finds. The 18 left are the 9 `e2e` and 9 `cluster` tests, which have their own tiers and are in none of the four commands. |
+| 2 | Pass | `scripts/tiers.test.sh` exits 1 (`marker 'throwaway' has no tier row`) after the marker is added, 0 after it is removed. |
+| 3 | Pass for `scripts`, fail as written | `grep -rn 'not integration' scripts` prints only `scripts/lib/tiers.sh`. Over `docs` it also prints 11 lines of epic specs (this file, `01-dev-environment.md`, `03-envelope.md`), which quote the old expression. The `docs` grep of DOC-1, `not integration and not slow`, still prints 2 lines of this file (3.1 and the DOC-1 criteria). |
+| 4 | Fail | Over the last three `ci` runs on `main` the slowest job is 1.22x, 1.14x and 1.16x the mean (limit 1.15x), and the `rest` unit step is 432 s, 324 s and 408 s against the 389 s measured. Only one of the three is below it. See 12.2. |
+| 5 | Not yet runnable | `weekly.yml` is on `main` but its first scheduled run is Monday 2026-11-30 03:17 UTC. There is no run of the previous week. The `workflow_dispatch` runs so far are on feature branches. |
+| 6 | Partial | A 400 s sleeping test under `-n auto` fails at 301.6 s (limit 310 s) as a crashed worker. No stack dump appears in the pytest output, and a 20 s diagnostic run under `-n auto -s` shows none either, because the thread method dumps from the xdist worker, whose stderr pytest does not forward. |
+| 7 | Pass | `docs/delivery/spikes/S8/xdist-integration.md` states `Fail`: `n2` saves 0.5%, `n2split` saves 26.0% against the 30% line and still errors in every run. No follow-up issue is filed, as the spike says. |
+| 8 | Pass for the runtime closure, fail as written | `uv tree --package` of `dsy-workflow` and `dsy-dispatchapi` lists neither. `dsy-migrate`, `dsy-broker` and `dsy-temporal` list `pytest` or `dsy-itest` only as `(extra: test)`. `uv export --no-dev` of all five lists neither. |
+| 9 | Pass | The `kind-smoke` run 46243344128 on `main` passed the three `cluster` tests of `packages/placement/tests/kube/test_conformance.py` (`3 passed`). Its log prints no test names, so the three are named from `scripts/test.sh -m cluster packages/placement --collect-only`. |
+| 10 | Pass | Every `just` name and every script in the three pages exists, `scripts/check-links.sh` exits 0, and the times of the ladder are within 20% of the last three runs (largest gap: `rest` unit, +19%). |
+
+Rows 3, 4, 6 and 8 miss as written, row 5 cannot be run yet, and row 1 differs in a way the tier table explains.
+None was fixed here.
+
+### 12.2 The numbers of section 3
+
+The before is run 45460852877 of section 3.2 (`main`, 4-core hosted runners).
+The after is the mean of the last three `ci` runs on `main`, 46244523965, 46243344133 and 46241459616, read from the `passed ... in` summary line of each shard's two pytest steps and from the job durations of the API.
+Hosted runners vary: the same shard moved by up to 120 s between these three runs.
+
+| Measure | Before | After (three runs) |
+| --- | --- | --- |
+| Unit tests collected | 3,766 (59 skip) | 4,023 (CI shards add up to the same 4,023) |
+| Integration tests collected | 788 | 820 |
+| `isolated`, `slow` | 37, 6 | 45, 7 |
+| `seam`, `pair`, `cluster`, `e2e` | not tiers | 38, 282, 9, 9 |
+| All tests | 4,597 | 4,913 |
+| Unit step, sum of the six shards | 732 s | 778 s, 644 s, 733 s (mean 718 s) |
+| Unit step, slowest shard (`rest`) | 389 s | 432 s, 324 s, 408 s (mean 388 s) |
+| Integration step, sum of the six shards | 2,612 s | 2,617 s, 2,534 s, 2,657 s (mean 2,603 s) |
+| Slowest `test` job, the wall time of `ci` | 714 s | 756 s, 665 s, 721 s (mean 714 s) |
+| Slowest job over the mean job | not recorded | 1.22, 1.14, 1.16 |
+| Sum of the six job times | 3,678 s | 3,708 s, 3,508 s, 3,737 s (mean 3,651 s) |
+| Unit tier, local, `scripts/test.sh`, 8 cores | 157.6 s, 3,707 passed, 59 skipped (`dc51212` exported with `git archive`) | 159.7 s, 3,969 passed, 54 skipped (`050c38c6`) |
+| Required check, scheduled run, per-test timeout, JUnit and slowest 30 per shard | none | `check` job, `weekly.yml`, 300 s, both published |
+| `main` runs in the last three | 95 of 100 green | 3 of 3 green |
+
+The 11 to 13 minutes of `ci` did not move: the slowest job is 11 to 12.6 minutes after, and the mean of the three slowest jobs equals the 714 s before.
+The unit step did not get faster either, and the 30% target of the xdist spike (#746) was missed and is documented as negative.
+The unit tier is no longer set by one file, but `rest` is still the slowest job in all three runs and its unit step swings between 324 s and 432 s.
+The pass counts of the three runs are equal: 4,023 unit and 820 integration, with no failure, skip or `xfail`.
+The local unit run is not a clean comparison: the load average was 0.2 at the start of the after run and 7.4 at the start of the before run, and each was run once.
+
+### 12.3 Where things moved
+
+- The `rest` unit step above the 389 s measured, the 1.15x balance, the missing stack dump of row 6 and the `docs` quotations of the old expression are left open for the captain to schedule.
+- The first scheduled run of `weekly.yml` closes row 5, and the promotion of the isolated tier to a pull request shard waits for four of them (section 10).
+- Tests the pilots find missing are filed against the package that owns the code (section 10).
+- The e2e suite stays with #17 pass 2 (issue #682), failure scenarios with epic #15, and load and soak with epics #14 and #16.
 
 ## References
 
