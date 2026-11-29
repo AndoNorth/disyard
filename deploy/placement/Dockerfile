@@ -10,7 +10,7 @@ RUN --network=none --mount=type=bind,source=dists,target=/tmp/dists \
     pip install --no-cache-dir --no-deps --require-hashes --no-index --find-links /tmp/dists \
     -r /tmp/build/requirements.txt
 COPY wheels /tmp/build/wheels
-RUN pip install --no-cache-dir --no-deps --no-index /tmp/build/wheels/*.whl && pip check && rm -rf /tmp/build
+RUN pip install --no-cache-dir --no-deps --no-index /tmp/build/wheels/*.whl && pip check && pip uninstall -y pip && rm -rf /tmp/build
 ENV PYTHONUNBUFFERED=1
 USER 65532:65532
 ENTRYPOINT ["python", "-m", "dsy_placement"]

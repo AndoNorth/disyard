@@ -1,152 +1,87 @@
 # Accepted vulnerabilities. Every entry needs a statement saying why it cannot be fixed now and an expired_at date,
 # after which the finding fails the scan again. Most entries come from the python base image the services build on.
 vulnerabilities:
-  - id: CVE-2025-47273
-    statement: >-
-      Listed by vendor.txt of the pip in the python base image, which no service runs. The newest
-      python:3.13-slim-trixie still vendors it. Bump the base in deploy/versions.yaml once pip vendors the
-      fix, then drop the entry.
-    expired_at: 2027-01-15
   - id: CVE-2025-69720
     statement: >-
-      No fixed Debian package exists yet. The package comes from the python base image, and the service
-      does not run the affected tool or code path. Recheck on the next base image bump and drop the entry
-      once Debian ships a fix.
+      Debian 13 has published no fixed package yet. The flaw is in the infocmp binary of ncurses-bin (libncursesw6,
+      libtinfo6, ncurses-base). No service runs infocmp or any shell, and the entrypoint is python -m of the service
+      package.
     expired_at: 2027-02-15
-  - id: CVE-2026-103111
-    statement: >-
-      Debian has published a fix that the pinned python base image does not carry yet, and the newest
-      python:3.13-slim-trixie still lacks it. Bump the base in deploy/versions.yaml when a rebuilt tag
-      carries the fix, then drop the entry.
-    expired_at: 2027-01-15
   - id: CVE-2026-107494
     statement: >-
-      No fixed Debian package exists yet. The package comes from the python base image, and the service
-      does not serve QUIC, which is the only affected code path. Recheck on the next base image bump and drop the
-      entry once Debian ships a fix.
+      Debian 13 has published no fixed package yet. The flaw is in the OpenSSL QUIC stack (libssl3t64, openssl,
+      openssl-provider-legacy). The services use Python ssl over TCP, and Python does not expose OpenSSL QUIC, so no
+      QUIC endpoint exists.
     expired_at: 2027-02-15
-  - id: CVE-2026-109518
-    statement: >-
-      Debian has published a fix that the pinned python base image does not carry yet, and the newest
-      python:3.13-slim-trixie still lacks it. Bump the base in deploy/versions.yaml when a rebuilt tag
-      carries the fix, then drop the entry.
-    expired_at: 2027-01-15
-  - id: CVE-2026-114613
-    statement: >-
-      Listed by vendor.txt of the pip in the python base image, which no service runs. The newest
-      python:3.13-slim-trixie still vendors it. Bump the base in deploy/versions.yaml once pip vendors the
-      fix, then drop the entry.
-    expired_at: 2027-01-15
   - id: CVE-2026-119373
     statement: >-
-      No fixed Debian package exists yet. The package comes from the python base image, and the service
-      does not run the affected tool or code path. Recheck on the next base image bump and drop the entry
-      once Debian ships a fix.
+      Debian 13 has published no fixed package yet. The flaw is in the FTS5 extension of libsqlite3-0, which only
+      Python's sqlite3 module loads. No package of this repository imports sqlite3, and no service opens an SQLite
+      database.
     expired_at: 2027-02-15
   - id: CVE-2026-119374
     statement: >-
-      No fixed Debian package exists yet. The package comes from the python base image, and the service
-      does not run the affected tool or code path. Recheck on the next base image bump and drop the entry
-      once Debian ships a fix.
+      Debian 13 has published no fixed package yet. The flaw is in the FTS5 extension of libsqlite3-0, which only
+      Python's sqlite3 module loads. No package of this repository imports sqlite3, and no service opens an SQLite
+      database.
     expired_at: 2027-02-15
   - id: CVE-2026-119379
     statement: >-
-      No fixed Debian package exists yet. The package comes from the python base image, and the service
-      does not run the affected tool or code path. Recheck on the next base image bump and drop the entry
-      once Debian ships a fix.
+      Debian 13 has published no fixed package yet. The flaw is in the session extension (sqlite3changeset_apply) of
+      libsqlite3-0, which only Python's sqlite3 module loads. No package of this repository imports sqlite3, and no
+      service applies a changeset.
     expired_at: 2027-02-15
   - id: CVE-2026-124709
     statement: >-
-      No fixed Debian package exists yet. The package comes from the python base image, and the service
-      does not run the affected tool or code path. Recheck on the next base image bump and drop the entry
-      once Debian ships a fix.
+      Debian 13 has published no fixed package yet. The flaw is in the OpenSSL QUIC server stream handling
+      (libssl3t64, openssl, openssl-provider-legacy). The services serve no QUIC, and Python ssl over TCP never
+      reaches that code.
     expired_at: 2027-02-15
   - id: CVE-2026-16742
     statement: >-
-      No fixed Debian package exists yet. The package comes from the python base image, and the service
-      does not run the affected tool or code path. Recheck on the next base image bump and drop the entry
-      once Debian ships a fix.
+      Debian 13 has published no fixed package yet. The flaw is in systemd-homed, and the image ships only libsystemd0
+      and libudev1, with no systemd daemon, no homed and no logind, so the affected code path does not run.
     expired_at: 2027-02-15
   - id: CVE-2026-54369
     statement: >-
-      No fixed Debian package exists yet. The package comes from the python base image, and the service
-      does not run the affected tool or code path. Recheck on the next base image bump and drop the entry
-      once Debian ships a fix.
+      Debian 13 has published no fixed package yet. The flaw is a symlink race in libacl1 path functions that a
+      privileged caller uses on a path an attacker controls. Every service pod runs as uid 65532 with all capabilities
+      dropped and allowPrivilegeEscalation false, and no service code calls libacl.
     expired_at: 2027-02-15
   - id: CVE-2026-76642
     statement: >-
-      No fixed Debian package exists yet. The package comes from the python base image, and the service
-      does not run the affected tool or code path. Recheck on the next base image bump and drop the entry
-      once Debian ships a fix.
+      Debian 13 has published no fixed package yet. util-linux (bsdutils, login, mount, libblkid1, libmount1,
+      libsmartcols1, liblastlog2-2, libuuid1) is in the python base image. The flaw is in the mount(8) or nsenter
+      binary and needs an unprivileged local user to run it with privilege. Every service pod drops all capabilities
+      and sets allowPrivilegeEscalation false, so the setuid mount binary cannot gain privilege, and the pod needs no
+      mount or nsenter call.
     expired_at: 2027-02-15
   - id: CVE-2026-78408
     statement: >-
-      No fixed Debian package exists yet. The package comes from the python base image, and the service
-      does not run the affected tool or code path. Recheck on the next base image bump and drop the entry
-      once Debian ships a fix.
+      Debian 13 has published no fixed package yet. util-linux (bsdutils, login, mount, libblkid1, libmount1,
+      libsmartcols1, liblastlog2-2, libuuid1) is in the python base image. The flaw is in the mount(8) or nsenter
+      binary and needs an unprivileged local user to run it with privilege. Every service pod drops all capabilities
+      and sets allowPrivilegeEscalation false, so the setuid mount binary cannot gain privilege, and the pod needs no
+      mount or nsenter call.
     expired_at: 2027-02-15
   - id: CVE-2026-78409
     statement: >-
-      No fixed Debian package exists yet. The package comes from the python base image, and the service
-      does not run the affected tool or code path. Recheck on the next base image bump and drop the entry
-      once Debian ships a fix.
+      Debian 13 has published no fixed package yet. util-linux (bsdutils, login, mount, libblkid1, libmount1,
+      libsmartcols1, liblastlog2-2, libuuid1) is in the python base image. The flaw is in the mount(8) or nsenter
+      binary and needs an unprivileged local user to run it with privilege. Every service pod drops all capabilities
+      and sets allowPrivilegeEscalation false, so the setuid mount binary cannot gain privilege, and the pod needs no
+      mount or nsenter call.
     expired_at: 2027-02-15
   - id: CVE-2026-78410
     statement: >-
-      No fixed Debian package exists yet. The package comes from the python base image, and the service
-      does not run the affected tool or code path. Recheck on the next base image bump and drop the entry
-      once Debian ships a fix.
+      Debian 13 has published no fixed package yet. util-linux (bsdutils, login, mount, libblkid1, libmount1,
+      libsmartcols1, liblastlog2-2, libuuid1) is in the python base image. The flaw is in the mount(8) or nsenter
+      binary and needs an unprivileged local user to run it with privilege. Every service pod drops all capabilities
+      and sets allowPrivilegeEscalation false, so the setuid mount binary cannot gain privilege, and the pod needs no
+      mount or nsenter call.
     expired_at: 2027-02-15
-  - id: CVE-2026-84782
-    statement: >-
-      Debian has published a fix that the pinned python base image does not carry yet, and the newest
-      python:3.13-slim-trixie still lacks it. Bump the base in deploy/versions.yaml when a rebuilt tag
-      carries the fix, then drop the entry.
-    expired_at: 2027-01-15
-  - id: CVE-2026-85091
-    statement: >-
-      Debian has published a fix that the pinned python base image does not carry yet, and the newest
-      python:3.13-slim-trixie still lacks it. Bump the base in deploy/versions.yaml when a rebuilt tag
-      carries the fix, then drop the entry.
-    expired_at: 2027-01-15
   - id: CVE-2026-9538
     statement: >-
-      No fixed Debian package exists yet. The package comes from the python base image, and the service
-      does not run the affected tool or code path. Recheck on the next base image bump and drop the entry
-      once Debian ships a fix.
+      Debian 13 has published no fixed package yet. The flaw is in Archive::Tar, and the image carries no
+      Archive/Tar.pm, since find / -name Tar.pm lists nothing. Only perl-base is installed, and no service runs perl.
     expired_at: 2027-02-15
-  - id: CVE-2026-97687
-    statement: >-
-      Listed by vendor.txt of the pip in the python base image, which no service runs. The newest
-      python:3.13-slim-trixie still vendors it. Bump the base in deploy/versions.yaml once pip vendors the
-      fix, then drop the entry.
-    expired_at: 2027-01-15
-  - id: CVE-2026-97689
-    statement: >-
-      Listed by vendor.txt of the pip in the python base image, which no service runs. The newest
-      python:3.13-slim-trixie still vendors it. Bump the base in deploy/versions.yaml once pip vendors the
-      fix, then drop the entry.
-    expired_at: 2027-01-15
-  - id: GHSA-6q48-6c7w-9gw2
-    statement: >-
-      Listed by vendor.txt of the pip in the python base image, which no service runs. The newest
-      python:3.13-slim-trixie still vendors it. Bump the base in deploy/versions.yaml once pip vendors the
-      fix, then drop the entry.
-    expired_at: 2027-01-15
-  - id: GHSA-6v7p-g79w-8964
-    statement: >-
-      Listed by vendor.txt of the pip in the python base image, which no service runs. The newest
-      python:3.13-slim-trixie still vendors it. Bump the base in deploy/versions.yaml once pip vendors the
-      fix, then drop the entry.
-    expired_at: 2027-01-15
-  - id: GHSA-hq85-5cpj-mr62
-    statement: >-
-      Bundled CA store of uv, which uv.lock locks and the compile image ships. uv is pinned to the dev shell's
-      version, so a fix needs a nixpkgs update that carries uv 0.13.4. The compile image runs uv with no network.
-      Bump the dev shell and uv.lock together, then drop the entry.
-    expired_at: 2027-01-15
-  - id: GHSA-4w2j-m93h-cj5j
-    statement: >-
-      quinn-proto inside the uv binary of the compile image. uv is a client that never serves QUIC streams, and it
-      is pinned to the dev shell's version, so the fix comes with the same uv bump as GHSA-hq85-5cpj-mr62.
-    expired_at: 2027-01-15

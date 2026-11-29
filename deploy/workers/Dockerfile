@@ -12,7 +12,7 @@ RUN --network=none --mount=type=bind,source=dists,target=/tmp/dists \
     pip install --no-cache-dir --no-deps --require-hashes --no-index --find-links /tmp/dists \
     -r /tmp/build/requirements.txt
 COPY wheels /tmp/build/wheels
-RUN pip install --no-cache-dir --no-deps --no-index /tmp/build/wheels/*.whl && pip check && rm -rf /tmp/build
+RUN pip install --no-cache-dir --no-deps --no-index /tmp/build/wheels/*.whl && pip check && pip uninstall -y pip && rm -rf /tmp/build
 COPY bin/ /usr/local/bin/
 # The scratch mount point, owned by the worker so a fresh volume mounted there is writable.
 RUN install -d -o 65532 -g 65532 /var/dsy

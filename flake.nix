@@ -3,6 +3,8 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    # uv alone comes from unstable: the stable channel lags the uv that the compile image ships.
+    nixpkgs-uv.url = "github:NixOS/nixpkgs/nixos-unstable";
     git-hooks = {
       url = "github:cachix/git-hooks.nix";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -13,6 +15,7 @@
     {
       self,
       nixpkgs,
+      nixpkgs-uv,
       git-hooks,
     }:
     let
@@ -108,7 +111,7 @@
             kubernetes-helm
             tilt
             just
-            uv
+            nixpkgs-uv.legacyPackages.${system}.uv
             python313
             nodejs_22
             ruff
