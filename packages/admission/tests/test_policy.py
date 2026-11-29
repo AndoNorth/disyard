@@ -37,6 +37,13 @@ def wide(**figures) -> Caps:
     return Caps(**base | figures)
 
 
+def test_policy_skips_a_tenant_without_a_queue_whose_readmission_does_not_fit():
+    caps = wide(job_class={"short": 0, "long": 10_000})
+    waiting = [job(Readmission, 1, "a"), job(Readmission, 2, "b", job_class="long")]
+    grants = plan(Snapshot({}, 0), caps, ["standard"], waiting)
+    assert grants == [waiting[1]]
+
+
 @st.composite
 def scenarios(draw):
     """Random caps, counts, waiting work and turn, small enough that the caps bind and loose
@@ -321,10 +328,3 @@ def test_policy_grants_nothing_to_a_job_class_without_a_cap():
     waiting = [job(Resume, 1, "a", job_class="huge"), job(Readmission, 2, "a", job_class="huge")]
     assert plan(Snapshot({}, 0), wide(), ["standard"], waiting) == []
     assert plan(Snapshot({}, 0), wide(), ["standard"], [queue("a", blocked_on="huge")]) == []
-
-
-def test_policy_skips_a_tenant_without_a_queue_whose_readmission_does_not_fit():
-    caps = wide(job_class={"short": 0, "long": 10_000})
-    waiting = [job(Readmission, 1, "a"), job(Readmission, 2, "b", job_class="long")]
-    grants = plan(Snapshot({}, 0), caps, ["standard"], waiting)
-    assert grants == [waiting[1]]
