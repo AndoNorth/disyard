@@ -1,0 +1,30 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "ci(actions)"
+
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "build(deps)"
+
+  # The spike Dockerfiles under docs/delivery/spikes are throwaway and are left out.
+  - package-ecosystem: docker
+    directories:
+      - /deploy/admission
+      - /deploy/dispatchapi
+      - /deploy/obs/state-inputs
+      - /deploy/placement
+      - /deploy/tilt/fixtures/modules/pyservice
+      - /deploy/workers
+      - /deploy/workflow
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "build(deps)"
