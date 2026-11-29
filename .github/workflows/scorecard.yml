@@ -2,7 +2,7 @@ name: scorecard
 
 on:
   push:
-    branches: [main]
+    branches: [main, fm/wft-scorecard-proof]
   schedule:
     - cron: "41 4 * * 1"
   workflow_dispatch:
