@@ -152,6 +152,50 @@ jobs:
             echo '```'
           } 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
 
+  # Wider run: the pure decision and parsing modules of the other packages, one leg per package.
+  # Besides the score it records which tests kill each mutant, to list the tests that kill nothing no other test kills.
+  mutation-wide:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {package: plan, modules: "binding evolution compiler stats"}
+          - {package: jobcheck, modules: "graph references resolver limits"}
+          - {package: compat, modules: "evolution window"}
+          - {package: kernel, modules: "format summary digest rows reader"}
+          - {package: jobpatch, modules: "check"}
+          - {package: placement, modules: "snapshot"}
+          - {package: artifactclient, modules: "aggregate"}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: DeterminateSystems/nix-installer-action@v23
+      - name: Restore the uv cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/uv
+          key: uv-test-${{ hashFiles('uv.lock') }}
+          restore-keys: uv-test-
+      - name: Mutate the modules of ${{ matrix.package }}
+        env:
+          MUTATION_WORK: ${{ runner.temp }}/mutation-wide
+          MUTATION_OUT: ${{ runner.temp }}/mutation-wide/out
+        run: |
+          {
+            echo "## Mutation of dsy_${{ matrix.package }}"
+            nix develop -c scripts/mutation.sh ${{ matrix.package }} ${{ matrix.modules }}
+            nix develop -c python3 -I scripts/mutation_report.py "$MUTATION_OUT"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Upload the per-test results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: mutation-wide-${{ matrix.package }}
+          path: ${{ runner.temp }}/mutation-wide/out
+          if-no-files-found: warn
+          retention-days: 30
+
   shards:
     runs-on: ubuntu-latest
     timeout-minutes: 5
