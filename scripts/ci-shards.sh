@@ -13,7 +13,7 @@ cd "$(dirname "$0")/.."
 shards=${CI_SHARDS:-"
 workflow: workflow
 admission: admission compat jobdoc stages stateops workloads
-dispatchapi: artifactreaper compile dispatchapi events jobexamples kernel placement
+dispatchapi: artifactreaper compile dispatchapi events jobexamples kernel placement runtime
 worker: deploy/ acceptance artifactindex broker clusterkit jobcheck jobpatch jobtools
 artifacts: eventstore exampleflow itest jobstate migrate servicekit storecheck worker
 rest:
