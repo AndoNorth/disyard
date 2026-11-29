@@ -114,8 +114,8 @@ Survivors went from 25 to 6, and what is left needs no test:
 
 Run: https://github.com/AndoNorth/disyard/actions/runs/46254887605 (workflow_dispatch of `weekly` from the branch that adds the job, jobs `mutation-wide`).
 The job is a matrix with one leg per package, each leg under its own 60 minute budget.
-The slowest leg, `plan`, took 35 minutes on a 4 core runner; the others took less.
-The run reproduced a local run of the same code mutant for mutant.
+The slowest leg, `plan`, took 37 minutes; the others took 4 to 24 minutes.
+Every score above is the same as in a local run of the same code.
 
 Modules were picked from the branching count of each source file and from the coverage table: pure decision, parsing and validation code with unit tests, and none of the glue and IO code.
 Modules at low coverage are mostly IO (`storecheck`, `broker/dlq`, `artifactreaper`), so they were left out.
