@@ -268,9 +268,9 @@ The steps that change a file do so in the scratch export and restore it afterwar
 | 4 | `for f in contracts/events/vectors/accepted/valid/*.json; do nix develop -c contracts/events/check.sh "$f"; done`, then the same for `invalid/*.json` | every valid file exits 0, every invalid file exits 1 with a `reason:` line |
 | 5 | `nix develop -c contracts/status/check.sh contracts/status/status.yaml`, `nix develop -c contracts/stages/check.sh contracts/stages/stages.yaml`, and each file under `contracts/artifact/vectors/valid/` and `invalid/` through `nix develop -c contracts/artifact/check.sh` | exit 0 for the two tables and the valid files, and exit 1 with a `reason:` line for each invalid file |
 | 6 | `nix develop -c uv run --frozen pytest packages/keys -q -rs` | all pass, no `SKIPPED` line, and `test_attempt_restart_no_collision` is in the list |
-| 7 | `nix develop -c uv run --frozen pytest packages/events packages/compat packages/stages -m "not integration" -q -rs` | all pass with no `SKIPPED` line, covering the size budget boundaries, golden events, poison vectors and the fake-stage flow |
+| 7 | `nix develop -c scripts/test.sh packages/events packages/compat packages/stages -q -rs` | all pass with no `SKIPPED` line, covering the size budget boundaries, golden events, poison vectors and the fake-stage flow |
 | 8 | add a required field to an existing data model without a new major, then run `nix develop -c uv run --frozen pytest packages/compat/tests/test_schema_evolution.py -q`, then restore | the test fails and names the field |
-| 9 | `nix develop -c uv run --frozen pytest packages/temporal -m "not integration" -q -rs` | the whole corpus replays, the negative control passes, no `SKIPPED` line |
+| 9 | `nix develop -c scripts/test.sh packages/temporal -q -rs` | the whole corpus replays, the negative control passes, no `SKIPPED` line |
 | 10 | `nix develop -c uv run --frozen pytest packages/itest packages/events packages/temporal -m integration -q -rs`, then `docker ps -a --filter label=dsy.dev/verify-run` | all pass with at least one test collected in each package and no `SKIPPED` line, and the second command lists no container |
 | 11 | `nix develop -c just ci` | exit 0, with the same integration tests run through `just itest` |
 | 12 | the `ci` workflow on `main` | one green run, its URL recorded in Closure |
