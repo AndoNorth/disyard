@@ -9,7 +9,7 @@ JOB = "3a9617fa-df7c-5760-a644-42d559e0f433"
 
 class FakeConn:
     def __init__(self, rows=()):
-        self.rows, self.read_only, self.executed = rows, None, []
+        self.rows, self.executed = rows, []
 
     def execute(self, sql, params=()):
         self.executed.append((sql, params))
@@ -33,10 +33,13 @@ def test_connect_is_read_only_as_the_operator(tmp_path, monkeypatch):
     assert seen == [
         (
             "postgresql://postgres@127.0.0.1:5433/postgres",
-            {"password": "s3cret", "autocommit": True},
+            {
+                "password": "s3cret",
+                "autocommit": True,
+                "options": "-c default_transaction_read_only=on",
+            },
         )
     ]
-    assert conn.read_only is True
 
 
 def test_job_is_the_row_of_the_jobstate_library(monkeypatch):

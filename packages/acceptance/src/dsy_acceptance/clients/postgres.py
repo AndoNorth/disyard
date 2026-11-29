@@ -10,11 +10,12 @@ from dsy_jobstate import JobRow, get_job
 def connect(address: str) -> psycopg.Connection:
     """A connection to the database at `host:port` as the operator, whose session refuses every
     write."""
-    conn = psycopg.connect(
-        f"postgresql://postgres@{address}/postgres", password=appdb_password(), autocommit=True
+    return psycopg.connect(
+        f"postgresql://postgres@{address}/postgres",
+        password=appdb_password(),
+        autocommit=True,
+        options="-c default_transaction_read_only=on",
     )
-    conn.read_only = True
-    return conn
 
 
 def job(conn: psycopg.Connection, job_id: str) -> JobRow | None:
