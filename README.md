@@ -6,6 +6,7 @@ Dump in your jobs. Disyard runs them in order.
   <a href="https://github.com/AndoNorth/disyard/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/AndoNorth/disyard/actions/workflows/ci.yml/badge.svg?branch=main"></a>
   <a href="https://github.com/AndoNorth/disyard/actions/workflows/kind-smoke.yml"><img alt="kind-smoke" src="https://github.com/AndoNorth/disyard/actions/workflows/kind-smoke.yml/badge.svg?branch=main"></a>
   <a href="https://github.com/AndoNorth/disyard/actions/workflows/state-modules.yml"><img alt="state-modules" src="https://github.com/AndoNorth/disyard/actions/workflows/state-modules.yml/badge.svg?branch=main"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/AndoNorth/disyard"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/AndoNorth/disyard/badge"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/AndoNorth/disyard"></a>
 </p>
 
