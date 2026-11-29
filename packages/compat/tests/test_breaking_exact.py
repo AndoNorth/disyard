@@ -169,3 +169,11 @@ def test_a_new_schema_with_no_properties_removes_every_field():
     assert breaking_changes(obj(a={"type": "string"}), {"type": "object"}) == [
         "data.a: field removed or renamed"
     ]
+
+
+def test_a_reference_to_a_missing_definition_is_a_key_error_on_either_side():
+    dangling = {"$ref": "#/$defs/gone"}
+    with pytest.raises(KeyError, match="gone"):
+        breaking_changes(dangling, {"type": "string"})
+    with pytest.raises(KeyError, match="gone"):
+        breaking_changes({"type": "string"}, dangling)
