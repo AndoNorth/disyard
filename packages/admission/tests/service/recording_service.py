@@ -12,7 +12,7 @@ import re
 from pathlib import Path
 
 import psycopg
-from dsy_admission.service import READY_ENV, Config, serve
+from dsy_admission.service import READY_ENV, Config, leave, serve
 from dsy_broker.tenancy import load
 from dsy_jobstate import transition
 
@@ -34,6 +34,7 @@ def main() -> None:
     peak_kib = int(re.search(r"VmHWM:\s+(\d+) kB", Path("/proc/self/status").read_text())[1])
     print(f"started: {len(started)}")
     print(f"peak_rss_mib: {peak_kib / 1024:.1f}")
+    leave()
 
 
 if __name__ == "__main__":
