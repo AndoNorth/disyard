@@ -110,7 +110,7 @@ What the suite cannot yet say is how well it would catch a change, because nothi
 Goals, each testable:
 
 1. Every test is selected by a named tier, and a marker that no tier selects fails a self-test: after TIER-2, `scripts/itest.sh --tier isolated --collect-only` lists the 37 isolated tests, `scripts/test.sh --collect-only -q | tail -1` and the tier table agree, and the self-test fails when a marker is added to `pyproject.toml` without a tier row.
-2. The pytest selection expression of each tier is written once (`scripts/lib/tiers.sh`): `grep -rn 'not integration' scripts` prints only that file.
+2. The pytest selection expression of each tier is written once (`scripts/lib/tiers.sh`): `grep -rn 'not integratio[n]' scripts` prints only that file.
 3. The unit tier's wall time is no longer set by one file: after UNIT-1 the `rest` shard's unit step in CI is below the 389 s measured, to a target set from the CI-1 per-test data, and three consecutive CI runs of `main` show the same pass counts.
 4. Every shard publishes a JUnit file and its 30 slowest tests, and a hung test fails in at most 5 minutes (CI-1, CI-2).
 5. Deferred (Q3): a weekly run executes the isolated tier, the slow tier and three repeats of the integration tier per shard, and its first run produces a per-test failure table (CI-4).
@@ -138,10 +138,10 @@ The scout report that holds the commands and their output is not in the reposito
 
 | Expression | Collected |
 | --- | --- |
-| `not integration and not slow` (unit, `scripts/test.sh:14`) | 3,766, of which 59 skip |
+| `unit` tier (`scripts/test.sh:14`) | 3,766, of which 59 skip |
 | `integration` (`scripts/itest.sh:19`) | 788 |
 | `isolated` | 37 |
-| `slow and not integration` | 6 |
+| `slow`, without `integration` | 6 |
 
 The 43 that run nowhere: 9 artifact client fault scenarios against a real store, 6 orphan sweep tests, 2 broker restart tests, 20 tests of the T1 helper itself (`dsy_itest`), and 6 large-input tests.
 Six `cluster` tests in `packages/obs` skip twice (`packages/obs/tests/conftest.py:14-20`, then on a missing environment variable that no recipe sets).
@@ -212,7 +212,7 @@ No outage helper exists in `dsy_itest`, and nothing measures the tests' ability 
 
 | Tier | Arguments | Entry |
 | --- | --- | --- |
-| `unit` | `-n auto --dist worksteal -m "not integration"` | `scripts/test.sh`, `just test` |
+| `unit` | `-n auto --dist worksteal` and the unit expression of `scripts/lib/tiers.sh` | `scripts/test.sh`, `just test` |
 | `integration` | `-m integration` | `scripts/itest.sh`, `just itest [domain]` |
 | `isolated` | `-m isolated` | `scripts/itest.sh --tier isolated` |
 | `slow` | `-m slow` | `scripts/test.sh --tier slow` |
@@ -228,7 +228,7 @@ A tier name stays a flag of the existing script and no recipe is added: `just it
 
 The plugin that already deselects `isolated` (`packages/itest/src/dsy_itest/fixtures.py:68-77`) takes a set `GATED = {isolated, slow, cluster, e2e}` and deselects (not skips) every test that carries one unless `-m` names that marker, with a parsed expression in place of the token scan of `names_isolated`.
 The `obs` conftest skip hook is deleted.
-The effect: the unit expression reduces to `not integration`, a new gated marker is one word in one set, and a deselected test is counted in the pytest summary line instead of hiding in a skip count.
+The effect: a new gated marker is one word in one set, and a deselected test is counted in the pytest summary line instead of hiding in a skip count.
 A `cluster` test then runs only when selected, and still skips when its environment variable is unset, which is correct and visible.
 
 ### 4.3 Unit-tier cost
@@ -335,7 +335,7 @@ After approval these blocks are replaced by `#NNN` links.
 
 **TIER-1 The tier table** - S, mech
 - Scope: `scripts/lib/tiers.sh` with `tier_args`; `scripts/test.sh`, `scripts/itest.sh` (a first argument `--tier <name>`), `scripts/pre-pr.sh` and `scripts/ci.sh --shard` call it; `scripts/tiers.test.sh` reads the markers of `pyproject.toml` and fails on a marker without a tier row; the self-test runs in `ci.sh --checks`.
-- Criteria: `grep -rn 'not integration' scripts` prints only `scripts/lib/tiers.sh`; `nix develop -c scripts/test.sh --collect-only -q | tail -1` and `scripts/itest.sh --collect-only -q | tail -1` print the same counts as before (3,766 and 788 on `dc51212`, adjusted by the tests the merged pull request 689 adds, counts pasted before and after); `scripts/tiers.test.sh` exits 1 after a throwaway marker is added to `pyproject.toml` and 0 after it is removed (both outputs pasted); `scripts/itest.sh --tier nonsense` exits 2.
+- Criteria: `grep -rn 'not integratio[n]' scripts` prints only `scripts/lib/tiers.sh`; `nix develop -c scripts/test.sh --collect-only -q | tail -1` and `scripts/itest.sh --collect-only -q | tail -1` print the same counts as before (3,766 and 788 on `dc51212`, adjusted by the tests the merged pull request 689 adds, counts pasted before and after); `scripts/tiers.test.sh` exits 1 after a throwaway marker is added to `pyproject.toml` and 0 after it is removed (both outputs pasted); `scripts/itest.sh --tier nonsense` exits 2.
 - Verifier: `scripts/tiers.test.sh`, the two collect counts.
 - Consumes / produces: consumes the marker block; produces `scripts/lib/tiers.sh`.
 - Needs: pull request https://github.com/AndoNorth/disyard/pull/689 merged (it edits `scripts/test.sh`), seams RIG-R-3.
@@ -441,7 +441,7 @@ After approval these blocks are replaced by `#NNN` links.
 
 **DOC-1 One home per fact in the ladder docs** - S, mech
 - Scope: `docs/acceptance-ladder.md` gains a section "Tiers" that holds the tier table of 4.1 and the measured counts and times; `docs/runbooks/validation-matrix.md` drops its time claims that the ladder now holds ("tens of minutes", "about 10 minutes") and keeps "which check for which change"; `docs/dev-setup.md:294` is corrected to the exit 4 text of `:96`; the verifier convention paragraph of `docs/delivery/method.md` names `scripts/lib/tiers.sh`; the `just` names stay.
-- Criteria: `scripts/check-links.sh` passes; `grep -rn 'not integration and not slow' docs` prints nothing; every command that appears in the three pages exists as a recipe (a one-line check pasted, `just --summary` against the names in the pages); the ladder states the measured unit and integration times with the run url.
+- Criteria: `scripts/check-links.sh` passes; `grep -rn 'not integratio[n] and not slow' docs` prints nothing; every command that appears in the three pages exists as a recipe (a one-line check pasted, `just --summary` against the names in the pages); the ladder states the measured unit and integration times with the run url.
 - Verifier: the two greps and `scripts/check-links.sh`.
 - Consumes / produces: consumes TIER, CI-3, seams L0-3 and pull request 689 edits of the same pages; produces the section.
 - Needs: TIER-2, CI-3, seams L0-3, pull request 689.
@@ -540,7 +540,7 @@ Run by a worker who did not write the lanes, on a clean export of `main` after a
 | --- | --- | --- |
 | 1 | `nix develop -c scripts/test.sh --collect-only -q`, `scripts/itest.sh --collect-only -q`, `scripts/itest.sh --tier isolated --collect-only -q`, `scripts/test.sh --tier slow --collect-only -q` | the four counts sum to the full `pytest --collect-only` total, which section 3.1 gives as 4,597 plus the tests the seams and #17 pass 2 epics added |
 | 2 | `scripts/tiers.test.sh` after adding a throwaway marker, then after removing it | exit 1, then exit 0 |
-| 3 | `grep -rn 'not integration' scripts docs` | only `scripts/lib/tiers.sh` |
+| 3 | `grep -rn 'not integratio[n]' scripts docs` | only `scripts/lib/tiers.sh` |
 | 4 | the last three `ci` runs on `main`: per-shard unit and integration times from the logs | the slowest shard at most 1.15x the mean, the `rest` unit step below 389 s and the target set by UNIT-1 |
 | 5 | the weekly run of the previous week, only if CI-4 was started (Q3) | completes; its summary names every failed test; each red test has an issue |
 | 6 | a throwaway 400 s sleeping test under `-n auto` | fails in at most 310 s with a stack dump |
@@ -581,7 +581,7 @@ The evidence of each row is pasted in the pull request that filled this section.
 | --- | --- | --- |
 | 1 | Differs, explained | The four commands print 4,023 + 820 + 45 + 7 = 4,895 of the 4,913 tests a bare `pytest --collect-only` finds. The 18 left are the 9 `e2e` and 9 `cluster` tests, which have their own tiers and are in none of the four commands. |
 | 2 | Pass | `scripts/tiers.test.sh` exits 1 (`marker 'throwaway' has no tier row`) after the marker is added, 0 after it is removed. |
-| 3 | Pass for `scripts`, fail as written | `grep -rn 'not integration' scripts` prints only `scripts/lib/tiers.sh`. Over `docs` it also prints 11 lines of epic specs (this file, `01-dev-environment.md`, `03-envelope.md`), which quote the old expression. The `docs` grep of DOC-1, `not integration and not slow`, still prints 2 lines of this file (3.1 and the DOC-1 criteria). |
+| 3 | Pass for `scripts`, fail as written | `grep -rn 'not integratio[n]' scripts` prints only `scripts/lib/tiers.sh`. Over `docs` it also prints 11 lines of epic specs (this file, `01-dev-environment.md`, `03-envelope.md`), which quoted the old expression, since reworded to point at `scripts/lib/tiers.sh`. |
 | 4 | Fail | Over the last three `ci` runs on `main` the slowest job is 1.22x, 1.14x and 1.16x the mean (limit 1.15x), and the `rest` unit step is 432 s, 324 s and 408 s against the 389 s measured. Only one of the three is below it. See 12.2. |
 | 5 | Not yet runnable | `weekly.yml` is on `main` but its first scheduled run is Monday 2026-11-30 03:17 UTC. There is no run of the previous week. The `workflow_dispatch` runs so far are on feature branches. |
 | 6 | Partial | A 400 s sleeping test under `-n auto` fails at 301.6 s (limit 310 s) as a crashed worker. No stack dump appears in the pytest output, and a 20 s diagnostic run under `-n auto -s` shows none either, because the thread method dumps from the xdist worker, whose stderr pytest does not forward. |
