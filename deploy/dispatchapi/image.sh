@@ -26,6 +26,7 @@ awk '/^python-qpid-proton==/ { found = 1 } found { print; if (!/\\$/) exit }' "$
     uv build --quiet --wheel --out-dir "$context/wheels" "$package"
 done
 
+cp deploy/build-requirements.txt "$context/"
 deploy/wheel-cache.sh "$base" "$pinned" "$context/dists"
 docker build --quiet -f deploy/dispatchapi/Dockerfile -t "$ref" --build-arg "BASE=$base" "$context" >/dev/null
 echo "built $ref"

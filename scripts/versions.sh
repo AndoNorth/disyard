@@ -10,8 +10,15 @@ with_nix_tools() {
   nix shell --inputs-from "$root" nixpkgs#check-jsonschema nixpkgs#yq-go -c "$@"
 }
 
+# Each Dockerfile names its default base so a scanner sees the digest, and image.sh passes the pin over it, so the two must agree.
 check() {
   with_nix_tools check-jsonschema --schemafile "$root/contracts/versions.schema.json" "$root/deploy/versions.yaml"
+  local pinned file default
+  pinned="python:$(with_nix_tools yq '.images.python.version' "$root/deploy/versions.yaml")@$(with_nix_tools yq '.images.python.digest' "$root/deploy/versions.yaml")"
+  for file in "$root"/deploy/*/Dockerfile "$root"/deploy/obs/state-inputs/Dockerfile; do
+    default="$(sed -n 's/^ARG BASE=//p' "$file")"
+    [ "$default" = "$pinned" ] || { echo "$file: ARG BASE is '$default', deploy/versions.yaml pins '$pinned'" >&2; return 1; }
+  done
 }
 
 case "${1:-}" in

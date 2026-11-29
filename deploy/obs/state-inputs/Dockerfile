@@ -1,6 +1,6 @@
 # The state inputs exporter. The context is the one image.sh prepares: requirements.txt, the hash-pinned third-party
 # packages, and wheels/, the workspace packages built from the tree.
-ARG BASE
+ARG BASE=python:3.13.15-slim-trixie@sha256:7c61056e61ac89e852de05f3dc6fa51a6dd2181797bceed46aa725dd7cb2cd3b
 FROM ${BASE}
 COPY requirements.txt /tmp/build/
 # The hash-pinned packages install from dists/, mounted rather than copied so its files add no layer, with no network.

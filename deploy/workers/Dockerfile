@@ -2,7 +2,7 @@
 # third-party packages of dsy-worker with the pool's extra, wheels/, the workspace packages built from the tree, and
 # bin/, the pool's release binaries with their modification time fixed. Each pool is a target, because an exec-form
 # ENTRYPOINT does not expand a build argument.
-ARG BASE
+ARG BASE=python:3.13.15-slim-trixie@sha256:7c61056e61ac89e852de05f3dc6fa51a6dd2181797bceed46aa725dd7cb2cd3b
 FROM ${BASE} AS worker
 # The pinned base can lag Debian security fixes, so every shipped image takes the current patched packages.
 RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
