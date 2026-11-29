@@ -70,11 +70,6 @@ def test_connect_reads(operator):
     assert operator.execute("SELECT 1").fetchone() == (1,)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="read_only is a transaction setting and autocommit opens no transaction, so a write "
-    "goes through; the fix is in dsy_acceptance.clients.postgres, outside this lane's paths",
-)
 def test_connect_refuses_every_write(operator):
     with pytest.raises(psycopg.errors.ReadOnlySqlTransaction):
         operator.execute("CREATE TABLE written (x int)")
