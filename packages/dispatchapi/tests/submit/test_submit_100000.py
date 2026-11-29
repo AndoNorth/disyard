@@ -14,6 +14,9 @@ pytestmark = [pytest.mark.slow, pytest.mark.pair]
 JOBS = 100_000
 
 
+# Measured at 481 s of call time on the dev host, so the mark leaves close to four times the run
+# for a hosted runner.
+@pytest.mark.timeout(1800)
 def test_submit_100000(route, post, entries, template, db):
     head = json.dumps({"batch_key": "large", "template": template}).encode() + b"\n"
     for outcome in ("accepted", "duplicate"):
