@@ -22,9 +22,10 @@ pytestmark = [pytest.mark.integration, pytest.mark.pair]
 
 JOBS = 2000
 # A margin under the 128 MiB memory limit of the service's pod. The same code peaks at about
-# 104 MiB on a developer host and about 112 MiB on a CI runner, so the limit sits a few MiB above
-# the runner's figure: a growth of the service still fails it, and the runner's noise does not.
-PEAK_LIMIT_MIB = 116
+# 105 MiB on a developer host (20 runs, 104.8 to 105.4) and between 112 and 117.8 MiB on a CI
+# runner, so the limit is the runner's highest figure plus about 2 MiB: a growth of the service
+# still fails it, and the runner's noise does not.
+PEAK_LIMIT_MIB = 120
 # A ceiling for a hung service, not a speed bound: the burst takes a small fraction of it.
 LIMIT_S = 1800
 HELPER = Path(__file__).with_name("recording_service.py")
@@ -81,7 +82,9 @@ def test_service_peak_memory(rabbitmq, appdb, admission_dsn, submit, counts, fre
         if process.poll() is None:
             process.send_signal(signal.SIGTERM)
         out, _ = process.communicate(timeout=60)
-    assert process.returncode == 0, log.read_text()[-4000:]
+    tail = log.read_text()[-4000:]
+    last = tail.strip().splitlines()[-1] if tail.strip() else "(empty log)"
+    assert process.returncode == 0, f"exit code {process.returncode}, last log line: {last}\n{tail}"
     peak = float(re.search(r"peak_rss_mib: ([\d.]+)", out)[1])
     print(f"\njobs: {JOBS} admitted in {elapsed:.1f} s")
     print(out.strip())

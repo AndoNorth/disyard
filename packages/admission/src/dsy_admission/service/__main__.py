@@ -12,7 +12,7 @@ from dsy_obs.setup import setup
 from dsy_servicekit.config import exiting_on_config_error
 from dsy_servicekit.lifecycle import ReadyFile
 
-from . import READY_ENV, Config, serve
+from . import READY_ENV, Config, leave, serve
 
 
 def main() -> int:
@@ -32,4 +32,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    leave(main())

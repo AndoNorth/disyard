@@ -15,7 +15,9 @@ the cycle like any other.
 
 import asyncio
 import logging
+import os
 import re
+import sys
 import time
 from collections import Counter
 from collections.abc import Callable, Mapping
@@ -273,6 +275,16 @@ def _timed(start: Start, metrics: Metrics) -> Start:
         return outcome
 
     return timed
+
+
+def leave(code: int = 0) -> None:
+    """Ends the process once a drain is done, flushing its output first and skipping the
+    interpreter's finalization, where the native Proton and Temporal cores crashed the exit with
+    SIGSEGV after a clean drain."""
+    logging.shutdown()
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(code)
 
 
 async def serve(
