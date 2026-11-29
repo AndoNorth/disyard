@@ -140,6 +140,7 @@ jobs:
             )
           done
           cat "$work/survivors.md" >>"$GITHUB_STEP_SUMMARY"
+          cat "$GITHUB_STEP_SUMMARY"
           SH
       - name: Measure coverage of the same packages
         run: |
