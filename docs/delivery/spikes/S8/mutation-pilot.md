@@ -109,3 +109,57 @@ Survivors went from 25 to 6, and what is left needs no test:
   The tests that grant a resume at a full open cap, and a resume before a new job with one open slot left, kill `opens=True`, the change that would alter who is admitted.
 - `policy` `plan_mutmut_62` still times out: `queue or fits(...)` grants a queue that does not fit, forever, so the first test that reaches it hangs before any assertion runs.
   The test of a tenant without a queue kills it by assertion when run alone.
+
+## Wider run of 2026-11-29
+
+Run: https://github.com/AndoNorth/disyard/actions/runs/46254887605 (workflow_dispatch of `weekly` from the branch that adds the job, jobs `mutation-wide`).
+The job is a matrix with one leg per package, each leg under its own 60 minute budget.
+The slowest leg, `plan`, took 37 minutes; the others took 4 to 24 minutes.
+Every score above is the same as in a local run of the same code.
+
+Modules were picked from the branching count of each source file and from the coverage table: pure decision, parsing and validation code with unit tests, and none of the glue and IO code.
+Modules at low coverage are mostly IO (`storecheck`, `broker/dlq`, `artifactreaper`), so they were left out.
+`events/profile` is left out too: its tests run `check.sh` in a subprocess that does not see the mutated copy, so every mutant would die for the wrong reason.
+
+Each module runs against the whole unit tier of its package, not one test file, so a test of another file can kill a mutant.
+A test that already fails before any mutation is deselected, and the leg prints it.
+That covers `plan/test_manifest.py::test_manifest_reference_passes_the_artifact_loader` and the kernel import-purity tests.
+`scripts/mutation.sh` runs a leg and `scripts/mutation_kills.py` reruns each killed mutant against the tests that reach it without stopping at the first failure, which mutmut does not do.
+`scripts/mutation_report.py` merges the legs into the list of tests that kill no mutant no other test kills.
+
+| Module | Killed | Survived | Timeout | Total | Score |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `dsy_plan/binding` | 264 | 49 | 0 | 313 | 84.3% |
+| `dsy_plan/evolution` | 205 | 19 | 0 | 224 | 91.5% |
+| `dsy_plan/compiler` | 136 | 7 | 0 | 143 | 95.1% |
+| `dsy_plan/stats` | 110 | 19 | 0 | 129 | 85.3% |
+| `dsy_jobcheck/graph` | 140 | 6 | 3 | 149 | 94.0% |
+| `dsy_jobcheck/references` | 215 | 52 | 0 | 267 | 80.5% |
+| `dsy_jobcheck/resolver` | 124 | 32 | 0 | 156 | 79.5% |
+| `dsy_jobcheck/limits` | 88 | 28 | 0 | 116 | 75.9% |
+| `dsy_compat/evolution` | 174 | 38 | 0 | 212 | 82.1% |
+| `dsy_compat/window` | 19 | 1 | 0 | 20 | 95.0% |
+| `dsy_kernel/format` | 263 | 41 | 0 | 304 | 86.5% |
+| `dsy_kernel/summary` | 288 | 58 | 0 | 346 | 83.2% |
+| `dsy_kernel/digest` | 89 | 2 | 0 | 91 | 97.8% |
+| `dsy_kernel/rows` | 238 | 9 | 0 | 247 | 96.4% |
+| `dsy_kernel/reader` | 177 | 21 | 0 | 198 | 89.4% |
+| `dsy_jobpatch/check` | 214 | 52 | 0 | 266 | 80.5% |
+| `dsy_placement/snapshot` | 185 | 26 | 0 | 211 | 87.7% |
+| `dsy_artifactclient/aggregate` | 180 | 32 | 0 | 262 | 68.7% |
+
+`artifactclient/aggregate` has 50 mutants that no unit test reaches, so its score is partly missing coverage and not weak assertions.
+
+## Reading of the wider run
+
+- These suites are weaker than the pilot ones: 68.7% to 97.8%, against 94% or more in the pilot.
+  The weakest are `artifactclient/aggregate`, `jobcheck/limits`, `jobcheck/resolver`, `jobcheck/references` and `jobpatch/check`, and the survivors of the weakest ones are the first tests worth writing.
+- [mutation-wide-candidates.md](mutation-wide-candidates.md) lists 155 test functions in 7 packages that kill nothing that another test does not also kill.
+- Almost all of them are redundancy and not dead weight.
+  Most share their kills with ten or more other tests, because a mutant that breaks an import or a core function fails a whole file.
+  Their kills are a poor measure of what they guard.
+- Three tests kill no mutant at all: `test_bad_body_is_400`, `test_service_placer_contract_end_to_end` and `test_unknown_route_is_404` in `placement/tests/service/test_service.py`.
+  They reach `snapshot` only through the service, and they test the HTTP behaviour of `service.py`, which was not mutated, so the run gives no evidence against them.
+- Reading the candidates that sit in files named after a mutated module, none is a duplicate of another test: each pins a separate case, such as a window constant or a published FNV value.
+  So no test is proposed for deletion, and this PR deletes none.
+- The next useful step is to mutate the modules these tests actually guard, such as `plan/canonical` and `placement/service`, before any of them is judged.
