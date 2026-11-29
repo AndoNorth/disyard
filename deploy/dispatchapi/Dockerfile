@@ -27,7 +27,7 @@ RUN --network=none --mount=type=bind,source=dists,target=/tmp/dists \
 COPY --from=proton /wheels /tmp/build/proton
 COPY wheels /tmp/build/wheels
 RUN pip install --no-cache-dir --no-deps --no-index /tmp/build/proton/*.whl /tmp/build/wheels/*.whl && pip check \
-    && rm -rf /tmp/build
+    && pip uninstall -y pip && rm -rf /tmp/build
 ENV PYTHONUNBUFFERED=1
 USER 65532:65532
 ENTRYPOINT ["python", "-m", "dsy_dispatchapi.service"]

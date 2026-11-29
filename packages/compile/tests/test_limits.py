@@ -12,6 +12,7 @@ import tarfile
 import time
 from pathlib import Path
 
+import certifi
 import pytest
 import yaml
 from dsy_compile import bundle, heavy, limits
@@ -199,6 +200,8 @@ def test_no_network_step(t1, locked, tmp_path, capsys):
         "HOME=/tmp",
         "-e",
         f"PATH={os.environ['PATH']}",
+        "-e",
+        f"SSL_CERT_FILE={certifi.where()}",
     ]
     run += ["--tmpfs", "/tmp:rw,mode=1777,size=256m"]
     for src, writable in (("/nix/store", False), (ROOT, False), (tmp_path, True)):

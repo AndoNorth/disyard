@@ -19,7 +19,7 @@ The `load` path is relative to the module file, so it depends on the module's de
 | --- | --- |
 | Layout | the service keeps its source under `src`, its dependencies in `requirements.txt` and its `Dockerfile` in the module directory |
 | Sync | `src` syncs to `<dest>/src` and `requirements.txt` to `<dest>/requirements.txt` |
-| Dependencies | a change to `requirements.txt` runs `pip install -r` inside the container |
+| Dependencies | a change to `requirements.txt` runs `pip install -r` inside the container, so the image keeps pip, which the shipped service images remove |
 | Reload | the service process reloads itself, for example `uvicorn --reload`, because the function never restarts the container |
 | Opt-in | a module that does not call the function is built as a plain image in every profile |
 
