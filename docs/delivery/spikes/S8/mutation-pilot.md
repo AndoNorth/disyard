@@ -163,3 +163,56 @@ That covers `plan/test_manifest.py::test_manifest_reference_passes_the_artifact_
 - Reading the candidates that sit in files named after a mutated module, none is a duplicate of another test: each pins a separate case, such as a window constant or a published FNV value.
   So no test is proposed for deletion, and this PR deletes none.
 - The next useful step is to mutate the modules these tests actually guard, such as `plan/canonical` and `placement/service`, before any of them is judged.
+
+## After the tests of issue 863
+
+Run locally with `scripts/mutation.sh`, mutmut 3.9.0, the same module list, unit tier and test selection as the wider run above.
+The baseline of every module was run again first and gave the score of the wider run to the mutant, so the two columns compare.
+Only tests were added, none edited or deleted, and no production code changed.
+
+| Module | Before | After | Survivors after |
+| --- | ---: | ---: | ---: |
+| `dsy_artifactclient/aggregate` | 180 of 262, 68.7% | 254 of 262, 96.9% | 8 |
+| `dsy_jobcheck/limits` | 88 of 116, 75.9% | 116 of 116, 100.0% | 0 |
+| `dsy_jobcheck/resolver` | 124 of 156, 79.5% | 156 of 156, 100.0% | 0 |
+| `dsy_jobcheck/references` | 215 of 267, 80.5% | 263 of 267, 98.5% | 4 |
+| `dsy_jobpatch/check` | 214 of 266, 80.5% | 258 of 266, 97.0% | 8 |
+| `dsy_compat/evolution` | 174 of 212, 82.1% | 212 of 212, 100.0% | 0 |
+| `dsy_kernel/summary` | 288 of 346, 83.2% | 343 of 346, 99.1% | 3 |
+| `dsy_plan/binding` | 264 of 313, 84.3% | 304 of 313, 97.1% | 9 |
+| `dsy_plan/stats` | 110 of 129, 85.3% | 129 of 129, 100.0% | 0 |
+
+The total of each module is the same before and after, so the rise comes from killed mutants and not from dropped ones.
+
+What the gaps were:
+
+- `aggregate`: `put_index` and `open_results` ran only in the integration tier, so no unit test reached 50 of their mutants.
+  Unit tests with a fake client now check the upload, the one-file-at-a-time rule, the lost-result error and the cleanup when the consumer stops.
+- Everywhere else the survivors were the path and the message of an issue.
+  The tests of those modules asserted the code of an issue, so a wrong pointer or an empty message passed.
+  The new tests assert code, path and message together.
+- `jobcheck/references`, `jobpatch/check` and `compat/evolution` also had a loop that stops at the first fault instead of going on, and bounds that no test pushed one past their value.
+
+### Accepted survivors
+
+Each one is equivalent: no input can tell it from the original, so no test is written.
+
+| Module | Mutants | Why they are equivalent |
+| --- | --- | --- |
+| `artifactclient/aggregate` | `_line` 2, 5, 8, 9 | the index models hold only strings and integers, which `model_dump` gives alike in `json` and Python mode |
+| `artifactclient/aggregate` | `build_index` 9, `read_index` 43 | `previous = ""` instead of `None`: a task id is never empty, so `task <= ""` is never true |
+| `artifactclient/aggregate` | `open_results` 25, 26 | `missing_ok` in the final cleanup: `contextlib.suppress(OSError)` already swallows the `FileNotFoundError` |
+| `jobcheck/references` | `_inputs` 60, 74, 76, 97 | the registry has at most one accepted kind and a minimum of one, so the join separator and `accepted += 1` against `= 1` or `+= 2` read the same |
+| `jobpatch/check` | `_dump` 1, 3 to 7 | the plan models hold only strings, numbers, lists and mappings, and both plans go through the same dump |
+| `jobpatch/check` | `_task_issues` 51, 55 | the key to skip is `""` against `None` or `"XXXX"`, and no params key has that name |
+| `kernel/summary` | `_close` 12, 13 | `REL_TOL` is 1e-9 and `abs_tol` 0, the defaults of `math.isclose` |
+| `kernel/summary` | `main` 17 | `open(path)` reads text, and `json.load` takes text as well as bytes |
+| `plan/binding` | `_bound` 10, 12 to 16 | the same dump argument as above, on a plan that holds no other types |
+| `plan/binding` | `_bound` 22, 23 | a compile task has no `args` and no seed placeholder, so treating it as another type changes nothing |
+| `plan/binding` | `_bound` 27 | `args` is a model field with a default, so `"args" in params` is always true |
+
+### Not done
+
+Nothing else of the issue is open: all nine modules are covered.
+The weekly job was not run from this branch, so the CI score of these modules stays that of the wider run until the next weekly run.
+The weekly jobs now call `uv run --with mutmut==3.9.0`, so a new mutmut release cannot change a score between two runs.
