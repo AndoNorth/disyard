@@ -118,3 +118,90 @@ def test_the_permissive_profile_lifts_the_limits(parse, good, profiles):
 def test_vectors_first_issue_has_the_code_of_its_directory(path, profiles):
     document = parse_document(path.read_bytes(), 1 << 20)
     assert check_limits(document, profiles["ci"])[0].code == path.parent.name
+
+
+def issues_of(parse, raw, profile, **options):
+    return [(i.code, i.path, i.message) for i in check_limits(parse(raw), profile, **options)]
+
+
+def test_the_count_and_parallel_issues_say_where_and_how_much(parse, good, profiles):
+    ci = profiles["ci"]
+    document = many(copy.deepcopy(good), ci.max_tasks)
+    document["max_parallel"] = ci.max_parallel + 1
+    assert issues_of(parse, document, ci) == [
+        (
+            "too-many-tasks",
+            "/tasks",
+            f"{ci.max_tasks + 1} tasks, at most {ci.max_tasks} are allowed",
+        ),
+        (
+            "max-parallel-exceeded",
+            "/max_parallel",
+            f"{ci.max_parallel + 1}, at most {ci.max_parallel} is allowed",
+        ),
+    ]
+
+
+def test_the_task_issues_point_at_the_task_and_its_field(parse, good, profiles):
+    ci = profiles["ci"]
+    good["tasks"]["sim"]["run_timeout_s"] = ci.max_run_timeout_s + 1
+    good["tasks"]["sim"]["retries"] = ci.max_retries + 1
+    assert issues_of(parse, good, ci, with_plan=False) == [
+        (
+            "run-timeout-too-long",
+            "/tasks/sim/run_timeout_s",
+            f"{ci.max_run_timeout_s + 1} s, at most {ci.max_run_timeout_s} s per attempt",
+        ),
+        (
+            "retries-too-many",
+            "/tasks/sim/retries",
+            f"{ci.max_retries + 1} retries, at most {ci.max_retries} are allowed",
+        ),
+    ]
+
+
+def test_the_plan_limits_are_left_out_when_the_caller_asks_for_none(parse, good, profiles):
+    ci = profiles["ci"]
+    good["tasks"]["sim"]["params"]["args"]["pad"] = "x" * ci.max_plan_bytes
+    assert [code for code, *_ in issues_of(parse, good, ci)] == ["plan-too-large"]
+    assert issues_of(parse, good, ci, with_plan=False) == []
+
+
+def test_the_plan_size_issue_names_the_size_and_has_no_path(parse, good, profiles):
+    ci = profiles["ci"]
+    good["tasks"]["sim"]["params"]["args"]["pad"] = "x" * ci.max_plan_bytes
+    size = len(canonical_bytes(compile_plan(parse(good), ci)))
+    assert issues_of(parse, good, ci) == [
+        (
+            "plan-too-large",
+            "",
+            f"the plan is {size} canonical bytes, at most {ci.max_plan_bytes} are allowed",
+        )
+    ]
+
+
+def test_the_critical_path_issue_names_the_bound_and_has_no_path(parse, good, profiles):
+    ci = profiles["ci"]
+    good["tasks"]["sim"]["retries"] = 3
+    good["tasks"]["sim"]["run_timeout_s"] = ci.critical_path_limit_s
+    bound = stats(compile_plan(parse(good), ci), ci).critical_path_timeout_bound_s
+    assert [i for i in issues_of(parse, good, ci) if i[0] == "critical-path-too-long"] == [
+        (
+            "critical-path-too-long",
+            "",
+            f"the longest path bound is {bound} s, at most {ci.critical_path_limit_s} s",
+        )
+    ]
+
+
+def test_the_history_issue_names_the_estimate_and_has_no_path(parse, good, profiles):
+    ci = profiles["ci"]
+    document = many(copy.deepcopy(good), 400, retries=3)
+    events = stats(compile_plan(parse(document), ci), ci).estimated_history_events
+    assert issues_of(parse, document, ci) == [
+        (
+            "history-budget-exceeded",
+            "",
+            f"about {events} history events, at most {ci.max_history_events} are allowed",
+        )
+    ]

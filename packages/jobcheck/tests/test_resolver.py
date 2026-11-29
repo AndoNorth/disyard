@@ -96,3 +96,108 @@ def test_a_bundle_with_another_hash_reports_no_further_issue(resolver, parse, go
     good["tasks"]["build"]["params"]["source"]["sha256"] = "c" * 64
     good["tasks"]["build"]["params"]["source"]["uri"] = f"s3://dsy-sources/sha256/cc/{'c' * 64}"
     assert [i.code for i in check_bundles(parse(good), resolver)] == ["bundle-hash-mismatch"]
+
+
+def test_a_table_without_bundles_or_indexes_holds_nothing():
+    empty = StaticResolver({})
+    with pytest.raises(BundleNotFound):
+        empty.resolve_source(source("a"))
+    assert empty.exists(source("a")) is False
+
+
+def test_a_bundle_without_modules_has_none_and_keeps_its_own_hash():
+    bare = StaticResolver({"bundles": {"a" * 64: {"lockfile_sha256": None}}})
+    assert bare.resolve_source(source("a")) == BundleInfo("a" * 64, None, frozenset())
+
+
+def test_an_index_listed_in_the_table_exists():
+    listed = StaticResolver({"indexes": ["a" * 64]})
+    assert listed.exists(source("a")) is True
+    assert listed.exists(source("b")) is False
+
+
+def test_the_not_found_error_carries_the_hash(resolver):
+    with pytest.raises(BundleNotFound) as raised:
+        resolver.resolve_source(source("e"))
+    assert str(raised.value) == "e" * 64
+
+
+def test_the_contract_probes_with_the_absent_hash_and_lists_every_violation():
+    seen = []
+
+    class Everything:
+        def resolve_source(self, ref):
+            seen.append(ref.sha256)
+            return BundleInfo(ref.sha256, None, frozenset())
+
+        def exists(self, ref):
+            return True
+
+    with pytest.raises(ResolverContractError) as raised:
+        resolver_contract(Everything())
+    assert seen == ["0" * 64]
+    assert str(raised.value) == (
+        "an absent reference resolved instead of raising BundleNotFound"
+        "; exists() is not False for an absent reference"
+    )
+
+
+def test_the_contract_checks_every_present_reference_not_only_the_first(resolver):
+    with pytest.raises(ResolverContractError) as raised:
+        resolver_contract(resolver, present=[source("e"), source("f"), source("a")])
+    assert str(raised.value) == (
+        f"{'e' * 64} is known to be present and was not found"
+        f"; {'f' * 64} is known to be present and was not found"
+    )
+
+
+BUNDLE_ISSUES = {
+    "resolver-returns-another-hash": (
+        "bundle-hash-mismatch",
+        "/tasks/build/params/source",
+        f"{'c' * 64} resolved to a bundle with the hash {'d' * 64}",
+    ),
+    "unknown-hash": (
+        "bundle-unresolved",
+        "/tasks/build/params/source",
+        f"no source bundle {'e' * 64}",
+    ),
+    "no-lockfile": (
+        "bundle-without-lockfile",
+        "/tasks/build/params/source",
+        "the bundle has no lockfile",
+    ),
+    "module-missing": (
+        "entry-not-in-bundle",
+        "/tasks/build/params/entry",
+        "ghost_module is not a module of the bundle",
+    ),
+    "unknown-index": (
+        "index-unresolved",
+        "/tasks/agg/params/index",
+        f"no index object {'9' * 64}",
+    ),
+}
+
+
+def test_every_bundle_vector_has_its_expected_issue():
+    assert {p.stem for p in FILES} == set(BUNDLE_ISSUES)
+
+
+@pytest.mark.parametrize("path", FILES, ids=lambda p: f"{p.parent.name}/{p.stem}")
+def test_vectors_report_exactly_the_issue_of_the_table(path, resolver):
+    document = parse_document(path.read_bytes(), 1 << 20)
+    got = [(i.code, i.path, i.message) for i in check_bundles(document, resolver)]
+    assert got == [BUNDLE_ISSUES[path.stem]]
+
+
+def test_the_issues_of_every_task_are_collected(resolver, parse, good):
+    good["tasks"]["build2"] = {
+        **good["tasks"]["build"],
+        "params": {**good["tasks"]["build"]["params"], "entry": "ghost"},
+    }
+    good["tasks"]["build"]["params"]["entry"] = "phantom"
+    assert [i.path for i in check_bundles(parse(good), resolver)] == [
+        "/tasks/build/params/entry",
+        "/tasks/build2/params/entry",
+    ]

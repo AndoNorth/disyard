@@ -113,3 +113,55 @@ def test_the_peak_is_capped_by_max_parallel(shapes, plan_of, profile_of):
     narrow = stats(plan_of({**shapes["fan-out"], "tasks": tasks, "max_parallel": 3}), ci)
     assert (wide.peak_cpu_milli, narrow.peak_cpu_milli) == (4000, 1500)
     assert narrow.max_width == 8
+
+
+def test_a_plan_without_tasks_has_zero_for_every_measure(good, plan_of, profile_of):
+    ci = profile_of("ci")
+    empty = plan_of(good).model_copy(update={"tasks": []})
+    measured = stats(empty, ci)
+    assert measured.model_dump() == dict(
+        task_count=0,
+        counts=dict(compile=0, simulate=0, aggregate=0),
+        chain_count=0,
+        max_width=0,
+        critical_path_timeout_bound_s=0,
+        peak_cpu_milli=0,
+        peak_memory_mib=0,
+        largest_cpu_milli=0,
+        largest_memory_mib=0,
+        checkpoint_tasks=0,
+        estimated_history_events=ci.history_events_per_job,
+    )
+
+
+def test_a_simulate_that_reads_another_output_of_a_build_is_in_no_chain(good, plan_of):
+    plan = plan_of(good)
+    sim = next(t for t in plan.tasks if t.id == "sim")
+    other = sim.model_copy(
+        update={"inputs": [sim.inputs[0].model_copy(update={"output": "build-info"})]}
+    )
+    tasks = [other if t.id == "sim" else t for t in plan.tasks]
+    assert chains(plan.model_copy(update={"tasks": tasks})) == {"build": []}
+
+
+def test_a_component_input_from_a_task_that_is_not_a_build_is_in_no_chain(good, plan_of):
+    plan = plan_of(good)
+    sim = next(t for t in plan.tasks if t.id == "sim")
+    other = sim.model_copy(update={"inputs": [sim.inputs[0].model_copy(update={"task": "agg"})]})
+    tasks = [other if t.id == "sim" else t for t in plan.tasks]
+    assert chains(plan.model_copy(update={"tasks": tasks})) == {"build": []}
+
+
+def test_the_peak_takes_the_largest_tasks_of_the_busiest_level(shapes, plan_of, profile_of):
+    tasks = {k: dict(v) for k, v in shapes["fan-out"]["tasks"].items()}
+    for (_name, task), cpu in zip(
+        sorted((k, v) for k, v in tasks.items() if v["type"] == "simulate"),
+        [0.25, 0.5, 1, 0.25, 0.25, 0.25, 0.25, 0.25],
+        strict=True,
+    ):
+        task["cpu"] = cpu
+        task["memory_mib"] = int(cpu * 1000)
+    measured = stats(
+        plan_of({**shapes["fan-out"], "tasks": tasks, "max_parallel": 2}), profile_of("ci")
+    )
+    assert (measured.peak_cpu_milli, measured.peak_memory_mib) == (1500, 1500)
