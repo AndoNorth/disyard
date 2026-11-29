@@ -52,8 +52,8 @@ No logic lives in the justfile, and each real recipe calls `scripts/<name>.sh`.
 | `doctor [--json]` | real | - | host preflight, see below |
 | `versions [--check]` | real | - | prints tool versions and `deploy/versions.yaml`, `--check` validates the file against its schema |
 | `lint` | real | - | ruff, yamllint, shellcheck, actionlint, kubeconform and nixfmt over the files each owns |
-| `test` | real | - | `pytest -n auto --dist worksteal -m "not integration and not slow"`, one worker per core and idle workers steal queued tests, so `scripts/test.sh -n0` runs serial, nothing collected counts as success |
-| `itest [domain]` | real | - | `pytest -m integration`, optionally limited to `packages/<domain>` |
+| `test` | real | - | the unit tier of [the ladder](acceptance-ladder.md#tiers) under `pytest -n auto --dist worksteal`, one worker per core and idle workers steal queued tests, so `scripts/test.sh -n0` runs serial, nothing collected counts as success |
+| `itest [domain]` | real | - | the integration tier of [the ladder](acceptance-ladder.md#tiers), optionally limited to `packages/<domain>` |
 | `contracts-map` | real | - | fails when a directory under `contracts/` has no row in the map of [contracts.md](contracts.md), or a row points at a missing path |
 | `ci` | real | - | `lint`, `check-links`, `contracts-map` and its self-test, the `ci-paths` and `ci-shards` self-tests, `verify-lint`, then `test` and `itest` unless only documentation changed, then `nix flake check` |
 | `pre-pr [base]` | real | - | the local gate before a pull request: the docs path of `ci`, the unit tests of the changed packages and their dependents, and the integration tests of the changed packages, see [CI](#ci) |
@@ -272,7 +272,7 @@ A change outside `packages/` that `scripts/ci-paths.sh` does not count as docume
 A stacked branch passes its base, as in `just pre-pr <base branch>`.
 
 `nix develop -c just ci` is the same gate as the CI jobs together, with every shard's tests in one run.
-On a full path that is the CI shards one after another on one host, about an hour of serial work against about 12 minutes of CI wall time, so it is not the local default.
+On a full path that is the CI shards one after another on one host, the sum of the shard times against the slowest one in CI, see [Tiers](acceptance-ladder.md#tiers), so it is not the local default.
 When `just pre-pr` prints `full run required`, run `nix develop -c just ci --checks` (about 30 seconds, lint, links, self-tests and the flake check) and then `just ci --shard <name>` for the shard that owns the tests the change can reach.
 The pull request's CI run covers the rest.
 It takes the docs path when every file changed against the merge base with `origin/main`, uncommitted and untracked files included, is documentation.
@@ -282,8 +282,8 @@ Lint on the workflow file is part of it, so a line over 120 columns in `ci.yml` 
 Integration tests hold a host-wide lock, shared by every worktree and agent on the machine.
 `just itest`, `just ci --shard`, a full `just ci`, `just pre-pr` (its integration step) and a direct `pytest -m integration` queue on `/tmp/dsy-t1.*.lock`, while `just test`, `just ci --checks` and `just ci --docs` do not.
 Any run that includes a package with `pair` tests takes both lock files, so it excludes every other integration run on the host until its pytest process exits.
-A waiter polls for 30 minutes and then fails with `LockTimeout`, which reads like a test failure; `DSY_T1_LOCK_TIMEOUT` overrides the wait.
-A full `just ci` holds the lock for most of an hour, so another agent's integration run started meanwhile times out.
+A waiter whose wait of 1800 s runs out is refused, not failed: it prints `refused:` and exits 4, see [T1 lock](#t1-lock), and `DSY_T1_LOCK_TIMEOUT` overrides the wait.
+A full `just ci` holds the lock longer than that wait, so another agent's integration run started meanwhile is refused.
 Run one integration command at a time per host, and prefer one `--shard` over the whole run.
 
 ## Troubleshooting

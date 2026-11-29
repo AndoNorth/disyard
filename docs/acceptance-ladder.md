@@ -23,7 +23,45 @@ The cluster rules are in the [operator runbook](runbooks/operator.md).
 | 8 Soak | Durability and correctness over days | #16 | A weekend run | Days | not delivered |
 
 Each budget is enforced by a timer in the recipe, so a slow level fails loudly and is not skipped.
-A time here is a budget, and a measured one lives in the [validation matrix](runbooks/validation-matrix.md) and in [Measured](#measured).
+A time in the levels table is a budget, and a measured one is in [Tiers](#tiers) and [Measured](#measured).
+
+## Tiers
+
+A tier is a pytest marker expression, written once in `scripts/lib/tiers.sh`.
+`scripts/tiers.test.sh` fails when a registered marker has no row there, so this table has a row for every tier of the file.
+A tier name is the `--tier <name>` flag of `scripts/test.sh` and `scripts/itest.sh`, and an unknown name exits 2.
+
+| Tier | Collected | Entry | Ladder level |
+| --- | --- | --- | --- |
+| `unit` | 4,023 | `just test`, `scripts/test.sh` | 1 |
+| `integration` | 820, of which 282 carry `pair` | `just itest [domain]`, `scripts/itest.sh` | 2 |
+| `seam` | 38 | `just seam`, `scripts/seam.sh` | 3a |
+| `e2e` | 9 | `just e2e`, `scripts/e2e.sh` | 4 |
+| `pair` | 282 | taken by the integration entries, see [T1 lock](dev-setup.md#t1-lock) | 2 |
+| `isolated` | 45 | `scripts/itest.sh --tier isolated` | 2 |
+| `cluster` | 9 | `scripts/test.sh --tier cluster`, and each skips unless its environment variable is set | none |
+| `slow` | 7 | `scripts/test.sh --tier slow` | 1 |
+
+The counts are `--collect-only` totals on the commit of the run below, out of 4,913 collected, and they move with every test added.
+A marker that must be asked for (`isolated`, `cluster`, `slow`, `e2e`) is deselected from every other tier, so a deselected test is counted in the pytest summary line.
+
+The measured times are from [CI run 46204122957](https://github.com/AndoNorth/disyard/actions/runs/46204122957) on `main`, taken from the JUnit reports of its six `test` jobs on 4-core hosted runners.
+The shards run in parallel, so the wall time of `ci` is the slowest job.
+
+| Shard | Unit s | Integration s | Job s |
+| --- | --- | --- | --- |
+| workflow | 38 | 494 | 586 |
+| admission | 75 | 491 | 626 |
+| dispatchapi | 102 | 415 | 572 |
+| worker | 95 | 442 | 592 |
+| artifacts | 31 | 502 | 582 |
+| rest | 327 | 282 | 662 |
+| sum | 668 | 2,626 | 3,620 |
+
+Integration is 80 percent of the test time and runs serially in each shard.
+The `checks` job took 60 s.
+The `check` job, which sums the others, is the required name.
+A full local `just ci` runs the shards one after another on one host, so it is the sum and not the wall time, and `just ci --shard <name>` is about one row of the table plus the queue on the integration lock.
 
 ## The rules
 

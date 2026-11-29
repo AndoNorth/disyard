@@ -154,6 +154,7 @@ The later epic's breakdown spec lists the child issue under Consumes.
 Retired on 2026-11-15 with the `verify` and `verify-clean` recipes (https://github.com/AndoNorth/disyard/issues/366), because no epic built a verifier.
 Each issue names its tests or commands, and each epic's exit test is a command checklist, run by a worker who did not write the lanes.
 Before reporting done, a worker runs `nix develop -c just pre-pr`, `just doctor` and every test or command the issue names, and reports the commit sha, each result, and what was not run and why.
+The pytest selection of each tier is written once in `scripts/lib/tiers.sh`, and a command here names a tier and not its expression.
 `just pre-pr` runs lint and the other checks of `just ci`, the unit tests of the changed packages and of the packages that depend on them, and the integration tests of the changed packages.
 When it prints `full run required`, the change reaches tests no package owns, and the worker runs `nix develop -c just ci --checks`, plus `just ci --shard <name>` for each shard that owns tests the change can reach (`scripts/ci-shards.sh` lists them), instead of the whole serial `just ci`.
 The pull request's CI run is the full proof, and the merge gate does not change.
