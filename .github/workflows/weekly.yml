@@ -98,7 +98,7 @@ jobs:
           export UV_PROJECT_ENVIRONMENT=$work/venv
           uv sync --frozen --no-editable
           ln -s "$repo/scripts" "$work/venv/scripts"
-          mm() { env PYTHONPATH=src uv run --frozen --no-editable --project "$repo" --with mutmut mutmut "$@"; }
+          mm() { env PYTHONPATH=src uv run --frozen --no-editable --project "$repo" --with mutmut==3.9.0 mutmut "$@"; }
           echo "## Mutation pilot" >>"$GITHUB_STEP_SUMMARY"
           echo "| Module | Killed | Survived | Timeout | Total | Score |" >>"$GITHUB_STEP_SUMMARY"
           echo "| --- | ---: | ---: | ---: | ---: | ---: |" >>"$GITHUB_STEP_SUMMARY"

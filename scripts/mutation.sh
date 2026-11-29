@@ -22,7 +22,7 @@ for entry in $(git -C "$repo" ls-files | cut -d/ -f1 | sort -u); do
   ln -sfn "$repo/$entry" "$work/$entry"
   [ "$entry" = scripts ] || ln -sfn "$repo/$entry" "$work/venv/$entry"
 done
-uv_run=(uv run --frozen --no-editable --project "$repo" --with mutmut)
+uv_run=(uv run --frozen --no-editable --project "$repo" --with mutmut==3.9.0)
 
 echo "| Module | Killed | Survived | Timeout | Total | Score |"
 echo "| --- | ---: | ---: | ---: | ---: | ---: |"
