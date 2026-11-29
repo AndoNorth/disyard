@@ -296,3 +296,35 @@ def test_policy_caps_of_a_profile_take_a_lower_global_cap_only():
     assert Caps.of(profile).job_class == {"short": 1000, "long": 100}
     assert Caps.of(profile, global_cap=10).global_ == 10
     assert Caps.of(profile, global_cap=5000).global_ == 1000
+
+
+def test_policy_grants_a_resume_while_the_open_cap_is_full():
+    full = Snapshot({}, 5)
+    waiting = [job(Resume, 1, "a"), job(Readmission, 2, "a"), queue("a")]
+    grants = plan(full, wide(open=5), ["standard"], waiting)
+    assert grants == [waiting[0]]
+
+
+def test_policy_resume_leaves_the_last_open_slot_to_a_new_job():
+    one_left = Snapshot({}, 4)
+    waiting = [job(Resume, 1, "a"), queue("b")]
+    grants = plan(one_left, wide(open=5), ["standard"], waiting)
+    assert grants == [waiting[0], queue("b")]
+
+
+def test_policy_grants_nothing_to_a_tenant_without_a_quota():
+    waiting = [job(Resume, 1, "x"), job(Readmission, 2, "x"), queue("x")]
+    assert plan(Snapshot({}, 0), wide(), ["standard"], waiting) == []
+
+
+def test_policy_grants_nothing_to_a_job_class_without_a_cap():
+    waiting = [job(Resume, 1, "a", job_class="huge"), job(Readmission, 2, "a", job_class="huge")]
+    assert plan(Snapshot({}, 0), wide(), ["standard"], waiting) == []
+    assert plan(Snapshot({}, 0), wide(), ["standard"], [queue("a", blocked_on="huge")]) == []
+
+
+def test_policy_skips_a_tenant_without_a_queue_whose_readmission_does_not_fit():
+    caps = wide(job_class={"short": 0, "long": 10_000})
+    waiting = [job(Readmission, 1, "a"), job(Readmission, 2, "b", job_class="long")]
+    grants = plan(Snapshot({}, 0), caps, ["standard"], waiting)
+    assert grants == [waiting[1]]

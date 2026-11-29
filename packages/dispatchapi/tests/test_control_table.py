@@ -183,3 +183,27 @@ def test_view_equals_status_yaml():
             if v["over"] == f"job.{outstanding}.requested" and status in v["shown_while"]
         ]
         assert view(status, outstanding) == (shown[0] if shown else None), (status, outstanding)
+
+
+def test_an_action_without_a_patch_argument_is_decided():
+    assert decide("paused", True, None, "pause") == NOOP
+
+
+@pytest.mark.parametrize("action", ["cancel", "terminate", "pause"])
+def test_a_patch_on_another_action_than_resume_says_so(action):
+    with pytest.raises(ValueError, match="only a resume carries a patch"):
+        decide("paused", True, None, action, "same")
+
+
+@pytest.mark.parametrize(
+    ("status", "has_workflow", "message"),
+    [
+        ("accepted", True, "a job at accepted has no workflow"),
+        ("admitted", False, "a job at admitted has a workflow"),
+        ("running", False, "a job at running has a workflow"),
+    ],
+)
+def test_a_workflow_that_contradicts_the_status_names_both(status, has_workflow, message):
+    with pytest.raises(ValueError) as error:
+        decide(status, has_workflow, None, "cancel")
+    assert str(error.value) == message

@@ -282,3 +282,29 @@ def test_history_estimate_per_decision():
 def test_defects_raise(class_, kind, fields, message):
     with pytest.raises(ValueError, match=message):
         decide(Failure(class_, **fields), task(kind), started(kind), LIMITS)
+
+
+def test_a_reschedule_keeps_the_oom_streak():
+    b = replace(started(), oom_streak=1)
+    assert run("schedule_to_start_timeout", b).budgets.oom_streak == 1
+
+
+def test_a_lost_checkpoint_with_one_left_ends_with_none_left():
+    b = remember(fresh(task("simulate")), checkpoint(1))
+    decision = run("CHECKPOINT_CORRUPT", b)
+    assert (decision.kind, decision.class_) == ("end", "ARTIFACT_LOST")
+    assert decision.budgets.checkpoints == ()
+
+
+def test_an_exhausted_infra_budget_ends_with_the_budgets_unchanged():
+    b = replace(started(), infra_left=0)
+    decision = run("host_error", b)
+    assert decision.kind == "end"
+    assert decision.budgets == replace(b, last_class="host_error")
+
+
+def test_a_reschedule_without_its_timeout_names_what_is_missing():
+    with pytest.raises(
+        ValueError, match="^a schedule-to-start timeout needs the timeout that expired$"
+    ):
+        decide(Failure("schedule_to_start_timeout"), task("simulate"), started(), LIMITS)
