@@ -15,7 +15,7 @@ from dsy_broker.models import CONTRACT
 from dsy_broker.tenancy import load
 from dsy_broker.testing import FakeBroker, broker_contract
 
-assert proton.VERSION == (0, 40, 0)
+assert proton.VERSION == (0, 41, 1)
 assert topology().intake_policy.definition.delayed_retry_type == "failed"
 assert "ADMISSION_FAILED" in {r.code for r in reasons().reasons}
 assert set(tenancy().profiles) == {"ci", "dev", "soak"}
