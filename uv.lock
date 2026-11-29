@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = "==3.13.*"
 resolution-markers = [
     "sys_platform == 'win32'",
@@ -498,7 +498,7 @@ requires-dist = [
     { name = "dsy-jobdoc", editable = "packages/jobdoc" },
     { name = "pydantic" },
     { name = "pytest", marker = "extra == 'test'" },
-    { name = "python-qpid-proton", specifier = "==0.40.0" },
+    { name = "python-qpid-proton", specifier = "==0.41.1" },
     { name = "pyyaml" },
 ]
 provides-extras = ["test"]
@@ -1610,15 +1610,12 @@ wheels = [
 
 [[package]]
 name = "python-qpid-proton"
-version = "0.40.0"
+version = "0.41.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cffi" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/d5/dd/e9e5066009517bdfee92374264a2b6794fa0987bfeddcbf4d2a08dccaf36/python_qpid_proton-0.40.0.tar.gz", hash = "sha256:7680d607cf6e9684f97bf5b2ba16cda7d8512aab9e4ff78f98d44a4644fc819a", size = 354215, upload-time = "2025-05-19T18:45:37.932Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/7b/dd/a82c1e377f08d62d83898c1aa9b39aef890e910f683fca6dc5242a123f6b/python_qpid_proton-0.40.0-cp313-cp313-win_amd64.whl", hash = "sha256:a19d8c71c908700ceb38f6cbc1eb4a039428570f96bfc2caeeafdfec804fb94f", size = 277376, upload-time = "2025-05-19T19:39:31.201Z" },
-]
+sdist = { url = "https://files.pythonhosted.org/packages/5f/0b/4cbe4a7eb5c1e5a89bb2ca700f4ff34e49b3ffaea518344d90f2ffb8251b/python_qpid_proton-0.41.1.tar.gz", hash = "sha256:ba4c2b32f529a5bb52d8e213cf963c1f98bdea47523938919137958d9613c941", size = 374090, upload-time = "2026-10-27T23:01:51.314Z" }
 
 [[package]]
 name = "pyyaml"
