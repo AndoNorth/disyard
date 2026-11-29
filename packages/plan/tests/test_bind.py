@@ -164,3 +164,124 @@ def test_one_logical_text_binds_to_one_plan_hash(text_template, ci):
     assert check_job_params(text_template, row, ci) == ()
     with pytest.raises(ParamsInvalid):
         bind(text_template, other, ci)
+
+
+def issues_of(plan, params, profile):
+    return [(i.code, i.path, i.message) for i in check_job_params(plan, params, profile)]
+
+
+def test_the_exception_counts_the_issues_and_names_the_first(template, ci):
+    with pytest.raises(ParamsInvalid) as info:
+        bind(template, {"seed": 1, "parameters": {"n": "x"}}, ci)
+    assert str(info.value) == "2 issue(s), first: parameter-type-mismatch at /parameters/n"
+
+
+def test_a_seed_that_is_not_an_integer_or_is_out_of_range_says_so(template, ci):
+    base = {"parameters": {"n": 1, "tags": []}}
+    assert issues_of(template, {**base, "seed": "1"}, ci) == [
+        ("parameter-type-mismatch", "/seed", "a seed is an integer")
+    ]
+    assert issues_of(template, {**base, "seed": True}, ci) == [
+        ("parameter-type-mismatch", "/seed", "a seed is an integer")
+    ]
+    assert issues_of(template, {**base, "seed": 2**53}, ci) == [
+        ("bad-seed", "/seed", "a seed is an integer from 0 below 2**53")
+    ]
+    assert issues_of(template, {**base, "seed": 2**53 - 1}, ci) == []
+
+
+def test_a_template_that_declares_the_seed_needs_a_row_seed(template, ci):
+    assert issues_of(template, {"parameters": {"n": 1, "tags": []}}, ci) == [
+        ("unbound-parameter", "/seed", "the template declares seed, the row has none")
+    ]
+
+
+def test_the_reserved_name_and_an_undeclared_name_are_unknown_parameters(template, ci):
+    params = {"seed": 1, "parameters": {"n": 1, "tags": [], "seed": 2, "other": 3}}
+    assert issues_of(template, params, ci) == [
+        ("unknown-parameter", "/parameters/other", "the template does not declare it"),
+        ("unknown-parameter", "/parameters/seed", "seed is the row seed, not a parameter"),
+    ]
+
+
+def test_a_missing_value_and_a_wrong_type_say_what_is_wrong(template, ci):
+    assert issues_of(template, {"seed": 1, "parameters": {"n": "x"}}, ci) == [
+        (
+            "parameter-type-mismatch",
+            "/parameters/n",
+            "the value is not of the declared type integer",
+        ),
+        ("unbound-parameter", "/parameters/tags", "no value"),
+    ]
+
+
+def test_an_unknown_class_lists_the_classes_of_the_profile(template, ci):
+    params = {**PARAMS, "class_override": "huge"}
+    assert issues_of(template, params, ci) == [
+        ("unknown-class", "/class_override", f"not one of {', '.join(ci.classes)}")
+    ]
+
+
+def test_the_malformed_blocks_have_their_messages(template, ci):
+    assert issues_of(template, [], ci) == [
+        ("params-malformed", "", "the row block is not a mapping")
+    ]
+    assert issues_of(template, {"seed": 1, "parameters": 0}, ci) == [
+        ("params-malformed", "/parameters", "the parameters are not a mapping")
+    ]
+
+
+@pytest.mark.parametrize(
+    ("declared", "good_value", "bad_value"),
+    [
+        ("boolean", True, 1),
+        ("integer", 3, True),
+        ("string", "a", 1),
+        ("string-list", ["a"], ["a", 1]),
+    ],
+)
+def test_each_declared_type_accepts_its_values_and_refuses_others(
+    good, plan_of, ci, declared, good_value, bad_value
+):
+    good["parameters"] = {"seed": "seed", "x": declared}
+    plan = plan_of(good)
+    assert issues_of(plan, {"seed": 1, "parameters": {"x": good_value}}, ci) == []
+    assert issues_of(plan, {"seed": 1, "parameters": {"x": bad_value}}, ci) == [
+        (
+            "parameter-type-mismatch",
+            "/parameters/x",
+            f"the value is not of the declared type {declared}",
+        )
+    ]
+
+
+def test_a_text_value_names_the_loader_rule_it_breaks(text_template, ci):
+    row = {"seed": 1, "parameters": {"note": "e\u0301", "tags": ["a"]}}
+    ((code, path, message),) = issues_of(text_template, row, ci)
+    assert (code, path) == ("not-nfc", "/parameters/note")
+    assert message == "a string is not in Unicode normalization form NFC"
+
+
+def test_a_bound_plan_of_exactly_the_size_limit_is_accepted_and_one_more_byte_is_not(template, ci):
+    def row(pad):
+        return {**PARAMS, "parameters": {"n": 1, "tags": [pad]}}
+
+    base = len(canonical_bytes(bind(template, row(""), ci)))
+    room = ci.max_plan_bytes - base
+    assert issues_of(template, row("x" * room), ci) == []
+    assert issues_of(template, row("x" * (room + 1)), ci) == [
+        (
+            "plan-too-large",
+            "",
+            f"the bound plan is {ci.max_plan_bytes + 1} bytes, "
+            f"at most {ci.max_plan_bytes} are allowed",
+        )
+    ]
+
+
+def test_a_template_without_arguments_binds(good, plan_of, ci):
+    good["parameters"] = {"seed": "seed"}
+    good["tasks"]["agg"]["params"] = {"aggregation": "digest_list"}
+    plan = plan_of(good)
+    assert bind(plan, {"seed": 3}, ci) == bind(plan, {"seed": 3}, ci)
+    assert next(t for t in bind(plan, {"seed": 3}, ci).tasks if t.id == "sim").params.seed == 3
