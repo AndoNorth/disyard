@@ -7,6 +7,7 @@ on:
     paths:
       - deploy/appdb/**
       - deploy/temporaldb/**
+      - deploy/temporal/bootstrap/**
       - deploy/objectstore/**
       - contracts/store/**
       - contracts/state/**

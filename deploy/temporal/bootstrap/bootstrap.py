@@ -22,6 +22,7 @@ from temporalio.api.operatorservice.v1 import (
 )
 from temporalio.api.workflowservice.v1 import (
     DescribeNamespaceRequest,
+    GetSystemInfoRequest,
     RegisterNamespaceRequest,
     UpdateNamespaceRequest,
 )
@@ -35,10 +36,26 @@ TYPES = {
 }
 # A new namespace reaches the frontend's namespace cache some seconds after it is registered.
 NAMESPACE_WAIT_S = 60
+# A frontend that is Available can still fail requests while its dependencies restart their probes.
+READY_WAIT_S = 300
 
 
 def hours(span: timedelta) -> str:
     return f"{int(span.total_seconds()) // 3600}h"
+
+
+async def connect(address: str, **options) -> Client:
+    """Connects once the frontend answers a request, for as long as READY_WAIT_S allows."""
+    deadline = asyncio.get_running_loop().time() + READY_WAIT_S
+    while True:
+        try:
+            client = await Client.connect(address, **options)
+            await client.workflow_service.get_system_info(GetSystemInfoRequest())
+            return client
+        except (RuntimeError, RPCError):
+            if asyncio.get_running_loop().time() >= deadline:
+                raise
+            await asyncio.sleep(2)
 
 
 async def known(call: Callable[[], Awaitable]):
@@ -135,9 +152,9 @@ CHANGED = ("created", "updated")
 async def main(mode: str, address: str) -> int:
     apply = mode == "apply"
     name = naming().namespace
-    lines = await namespace(await Client.connect(address), name, apply)
+    lines = await namespace(await connect(address), name, apply)
     if lines[0][1] != "missing":
-        client = await Client.connect(address, namespace=name)
+        client = await connect(address, namespace=name)
         lines += await search_attributes(client, name, apply)
         lines += await schedule(client, name, apply)
     for item, state in lines:
