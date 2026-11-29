@@ -1,15 +1,15 @@
 # The admission service. The context is the one image.sh prepares: requirements.txt, the hash-pinned third-party
-# packages other than python-qpid-proton, proton.txt, the hash-pinned sdist of python-qpid-proton, dists/, the files of
+# packages other than python-qpid-proton, build-requirements.txt, proton.txt, the hash-pinned sdist of python-qpid-proton, dists/, the files of
 # both, and wheels/, the workspace packages built from the tree.
-ARG BASE
+ARG BASE=python:3.13.15-slim-trixie@sha256:7c61056e61ac89e852de05f3dc6fa51a6dd2181797bceed46aa725dd7cb2cd3b
 
 # python-qpid-proton publishes no Linux wheel, so this stage builds one from the sdist that uv.lock pins, checked by its
 # hash, and only the wheel reaches the service image, which has no compiler. The build tools come from the network,
 # then the build runs with none, without build isolation, over the cffi of the hash-pinned packages.
 FROM ${BASE} AS proton
-RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev && rm -rf /var/lib/apt/lists/* \
-    && pip install --no-cache-dir setuptools==80.9.0
-COPY requirements.txt proton.txt /tmp/build/
+RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev && rm -rf /var/lib/apt/lists/*
+COPY build-requirements.txt requirements.txt proton.txt /tmp/build/
+RUN pip install --no-cache-dir --no-deps --require-hashes -r /tmp/build/build-requirements.txt
 RUN --network=none --mount=type=bind,source=dists,target=/tmp/dists \
     pip install --no-cache-dir --no-deps --require-hashes --no-index --find-links /tmp/dists \
     -r /tmp/build/requirements.txt \

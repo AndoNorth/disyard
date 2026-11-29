@@ -1,6 +1,6 @@
 # The placement service. The context is the one image.sh prepares: requirements.txt, the hash-pinned third-party
 # packages, and wheels/, the workspace packages built from the tree.
-ARG BASE
+ARG BASE=python:3.13.15-slim-trixie@sha256:7c61056e61ac89e852de05f3dc6fa51a6dd2181797bceed46aa725dd7cb2cd3b
 FROM ${BASE}
 # The pinned base can lag Debian security fixes, so every shipped image takes the current patched packages.
 RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
