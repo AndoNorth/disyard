@@ -14,6 +14,7 @@ from dsy_jobstate.models import CONTRACT as JOBSTATE_CONTRACT
 from dsy_workflow.contract import pools
 
 from . import shapes
+from .matrix import overrides
 from .models import Scenario
 from .scenario import VERIFY_MAX_JOBS, Finding, parse
 
@@ -221,6 +222,26 @@ def _entry_size(scenario: Scenario) -> list[Finding]:
     return found
 
 
+def _points(scenario: Scenario) -> list[Finding]:
+    if not scenario.points:
+        return []
+    if scenario.arrival.kind == "hold-depth":
+        return [
+            Finding(
+                "points-with-hold-depth",
+                "points",
+                "a hold-depth arrival sizes its calls from the live depth, so it has no points",
+            )
+        ]
+    return [
+        Finding(
+            "point-unused-parameter", f"points.{i}.{name}", f"{scenario.arrival.kind} has no {name}"
+        )
+        for i, point in enumerate(scenario.points)
+        for name in overrides(point, scenario)
+    ]
+
+
 def _warnings(scenario: Scenario) -> list[Finding]:
     if scenario.arrival.kind == "burst" and scenario.jobs > ENTRIES_MAX:
         return [
@@ -241,7 +262,13 @@ def check(document) -> list[Finding]:
     scenario, found = parse(document)
     if scenario is None:
         return found
-    found += _verify(scenario) + _controls(scenario) + _pause(scenario) + _entry_size(scenario)
+    found += (
+        _verify(scenario)
+        + _points(scenario)
+        + _controls(scenario)
+        + _pause(scenario)
+        + _entry_size(scenario)
+    )
     platform = _platform(scenario)
     if isinstance(platform, Finding):
         found.append(platform)
