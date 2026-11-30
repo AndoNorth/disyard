@@ -21,6 +21,7 @@ LANE = "C"
 OK, CHECK_FAILED, USAGE, REFUSED = 0, 1, 2, 4
 DISPATCH_ENDPOINT = "127.0.0.1:18081"
 # The batch key is `<scenario>-<run id>-<call index>`, and the call index has at most 6 digits.
+SHOWN = 20
 RUN_ID_ROOM = BATCH_KEY_MAX - 60 - 2 - 6
 
 
@@ -73,10 +74,13 @@ def run(args: argparse.Namespace) -> int:
         print(f"refused: {error}", file=sys.stderr)
         return REFUSED
     print(f"run {result.run_id}: {result.calls} calls sent")
+    for mismatch in result.mismatches[:SHOWN]:
+        print(f"unexpected: {mismatch}", file=sys.stderr)
+    if len(result.mismatches) > SHOWN:
+        print(f"unexpected: {len(result.mismatches) - SHOWN} more, see the ledger", file=sys.stderr)
     if result.unresolved:
         print(f"unresolved calls, see `reconcile`: {result.unresolved}", file=sys.stderr)
-        return CHECK_FAILED
-    return OK
+    return CHECK_FAILED if result.unresolved or result.mismatches else OK
 
 
 def _scenario(args: argparse.Namespace, directory: RunDir) -> Scenario | int:
