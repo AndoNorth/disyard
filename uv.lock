@@ -797,6 +797,16 @@ source = { editable = "packages/keys" }
 name = "dsy-loadgen"
 version = "0.0.0"
 source = { editable = "packages/loadgen" }
+dependencies = [
+    { name = "pydantic" },
+    { name = "pyyaml" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "pydantic" },
+    { name = "pyyaml" },
+]
 
 [[package]]
 name = "dsy-migrate"

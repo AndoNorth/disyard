@@ -1,0 +1,176 @@
+{
+  "$defs": {
+    "NonClean": {
+      "additionalProperties": false,
+      "properties": {
+        "class": {
+          "enum": [
+            "completed",
+            "failed_expected",
+            "stopped_expected",
+            "paused_expected",
+            "rejected_expected",
+            "in_progress",
+            "stuck",
+            "unexpected",
+            "lost",
+            "duplicated",
+            "unknown"
+          ],
+          "title": "Class",
+          "type": "string"
+        },
+        "detail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Detail"
+        },
+        "key": {
+          "title": "Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "class"
+      ],
+      "title": "NonClean",
+      "type": "object"
+    },
+    "ReconcileCounts": {
+      "additionalProperties": false,
+      "properties": {
+        "completed": {
+          "minimum": 0,
+          "title": "Completed",
+          "type": "integer"
+        },
+        "duplicated": {
+          "minimum": 0,
+          "title": "Duplicated",
+          "type": "integer"
+        },
+        "failed_expected": {
+          "minimum": 0,
+          "title": "Failed Expected",
+          "type": "integer"
+        },
+        "in_progress": {
+          "minimum": 0,
+          "title": "In Progress",
+          "type": "integer"
+        },
+        "lost": {
+          "minimum": 0,
+          "title": "Lost",
+          "type": "integer"
+        },
+        "paused_expected": {
+          "minimum": 0,
+          "title": "Paused Expected",
+          "type": "integer"
+        },
+        "rejected_expected": {
+          "minimum": 0,
+          "title": "Rejected Expected",
+          "type": "integer"
+        },
+        "stopped_expected": {
+          "minimum": 0,
+          "title": "Stopped Expected",
+          "type": "integer"
+        },
+        "stuck": {
+          "minimum": 0,
+          "title": "Stuck",
+          "type": "integer"
+        },
+        "unexpected": {
+          "minimum": 0,
+          "title": "Unexpected",
+          "type": "integer"
+        },
+        "unknown": {
+          "minimum": 0,
+          "title": "Unknown",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "completed",
+        "failed_expected",
+        "stopped_expected",
+        "paused_expected",
+        "rejected_expected",
+        "in_progress",
+        "stuck",
+        "unexpected",
+        "lost",
+        "duplicated",
+        "unknown"
+      ],
+      "title": "ReconcileCounts",
+      "type": "object"
+    }
+  },
+  "$id": "urn:dsy:schema:load:reconcile:1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The output of `dsy-load reconcile`.",
+  "properties": {
+    "counts": {
+      "$ref": "#/$defs/ReconcileCounts"
+    },
+    "non_clean": {
+      "items": {
+        "$ref": "#/$defs/NonClean"
+      },
+      "title": "Non Clean",
+      "type": "array"
+    },
+    "oldest_in_progress_s": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Oldest In Progress S"
+    },
+    "oldest_stuck_s": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Oldest Stuck S"
+    },
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "run_id",
+    "counts",
+    "non_clean"
+  ],
+  "title": "contracts/load reconcile",
+  "type": "object"
+}

@@ -1,0 +1,1 @@
+{"action": "cancel", "batch_key": "smoke-20261130T100000Z-ab12cd-base-0", "counts": {"applied": 2, "noop": 0, "refused": 0, "requested": 2}, "job_id": "0190a000-0000-7000-8000-000000000000", "kind": "control", "run_id": "20261130T100000Z-ab12cd", "ts": "2026-11-30T10:00:00Z"}

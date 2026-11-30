@@ -1,0 +1,29 @@
+{
+  "counts": {
+    "completed": 8,
+    "duplicated": 0,
+    "failed_expected": 0,
+    "in_progress": 0,
+    "lost": 1,
+    "paused_expected": 0,
+    "rejected_expected": 0,
+    "stopped_expected": 0,
+    "stuck": 1,
+    "unexpected": 0,
+    "unknown": 0
+  },
+  "non_clean": [
+    {
+      "class": "stuck",
+      "key": "b/3"
+    },
+    {
+      "class": "lost",
+      "detail": "JOB_NOT_FOUND",
+      "key": "b/4"
+    }
+  ],
+  "oldest_in_progress_s": 120.5,
+  "oldest_stuck_s": 14500,
+  "run_id": "x2"
+}

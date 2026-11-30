@@ -1,0 +1,42 @@
+{
+  "api": {
+    "calls_per_s": 65.0,
+    "depth_read_s": 0.004,
+    "entries_per_s": 520.0,
+    "samples": 3,
+    "series": [
+      {
+        "calls_per_s": 10,
+        "entries_per_s": 1000,
+        "offered_per_s": 10
+      },
+      {
+        "calls_per_s": 65,
+        "entries_per_s": 6500.5,
+        "offered_per_s": 80
+      }
+    ]
+  },
+  "host": {
+    "cpu_count": 16,
+    "cpu_model": "AMD Ryzen 7"
+  },
+  "null": {
+    "calls_per_s": 65.0,
+    "entries_per_s": 6500.5,
+    "samples": 3,
+    "series": [
+      {
+        "calls_per_s": 10,
+        "entries_per_s": 1000,
+        "offered_per_s": 10
+      },
+      {
+        "calls_per_s": 65,
+        "entries_per_s": 6500.5,
+        "offered_per_s": 80
+      }
+    ]
+  },
+  "run_id": "c1"
+}

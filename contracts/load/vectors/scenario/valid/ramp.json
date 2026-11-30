@@ -1,0 +1,26 @@
+{
+  "arrival": {
+    "duration_s": 120,
+    "entries_per_call": 50,
+    "from_rate_per_s": 1,
+    "kind": "ramp",
+    "to_rate_per_s": 20
+  },
+  "jobs": 3000,
+  "name": "ramp-up",
+  "schema": "urn:dsy:schema:load:1.0",
+  "seed": 7,
+  "shapes": [
+    {
+      "aggregate": "digest_list",
+      "level": 0,
+      "name": "echo"
+    }
+  ],
+  "tenants": [
+    {
+      "name": "acme",
+      "shape": "echo"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "arrival": {
+    "calls_in_flight": 3,
+    "kind": "burst"
+  },
+  "jobs": 10,
+  "name": "smoke",
+  "schema": "urn:dsy:schema:load:1.0",
+  "seed": 7,
+  "shapes": [
+    {
+      "aggregate": "digest_list",
+      "level": 0,
+      "name": "echo"
+    }
+  ],
+  "tenants": [
+    {
+      "name": "acme",
+      "shape": "echo"
+    }
+  ]
+}

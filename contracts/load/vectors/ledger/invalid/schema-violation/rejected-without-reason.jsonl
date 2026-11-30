@@ -1,0 +1,1 @@
+{"batch_key": "smoke-20261130T100000Z-ab12cd-base-0", "call_id": "c0", "index": 0, "job_id": "0190a000-0000-7000-8000-000000000000", "key": "smoke-20261130T100000Z-ab12cd-base-0/0", "kind": "entry", "outcome": "rejected", "run_id": "20261130T100000Z-ab12cd", "trace_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "ts": "2026-11-30T10:00:00Z"}

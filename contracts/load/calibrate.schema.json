@@ -1,0 +1,136 @@
+{
+  "$defs": {
+    "Ceiling": {
+      "additionalProperties": false,
+      "properties": {
+        "calls_per_s": {
+          "minimum": 0,
+          "title": "Calls Per S",
+          "type": "number"
+        },
+        "depth_read_s": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The time of one depth read, on the API.",
+          "title": "Depth Read S"
+        },
+        "entries_per_s": {
+          "minimum": 0,
+          "title": "Entries Per S",
+          "type": "number"
+        },
+        "samples": {
+          "minimum": 0,
+          "title": "Samples",
+          "type": "integer"
+        },
+        "series": {
+          "items": {
+            "$ref": "#/$defs/Sample"
+          },
+          "title": "Series",
+          "type": "array"
+        }
+      },
+      "required": [
+        "entries_per_s",
+        "calls_per_s",
+        "samples",
+        "series"
+      ],
+      "title": "Ceiling",
+      "type": "object"
+    },
+    "Host": {
+      "additionalProperties": false,
+      "properties": {
+        "cpu_count": {
+          "minimum": 1,
+          "title": "Cpu Count",
+          "type": "integer"
+        },
+        "cpu_model": {
+          "title": "Cpu Model",
+          "type": "string"
+        }
+      },
+      "required": [
+        "cpu_model",
+        "cpu_count"
+      ],
+      "title": "Host",
+      "type": "object"
+    },
+    "Sample": {
+      "additionalProperties": false,
+      "properties": {
+        "calls_per_s": {
+          "minimum": 0,
+          "title": "Calls Per S",
+          "type": "number"
+        },
+        "entries_per_s": {
+          "minimum": 0,
+          "title": "Entries Per S",
+          "type": "number"
+        },
+        "offered_per_s": {
+          "exclusiveMinimum": 0,
+          "title": "Offered Per S",
+          "type": "number"
+        }
+      },
+      "required": [
+        "offered_per_s",
+        "entries_per_s",
+        "calls_per_s"
+      ],
+      "title": "Sample",
+      "type": "object"
+    }
+  },
+  "$id": "urn:dsy:schema:load:calibrate:1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The output of `dsy-load calibrate`: the ceiling of the client.",
+  "properties": {
+    "api": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Ceiling"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Against the deployed API, with --api."
+    },
+    "host": {
+      "$ref": "#/$defs/Host"
+    },
+    "null": {
+      "$ref": "#/$defs/Ceiling",
+      "description": "Against the null server."
+    },
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "run_id",
+    "host",
+    "null"
+  ],
+  "title": "contracts/load calibrate",
+  "type": "object"
+}

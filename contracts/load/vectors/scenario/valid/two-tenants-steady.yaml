@@ -1,0 +1,43 @@
+schema: urn:dsy:schema:load:1.0
+name: mixed
+seed: 20260101
+platform: ci
+tenants:
+  - {name: acme, weight: 3, priority_class: standard, job_class: short, shape: quick}
+  - {name: e2e, weight: 1, priority_class: standard, job_class: long, shape: slow}
+shapes:
+  - name: quick
+    level: 1
+    workload: cpu_burn
+    chains: 2
+    aggregate: summary_stats
+    failing_chains: 1
+    nominal_duration_s: 60
+    bundle: {name: burn, variants: 4, fault: 0.1}
+  - name: slow
+    level: 1
+    workload: cpu_burn
+    nominal_duration_s: 7200
+    checkpoint: true
+arrival:
+  kind: steady
+  rate_per_s: 5
+  entries_per_call: 100
+  process: poisson
+  calls_in_flight: 2
+jobs: 10000
+duplicates: {resend: 0.1, conflict: 1}
+controls:
+  - {at_s: 300, action: pause, selector: {start: 0, stop: 100}}
+  - {at_s: 360, action: resume}
+  - {at_s: 600, action: cancel, selector: {start: 100, every: 50}}
+points:
+  - {name: base}
+  - {name: fast, rate_per_s: 10, verify: 0}
+expect:
+  reject: [KEY_CONFLICT]
+  terminal: [succeeded, partial, cancelled]
+verify: 0
+observers:
+  prometheus: {mode: auto, wait_published: true, wait_timeout_s: 300}
+  grafana: {mode: "off"}

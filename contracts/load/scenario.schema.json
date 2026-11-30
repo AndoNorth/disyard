@@ -1,0 +1,729 @@
+{
+  "$defs": {
+    "Bundle": {
+      "additionalProperties": false,
+      "properties": {
+        "fault": {
+          "default": 0.0,
+          "description": "The fraction of calls that use a bundle whose entry has no Run class.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Fault",
+          "type": "number"
+        },
+        "name": {
+          "default": "default",
+          "description": "The source bundle, built by dsy_workloads.bundle.",
+          "maxLength": 60,
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "title": "Name",
+          "type": "string"
+        },
+        "variants": {
+          "default": 1,
+          "description": "Distinct bundle variants V, one call each.",
+          "minimum": 1,
+          "title": "Variants",
+          "type": "integer"
+        }
+      },
+      "title": "Bundle",
+      "type": "object"
+    },
+    "Burst": {
+      "additionalProperties": false,
+      "properties": {
+        "calls_in_flight": {
+          "default": 1,
+          "maximum": 2,
+          "minimum": 1,
+          "title": "Calls In Flight",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "burst",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "Burst",
+      "type": "object"
+    },
+    "Control": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": [
+            "cancel",
+            "terminate",
+            "pause",
+            "resume"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "at_s": {
+          "description": "The offset from the run start.",
+          "minimum": 0,
+          "title": "At S",
+          "type": "number"
+        },
+        "selector": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Selector"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Absent on resume, required otherwise."
+        }
+      },
+      "required": [
+        "at_s",
+        "action"
+      ],
+      "title": "Control",
+      "type": "object"
+    },
+    "Duplicates": {
+      "additionalProperties": false,
+      "properties": {
+        "conflict": {
+          "default": 0,
+          "description": "Earlier keys sent again with other parameters.",
+          "minimum": 0,
+          "title": "Conflict",
+          "type": "integer"
+        },
+        "resend": {
+          "default": 0.0,
+          "description": "The fraction of earlier calls sent again unchanged.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Resend",
+          "type": "number"
+        }
+      },
+      "title": "Duplicates",
+      "type": "object"
+    },
+    "Expect": {
+      "additionalProperties": false,
+      "properties": {
+        "reject": {
+          "description": "Reasons a rejection is expected.",
+          "items": {
+            "pattern": "^[A-Z][A-Z0-9_]*$",
+            "type": "string"
+          },
+          "title": "Reject",
+          "type": "array"
+        },
+        "terminal": {
+          "description": "Expected end statuses.",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Terminal",
+          "type": "array"
+        }
+      },
+      "title": "Expect",
+      "type": "object"
+    },
+    "HoldDepth": {
+      "additionalProperties": false,
+      "properties": {
+        "calls_in_flight": {
+          "default": 1,
+          "maximum": 2,
+          "minimum": 1,
+          "title": "Calls In Flight",
+          "type": "integer"
+        },
+        "headroom": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Entries allowed above K, by default 20 percent of K.",
+          "title": "Headroom"
+        },
+        "k": {
+          "description": "The depth to hold at or above.",
+          "minimum": 1,
+          "title": "K",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "hold-depth",
+          "title": "Kind",
+          "type": "string"
+        },
+        "max_call": {
+          "default": 100000,
+          "maximum": 100000,
+          "minimum": 1,
+          "title": "Max Call",
+          "type": "integer"
+        },
+        "poll_s": {
+          "default": 2.0,
+          "exclusiveMinimum": 0,
+          "title": "Poll S",
+          "type": "number"
+        }
+      },
+      "required": [
+        "kind",
+        "k"
+      ],
+      "title": "HoldDepth",
+      "type": "object"
+    },
+    "Observer": {
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "default": "auto",
+          "enum": [
+            "off",
+            "auto"
+          ],
+          "title": "Mode",
+          "type": "string"
+        }
+      },
+      "title": "Observer",
+      "type": "object"
+    },
+    "Observers": {
+      "additionalProperties": false,
+      "properties": {
+        "grafana": {
+          "$ref": "#/$defs/Observer"
+        },
+        "prometheus": {
+          "$ref": "#/$defs/PrometheusObserver"
+        }
+      },
+      "title": "Observers",
+      "type": "object"
+    },
+    "Point": {
+      "additionalProperties": false,
+      "properties": {
+        "entries_per_call": {
+          "anyOf": [
+            {
+              "maximum": 100000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Entries Per Call"
+        },
+        "jobs": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Jobs"
+        },
+        "name": {
+          "maxLength": 60,
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "title": "Name",
+          "type": "string"
+        },
+        "nominal_duration_s": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Nominal Duration S"
+        },
+        "rate_per_s": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rate Per S"
+        },
+        "variants": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Variants"
+        },
+        "verify": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Verify"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Point",
+      "type": "object"
+    },
+    "PrometheusObserver": {
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "default": "auto",
+          "enum": [
+            "off",
+            "auto"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "wait_published": {
+          "default": false,
+          "title": "Wait Published",
+          "type": "boolean"
+        },
+        "wait_timeout_s": {
+          "default": 600.0,
+          "exclusiveMinimum": 0,
+          "title": "Wait Timeout S",
+          "type": "number"
+        }
+      },
+      "title": "PrometheusObserver",
+      "type": "object"
+    },
+    "Ramp": {
+      "additionalProperties": false,
+      "properties": {
+        "calls_in_flight": {
+          "default": 1,
+          "maximum": 2,
+          "minimum": 1,
+          "title": "Calls In Flight",
+          "type": "integer"
+        },
+        "duration_s": {
+          "exclusiveMinimum": 0,
+          "title": "Duration S",
+          "type": "number"
+        },
+        "entries_per_call": {
+          "maximum": 100000,
+          "minimum": 1,
+          "title": "Entries Per Call",
+          "type": "integer"
+        },
+        "from_rate_per_s": {
+          "exclusiveMinimum": 0,
+          "title": "From Rate Per S",
+          "type": "number"
+        },
+        "kind": {
+          "const": "ramp",
+          "title": "Kind",
+          "type": "string"
+        },
+        "to_rate_per_s": {
+          "exclusiveMinimum": 0,
+          "title": "To Rate Per S",
+          "type": "number"
+        }
+      },
+      "required": [
+        "kind",
+        "from_rate_per_s",
+        "to_rate_per_s",
+        "duration_s",
+        "entries_per_call"
+      ],
+      "title": "Ramp",
+      "type": "object"
+    },
+    "Selector": {
+      "additionalProperties": false,
+      "description": "The job numbers start, start + every, ... below stop, or to the last job without a stop.",
+      "properties": {
+        "every": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Every",
+          "type": "integer"
+        },
+        "start": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Start",
+          "type": "integer"
+        },
+        "stop": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stop"
+        }
+      },
+      "title": "Selector",
+      "type": "object"
+    },
+    "Shape": {
+      "additionalProperties": false,
+      "properties": {
+        "aggregate": {
+          "default": "none",
+          "enum": [
+            "none",
+            "digest_list",
+            "summary_stats",
+            "aggregate_only"
+          ],
+          "title": "Aggregate",
+          "type": "string"
+        },
+        "bundle": {
+          "$ref": "#/$defs/Bundle"
+        },
+        "chains": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Chains",
+          "type": "integer"
+        },
+        "checkpoint": {
+          "default": false,
+          "title": "Checkpoint",
+          "type": "boolean"
+        },
+        "failing_chains": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Failing Chains",
+          "type": "integer"
+        },
+        "level": {
+          "default": 0,
+          "description": "0 is echo, 1 is cpu_burn, mem_hold or io_churn.",
+          "enum": [
+            0,
+            1
+          ],
+          "title": "Level",
+          "type": "integer"
+        },
+        "name": {
+          "maxLength": 60,
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "title": "Name",
+          "type": "string"
+        },
+        "nominal_duration_s": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Nominal Duration S"
+        },
+        "parameters": {
+          "additionalProperties": true,
+          "description": "Per-job parameters through declared placeholders.",
+          "title": "Parameters",
+          "type": "object"
+        },
+        "workload": {
+          "anyOf": [
+            {
+              "enum": [
+                "cpu_burn",
+                "mem_hold",
+                "io_churn"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The level 1 workload, absent at level 0.",
+          "title": "Workload"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Shape",
+      "type": "object"
+    },
+    "Steady": {
+      "additionalProperties": false,
+      "properties": {
+        "calls_in_flight": {
+          "default": 1,
+          "maximum": 2,
+          "minimum": 1,
+          "title": "Calls In Flight",
+          "type": "integer"
+        },
+        "entries_per_call": {
+          "maximum": 100000,
+          "minimum": 1,
+          "title": "Entries Per Call",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "steady",
+          "title": "Kind",
+          "type": "string"
+        },
+        "process": {
+          "default": "poisson",
+          "enum": [
+            "poisson",
+            "fixed"
+          ],
+          "title": "Process",
+          "type": "string"
+        },
+        "rate_per_s": {
+          "description": "Calls per second.",
+          "exclusiveMinimum": 0,
+          "title": "Rate Per S",
+          "type": "number"
+        }
+      },
+      "required": [
+        "kind",
+        "rate_per_s",
+        "entries_per_call"
+      ],
+      "title": "Steady",
+      "type": "object"
+    },
+    "Tenant": {
+      "additionalProperties": false,
+      "properties": {
+        "job_class": {
+          "default": "short",
+          "minLength": 1,
+          "title": "Job Class",
+          "type": "string"
+        },
+        "name": {
+          "description": "A tenant of the tenancy profile.",
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "priority_class": {
+          "default": "standard",
+          "minLength": 1,
+          "title": "Priority Class",
+          "type": "string"
+        },
+        "shape": {
+          "description": "The name of one of the scenario's shapes.",
+          "maxLength": 60,
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "title": "Shape",
+          "type": "string"
+        },
+        "weight": {
+          "default": 1.0,
+          "description": "Its share of the jobs, relative to the other tenants.",
+          "exclusiveMinimum": 0,
+          "title": "Weight",
+          "type": "number"
+        }
+      },
+      "required": [
+        "name",
+        "shape"
+      ],
+      "title": "Tenant",
+      "type": "object"
+    }
+  },
+  "$id": "urn:dsy:schema:load:scenario:1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A load scenario.",
+  "properties": {
+    "arrival": {
+      "discriminator": {
+        "mapping": {
+          "burst": "#/$defs/Burst",
+          "hold-depth": "#/$defs/HoldDepth",
+          "ramp": "#/$defs/Ramp",
+          "steady": "#/$defs/Steady"
+        },
+        "propertyName": "kind"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/Burst"
+        },
+        {
+          "$ref": "#/$defs/Steady"
+        },
+        {
+          "$ref": "#/$defs/Ramp"
+        },
+        {
+          "$ref": "#/$defs/HoldDepth"
+        }
+      ],
+      "title": "Arrival"
+    },
+    "controls": {
+      "items": {
+        "$ref": "#/$defs/Control"
+      },
+      "title": "Controls",
+      "type": "array"
+    },
+    "duplicates": {
+      "$ref": "#/$defs/Duplicates"
+    },
+    "expect": {
+      "$ref": "#/$defs/Expect"
+    },
+    "jobs": {
+      "minimum": 1,
+      "title": "Jobs",
+      "type": "integer"
+    },
+    "name": {
+      "maxLength": 60,
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "title": "Name",
+      "type": "string"
+    },
+    "observers": {
+      "$ref": "#/$defs/Observers"
+    },
+    "platform": {
+      "default": "ci",
+      "minLength": 1,
+      "title": "Platform",
+      "type": "string"
+    },
+    "points": {
+      "items": {
+        "$ref": "#/$defs/Point"
+      },
+      "title": "Points",
+      "type": "array"
+    },
+    "schema": {
+      "const": "urn:dsy:schema:load:1.0",
+      "title": "Schema",
+      "type": "string"
+    },
+    "seed": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Seed",
+      "type": "integer"
+    },
+    "shapes": {
+      "items": {
+        "$ref": "#/$defs/Shape"
+      },
+      "minItems": 1,
+      "title": "Shapes",
+      "type": "array"
+    },
+    "tenants": {
+      "items": {
+        "$ref": "#/$defs/Tenant"
+      },
+      "minItems": 1,
+      "title": "Tenants",
+      "type": "array"
+    },
+    "verify": {
+      "default": 0.0,
+      "maximum": 1,
+      "minimum": 0,
+      "title": "Verify",
+      "type": "number"
+    }
+  },
+  "required": [
+    "schema",
+    "name",
+    "seed",
+    "tenants",
+    "shapes",
+    "arrival",
+    "jobs"
+  ],
+  "title": "contracts/load scenario",
+  "type": "object"
+}
