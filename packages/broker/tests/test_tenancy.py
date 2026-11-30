@@ -67,8 +67,14 @@ def test_load_returns_the_typed_ci_profile():
     }
 
 
-def test_load_gives_dev_and_soak_the_ci_figures():
-    assert load("dev") == load("ci") == load("soak")
+def test_load_gives_dev_the_ci_figures():
+    assert load("dev") == load("ci")
+
+
+def test_load_gives_soak_five_tenants_and_three_classes():
+    profile = load("soak")
+    assert profile.priority_classes == ["urgent", "standard", "bulk"]
+    assert list(profile.tenants) == ["acme", "e2e", "steady", "flood", "long"]
 
 
 def test_load_refuses_an_unknown_profile():
