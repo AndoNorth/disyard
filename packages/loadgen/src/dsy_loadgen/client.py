@@ -23,6 +23,7 @@ from urllib.parse import quote, urlsplit
 import dsy_keys
 from dsy_artifactclient.keys import content_key, uri_of
 
+from . import matrix
 from .arrival import HoldDepthController, PlannedCall, plan, read_depth
 from .duplicate import Again, first_number, send_duplicates
 from .http import CALL_TIMEOUT_S, HttpError, request
@@ -66,8 +67,12 @@ def now() -> datetime:
     return datetime.now(UTC)
 
 
-def batch_key(scenario: str, run_id: str, call_index: int) -> str:
-    return f"{scenario}-{run_id}-{call_index}"
+def batch_key(scenario: str, run_id: str, call_index: int, point: str | None = None) -> str:
+    return (
+        f"{scenario}-{run_id}-{point}-{call_index}"
+        if point
+        else f"{scenario}-{run_id}-{call_index}"
+    )
 
 
 def is_faulty(call_index: int, fraction: float) -> bool:
@@ -130,8 +135,13 @@ class Templates:
         self.tenants = {t.name: t for t in scenario.tenants}
         self.shapes = {t.name: shapes[t.shape] for t in scenario.tenants}
         self._cache: dict[tuple[str, int, bool], Built] = {}
+        self._points = {
+            p.name: Templates(p.scenario, self.sources) for p in matrix.points(scenario)
+        }
 
     def of(self, call: PlannedCall) -> Built:
+        if self._points:
+            return self._points[call.point].of(call)
         shape = self.shapes[call.tenant]
         faulty = is_faulty(call.call_index, shape.bundle.fault)
         key = (call.tenant, call.variant, faulty)
@@ -325,7 +335,7 @@ class Submitter:
     ) -> Outcome:
         built = self.templates.of(call)
         tenant = self.templates.tenants[call.tenant]
-        key = batch_key(self.scenario.name, self.run_id, call.call_index)
+        key = batch_key(self.scenario.name, self.run_id, call.call_index, call.point)
         number = again.call_index if again else call.call_index
         with self._lock:
             attempt = self.attempts.get(number, 0)
@@ -341,6 +351,7 @@ class Submitter:
                 call_index=number,
                 batch_key=key,
                 tenant=call.tenant,
+                point=call.point,
                 entries=last - first + 1,
                 first_index=first,
                 last_index=last,
@@ -471,7 +482,9 @@ def check_ready(endpoint: str) -> None:
 
 
 def _planned(scenario: Scenario) -> list[PlannedCall] | None:
-    return None if scenario.arrival.kind == "hold-depth" else plan(scenario)
+    if scenario.arrival.kind == "hold-depth":
+        return None
+    return matrix.plan(scenario) if scenario.points else plan(scenario)
 
 
 def _answered(lines: Sequence) -> dict[str, set[int]]:
@@ -554,6 +567,7 @@ def execute(
             scenario=scenario.name,
             scenario_sha256=digest,
             templates=hashes,
+            points=[p.name for p in matrix.points(scenario)],
             seed=scenario.seed,
             git_sha=git_sha(),
             api_contract=API_CONTRACT,
@@ -584,10 +598,11 @@ def execute(
         else:
             for tenant, variant in templates.uploads(planned):
                 submitter.upload(tenant, variant)
-            run_open_loop(
-                planned, submitter.send, calls_in_flight=scenario.arrival.calls_in_flight,
-                clock=clock,
-            )  # fmt: skip
+            for group in matrix.in_turn(planned):
+                run_open_loop(
+                    group, submitter.send, calls_in_flight=scenario.arrival.calls_in_flight,
+                    clock=clock,
+                )  # fmt: skip
             total = len(planned)
         if not resume:
             send_duplicates(
@@ -604,15 +619,16 @@ def _send_all(submitter: Submitter, work: list[PlannedCall], spans, scenario: Sc
         submitter.upload(tenant, variant)
     if not work:
         return
-    start = min(c.offset_us for c in work)
-    rebased = [replace(c, offset_us=c.offset_us - start) for c in work]
 
     def send(call: PlannedCall, planned_at: int, sent_at: int) -> None:
         submitter.send(call, planned_at, sent_at, spans.get(call.call_index))
 
-    run_open_loop(
-        rebased, send, calls_in_flight=scenario.arrival.calls_in_flight, clock=submitter.clock
-    )
+    for group in matrix.in_turn(work):
+        start = min(c.offset_us for c in group)
+        rebased = [replace(c, offset_us=c.offset_us - start) for c in group]
+        run_open_loop(
+            rebased, send, calls_in_flight=scenario.arrival.calls_in_flight, clock=submitter.clock
+        )
 
 
 def _resume_work(scenario, templates, lines, planned, submitter, ledger):
@@ -635,7 +651,7 @@ def _resume_work(scenario, templates, lines, planned, submitter, ledger):
         if recorded is None:
             work.append(call)
             continue
-        key = batch_key(scenario.name, submitter.run_id, call.call_index)
+        key = batch_key(scenario.name, submitter.run_id, call.call_index, call.point)
         wanted = set(range(recorded.first_index, recorded.last_index + 1))
         if wanted <= answered.get(key, set()):
             skipped += 1

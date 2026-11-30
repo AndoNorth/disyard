@@ -37,6 +37,7 @@ class PlannedCall:
     entries: int
     job_base: int
     variant: int
+    point: str | None = None
 
     def line(self) -> str:
         return (

@@ -4,7 +4,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from ..arrival import schedule
+from ..matrix import schedule
 from ..scenario import parse, read
 from ..validate import check
 
