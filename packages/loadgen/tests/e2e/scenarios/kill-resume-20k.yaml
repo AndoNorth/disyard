@@ -1,0 +1,11 @@
+# One call of 20,000 level 0 entries, long enough to kill the client in the middle of it.
+schema: urn:dsy:schema:load:1.0
+name: kill-resume-20k
+seed: 14
+platform: ci
+tenants:
+  - {name: acme, shape: echo, job_class: short}
+shapes:
+  - {name: echo, level: 0, chains: 1}
+arrival: {kind: burst}
+jobs: 20000

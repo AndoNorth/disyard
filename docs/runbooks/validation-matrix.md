@@ -29,6 +29,7 @@ A budget is a limit the code or the workflow enforces.
 | Smoke | `nix develop -c just smoke` | every layer answers and one real job goes through and produces the known answer, see [the rows](#the-smoke-rows) | 300 s, budget | a running `ci` cluster with the modules deployed | after every deploy, and before any larger run |
 | End to end | `nix develop -c just e2e` | the smoke gate, then the nine level 4 scenarios of the [test ladder](../acceptance-ladder.md) | 600 s budget for the scenarios, measured at 174 s warm and 319 s on a fresh deploy, see [Measured](../acceptance-ladder.md#measured) | a running `ci` cluster with the observability stack on | before the proof of concept is called done, nightly or locally |
 | API scenarios | `uv run --frozen python -m dsy_dispatchapi.smoke --scenario <name>` | submit, cancel, pause and resume, and a pod restart in the middle of a batch, through the deployed API | not measured | a running `ci` cluster, free of other jobs for `restart` | when the dispatch or control path changed |
+| Load tool exit test | `flock /tmp/dsy-cluster.lock env DSY_CLUSTER_LOCK_HELD=1 DSY_LOAD_API=<dispatch>,<control> nix develop -c uv run --frozen python -m pytest packages/loadgen/tests/e2e -m cluster`, see [the load test runbook](load-test.md#the-exit-test) | the load tool drives the deployed API: every preset, resend, held admission, pause and resume, the client ceiling, a killed client and a call of 100,000 entries, with nothing lost or duplicated | 40 to 60 minutes, estimate | a running `ci` cluster with the observability stack on | before the load runs of #16 |
 | Failure drills | the steps of [a drill](drills/README.md) | an alert, a dashboard and a log show the failure that was caused, and the recovery works | 5 to 20 minutes for each drill, measured | a running `ci` cluster with the observability stack on | after changing an alert rule, a dashboard or a runbook entry |
 | Live check | [dashboards and wiring](drills/live-check.md) | every dashboard loads and each service's metrics, logs and traces reach the stack | about 15 minutes, not measured to the end | a running `ci` cluster with the observability stack on, after `just smoke` | after changing a dashboard or a service's telemetry |
 | Acceptance gate tests | `nix develop -c uv run --frozen pytest packages/acceptance -q -m "not e2e"` | the smoke driver's and the e2e scenarios' own logic against fakes, with no cluster | about 75 s on 4 workers, measured once | the flake only | when `packages/acceptance` changed |
@@ -39,7 +40,6 @@ These are named by recipes or presets and prove nothing today.
 
 | Check | State |
 | --- | --- |
-| `just load-test` | a stub that exits 3 |
 | `just characterize` | a stub that exits 3 |
 | Soak | the `soak` preset and `scripts/tilt/run.sh soak` exist, and no soak run or pass criterion does yet |
 

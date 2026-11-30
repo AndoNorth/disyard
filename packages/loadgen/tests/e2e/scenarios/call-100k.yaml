@@ -1,0 +1,11 @@
+# One call of 100,000 level 0 entries, the most a call may carry.
+schema: urn:dsy:schema:load:1.0
+name: call-100k
+seed: 14
+platform: ci
+tenants:
+  - {name: acme, shape: echo, job_class: short}
+shapes:
+  - {name: echo, level: 0, chains: 1}
+arrival: {kind: burst}
+jobs: 100000
