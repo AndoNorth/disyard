@@ -24,9 +24,11 @@ import dsy_keys
 from dsy_artifactclient.keys import content_key, uri_of
 
 from .arrival import HoldDepthController, PlannedCall, plan, read_depth
+from .duplicate import Again, first_number, send_duplicates
 from .http import CALL_TIMEOUT_S, HttpError, request
 from .ledger import LedgerError, LedgerWriter, RunDir, read
 from .models import (
+    SEED_MAX,
     CallLine,
     EntryLine,
     NoteLine,
@@ -250,6 +252,8 @@ class Submitter:
     on_answered: Callable[[PlannedCall, int], None] | None = None
     attempts: dict[int, int] = field(default_factory=dict)
     unresolved: list[int] = field(default_factory=list)
+    mismatches: list[str] = field(default_factory=list)
+    sent: list[PlannedCall] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         self._lock = threading.Lock()
@@ -280,14 +284,18 @@ class Submitter:
         planned_at: int,
         sent_at: int,
         span: tuple[int, int] | None = None,
+        again: Again | None = None,
     ) -> None:
         """Sends one call and returns when it is answered, resending it after a refusal for too
         many calls, and once after it ends early. `span` is the first and last index of a call
         that is sent again, as its first `request` line recorded them."""
         first, last = span or (0, call.entries - 1)
+        if again is None:
+            with self._lock:
+                self.sent.append(call)
         refusals, resent = 0, False
         while True:
-            outcome = self._attempt(call, planned_at, sent_at, first, last)
+            outcome = self._attempt(call, planned_at, sent_at, first, last, again)
             if outcome.outcome == "answered":
                 return
             if outcome.outcome == "refused":
@@ -307,15 +315,22 @@ class Submitter:
                 return
 
     def _attempt(
-        self, call: PlannedCall, planned_at: int, sent_at: int, first: int, last: int
+        self,
+        call: PlannedCall,
+        planned_at: int,
+        sent_at: int,
+        first: int,
+        last: int,
+        again: Again | None = None,
     ) -> Outcome:
         built = self.templates.of(call)
         tenant = self.templates.tenants[call.tenant]
         key = batch_key(self.scenario.name, self.run_id, call.call_index)
+        number = again.call_index if again else call.call_index
         with self._lock:
-            attempt = self.attempts.get(call.call_index, 0)
-            self.attempts[call.call_index] = attempt + 1
-        call_id = str(call.call_index) if attempt == 0 else f"{call.call_index}.{attempt}"
+            attempt = self.attempts.get(number, 0)
+            self.attempts[number] = attempt + 1
+        call_id = str(number) if attempt == 0 else f"{number}.{attempt}"
         self.ledger.append(
             RequestLine(
                 kind="request",
@@ -323,7 +338,7 @@ class Submitter:
                 run_id=self.run_id,
                 call_id=call_id,
                 group=call.group,
-                call_index=call.call_index,
+                call_index=number,
                 batch_key=key,
                 tenant=call.tenant,
                 entries=last - first + 1,
@@ -357,27 +372,28 @@ class Submitter:
                 index = line.get("index")
                 index = first + seen["answered"] if index is None else index
                 seen["answered"] += 1
-                self.ledger.append(
-                    EntryLine(
-                        kind="entry",
-                        ts=now(),
-                        run_id=self.run_id,
-                        call_id=call_id,
-                        batch_key=key,
-                        index=index,
-                        key=f"{key}/{index}",
-                        job_id=line.get("job_id"),
-                        outcome=line["outcome"],
-                        reason=line.get("reason"),
-                        status=line.get("status"),
-                        trace_id=line.get("trace_id"),
-                    )
+                entry = EntryLine(
+                    kind="entry",
+                    ts=now(),
+                    run_id=self.run_id,
+                    call_id=call_id,
+                    batch_key=key,
+                    index=index,
+                    key=f"{key}/{index}",
+                    job_id=line.get("job_id"),
+                    outcome=line["outcome"],
+                    reason=line.get("reason"),
+                    status=line.get("status"),
+                    trace_id=line.get("trace_id"),
                 )
+                self.ledger.append(entry)
+                if again and (difference := again.expect(entry)):
+                    self._mismatch(f"{entry.key}: {difference}")
                 if self.on_answered:
                     self.on_answered(call, seen["answered"])
 
         url = f"{self.base}/v1/tenants/{quote(call.tenant)}/batches"
-        body = self._body(call, header, shape, first, last)
+        body = self._body(call, header, shape, first, last, again is not None and again.conflict)
         try:
             status, refusal = _post(url, body, on_answer)
         except HttpError:
@@ -394,6 +410,13 @@ class Submitter:
         self._call_line(call_id, "ended", None, code)
         return Outcome("ended", code, answered=seen["answered"])
 
+    def _mismatch(self, text: str) -> None:
+        with self._lock:
+            self.mismatches.append(text)
+        self.ledger.append(
+            NoteLine(kind="note", ts=now(), run_id=self.run_id, text=f"unexpected: {text}")
+        )
+
     def _call_line(self, call_id: str, outcome: str, status: int | None, code: str | None) -> None:
         self.ledger.append(
             CallLine(
@@ -408,13 +431,20 @@ class Submitter:
         )
 
     def _body(
-        self, call: PlannedCall, header: dict, shape: Shape, first: int, last: int
+        self,
+        call: PlannedCall,
+        header: dict,
+        shape: Shape,
+        first: int,
+        last: int,
+        conflict: bool = False,
     ) -> Iterator[bytes]:
         yield (json.dumps(header, separators=(",", ":")) + "\n").encode()
         for index in range(first, last + 1):
+            seed = seed_of(self.scenario.seed, call.job_base + index)
             entry = {
                 "index": index,
-                "seed": seed_of(self.scenario.seed, call.job_base + index),
+                "seed": (seed + 1) & SEED_MAX if conflict else seed,
                 "parameters": shape.parameters,
             }
             yield (json.dumps(entry, separators=(",", ":")) + "\n").encode()
@@ -478,6 +508,7 @@ class Result:
     run_id: str
     calls: int
     unresolved: list[int]
+    mismatches: list[str] = field(default_factory=list)
 
 
 def execute(
@@ -529,6 +560,7 @@ def execute(
             endpoint=endpoint,
             started=started,
         )
+    begun = clock.now()
     with LedgerWriter.open(directory.ledger) as ledger:
         submitter = Submitter(
             scenario, run_id, endpoint, ledger, templates, clock=clock, backoff_s=backoff_s
@@ -538,9 +570,15 @@ def execute(
         if observer:
             observer.before_run(run_line.model_dump(mode="json"))
         if resume:
-            work, spans = _resume_work(scenario, templates, lines, planned, submitter, ledger)
+            work, spans, everything = _resume_work(
+                scenario, templates, lines, planned, submitter, ledger
+            )
             _send_all(submitter, work, spans, scenario)
             total = len(work)
+            if not any(
+                x.kind == "request" and x.call_index >= first_number(everything) for x in lines
+            ):
+                send_duplicates(submitter, everything, scenario.duplicates, begun)
         elif planned is None:
             total = _hold(scenario, submitter, ledger, run_id, allow_backlog, clock)
         else:
@@ -551,9 +589,14 @@ def execute(
                 clock=clock,
             )  # fmt: skip
             total = len(planned)
+        if not resume:
+            send_duplicates(
+                submitter, sorted(submitter.sent, key=lambda c: c.call_index),
+                scenario.duplicates, begun,
+            )  # fmt: skip
     if observer:
         observer.after_run(run_line.model_dump(mode="json"))
-    return Result(run_id, total, sorted(submitter.unresolved))
+    return Result(run_id, total, sorted(submitter.unresolved), submitter.mismatches)
 
 
 def _send_all(submitter: Submitter, work: list[PlannedCall], spans, scenario: Scenario) -> None:
@@ -607,7 +650,7 @@ def _resume_work(scenario, templates, lines, planned, submitter, ledger):
             text=f"resumed: {skipped} calls answered in full are skipped, {len(work)} are sent",
         )
     )
-    return work, spans
+    return work, spans, calls
 
 
 def _hold(scenario, submitter, ledger, run_id, allow_backlog, clock) -> int:
