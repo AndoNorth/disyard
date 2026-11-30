@@ -33,6 +33,7 @@ members = [
     "dsy-jobtools",
     "dsy-kernel",
     "dsy-keys",
+    "dsy-loadgen",
     "dsy-migrate",
     "dsy-obs",
     "dsy-placement",
@@ -226,6 +227,7 @@ dev = [
     { name = "dsy-jobtools" },
     { name = "dsy-kernel" },
     { name = "dsy-keys" },
+    { name = "dsy-loadgen" },
     { name = "dsy-migrate" },
     { name = "dsy-obs" },
     { name = "dsy-placement" },
@@ -272,6 +274,7 @@ dev = [
     { name = "dsy-jobtools", editable = "packages/jobtools" },
     { name = "dsy-kernel", editable = "packages/kernel" },
     { name = "dsy-keys", editable = "packages/keys" },
+    { name = "dsy-loadgen", editable = "packages/loadgen" },
     { name = "dsy-migrate", editable = "packages/migrate" },
     { name = "dsy-obs", editable = "packages/obs" },
     { name = "dsy-placement", editable = "packages/placement" },
@@ -789,6 +792,11 @@ source = { editable = "packages/kernel" }
 name = "dsy-keys"
 version = "0.0.0"
 source = { editable = "packages/keys" }
+
+[[package]]
+name = "dsy-loadgen"
+version = "0.0.0"
+source = { editable = "packages/loadgen" }
 
 [[package]]
 name = "dsy-migrate"

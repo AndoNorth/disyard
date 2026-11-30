@@ -33,6 +33,7 @@ dsy-jobstate = { workspace = true }
 dsy-jobtools = { workspace = true }
 dsy-kernel = { workspace = true }
 dsy-keys = { workspace = true }
+dsy-loadgen = { workspace = true }
 dsy-migrate = { workspace = true }
 dsy-obs = { workspace = true }
 dsy-placement = { workspace = true }
@@ -76,6 +77,7 @@ dev = [
     "dsy-jobtools",
     "dsy-kernel",
     "dsy-keys",
+    "dsy-loadgen",
     "dsy-migrate",
     "dsy-obs",
     "dsy-placement",
