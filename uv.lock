@@ -798,12 +798,20 @@ name = "dsy-loadgen"
 version = "0.0.0"
 source = { editable = "packages/loadgen" }
 dependencies = [
+    { name = "dsy-artifactclient" },
+    { name = "dsy-dispatchapi" },
+    { name = "dsy-events" },
+    { name = "dsy-keys" },
     { name = "pydantic" },
     { name = "pyyaml" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "dsy-artifactclient", editable = "packages/artifactclient" },
+    { name = "dsy-dispatchapi", editable = "packages/dispatchapi" },
+    { name = "dsy-events", editable = "packages/events" },
+    { name = "dsy-keys", editable = "packages/keys" },
     { name = "pydantic" },
     { name = "pyyaml" },
 ]
