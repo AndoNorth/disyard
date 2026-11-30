@@ -4,7 +4,7 @@ version = "0.0.0"
 license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"
 # The client is the standard library beside the models and the contract loader, so the wheel test catches an undeclared dependency.
-dependencies = ["pydantic", "pyyaml"]
+dependencies = ["pydantic", "pyyaml", "dsy-artifactclient", "dsy-dispatchapi", "dsy-events", "dsy-keys"]
 
 [project.scripts]
 dsy-load = "dsy_loadgen.cli:main"
