@@ -40,4 +40,4 @@ expect:
 verify: 0
 observers:
   prometheus: {mode: auto, wait_published: true, wait_timeout_s: 300}
-  grafana: {mode: off}
+  grafana: {mode: "off"}

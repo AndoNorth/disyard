@@ -76,7 +76,7 @@ def test_loader_reads_off_as_a_string_and_not_a_boolean(tmp_path):
     scenario.write_text(
         (LOAD / "vectors/scenario/valid/two-tenants-steady.yaml")
         .read_text()
-        .replace("grafana: {mode: off}", "grafana: {mode: false}")
+        .replace('grafana: {mode: "off"}', "grafana: {mode: false}")
     )
     result = loader("--check", scenario)
     assert result.returncode == 1
@@ -120,3 +120,21 @@ def test_gen_check_names_the_file_of_a_schema_that_a_model_change_left_stale(tmp
 def test_gen_check_reports_a_missing_schema(tmp_path, capsys):
     assert gen.main(["--check", "--root", str(tmp_path)]) == 1
     assert "drift: contracts/load/scenario.schema.json" in capsys.readouterr().err
+
+
+def test_loader_refuses_a_file_that_is_not_yaml(tmp_path):
+    broken = tmp_path / "scenario.yaml"
+    broken.write_text("name: [unclosed\n")
+    result = loader("--check", broken)
+    assert result.returncode == 1
+    assert result.stderr.startswith("reason: schema-violation: .: not readable")
+
+
+def test_loader_reads_an_unquoted_off_as_a_string(tmp_path):
+    scenario = tmp_path / "scenario.yaml"
+    scenario.write_text(
+        (LOAD / "vectors/scenario/valid/two-tenants-steady.yaml")
+        .read_text()
+        .replace('grafana: {mode: "off"}', "grafana: {mode: off}")
+    )
+    assert loader("--check", scenario).returncode == 0
