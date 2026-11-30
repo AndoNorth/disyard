@@ -9,7 +9,7 @@ The sizing is in [the S4b spike](../../docs/delivery/spikes/S4b/broker-client-py
 
 | File | Holds |
 | --- | --- |
-| `module.yaml` | the module manifest: the broker at 100m and 500m of CPU and 320 MiB of memory, requests equal to limits in memory |
+| `module.yaml` | the module manifest: the broker at 100m and 500m of CPU and 512 MiB of memory, requests equal to limits in memory |
 | `Tiltfile.module` | loads the manifests that `config.py` renders, for the Tilt profile that the root `Tiltfile` exports as `DSY_TILT_PROFILE` |
 | `config.py` | renders the ConfigMap, the Secret, the StatefulSet and the Service, and is the password helper of the broker users |
 | `test_render.py` | the render tests, offline, one of them through `tilt alpha tiltfile-result` |

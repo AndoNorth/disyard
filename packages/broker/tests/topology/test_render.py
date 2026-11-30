@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 from dsy_broker import topology
 from dsy_broker.contract import parse
+from dsy_broker.contract import topology as spec
 from dsy_broker.models import Tenant
 from dsy_broker.tenancy import load
 
@@ -101,7 +102,7 @@ def test_conf_holds_runtime_settings():
         "definitions.import_backend": "local_filesystem",
         "definitions.local.path": "/etc/rabbitmq/definitions",
         "definitions.skip_if_unchanged": "false",
-        "vm_memory_high_watermark.absolute": "192MiB",
+        "vm_memory_high_watermark.absolute": f"{spec().memory.high_watermark_mib}MiB",
         "disk_free_limit.absolute": "64MB",
         "raft.wal_max_size_bytes": "32000000",
     }

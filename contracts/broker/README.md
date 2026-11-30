@@ -1,7 +1,7 @@
 # Broker contract
 
 Owner epic: #7 (broker, RabbitMQ).
-Version: 3, in [VERSION](VERSION).
+Version: 4, in [VERSION](VERSION).
 The [Consumers](#consumers) section names who reads each part.
 
 RabbitMQ is the intake buffer for submitted jobs and nothing else.
@@ -30,7 +30,7 @@ The exchanges, the queues, the dead-letter path and the client calls are drawn i
 | `annotations` | `x-opt-dsy-reason`, `x-opt-dsy-detail` of at most 1,024 characters | set by `dead_letter` in the same settle |
 | `users` | `dispatch`, `admission`, `operator` | the permissions below |
 | `ports` | `amqp` 5672, `prometheus` 15692 | the queue counts come from the detailed endpoint of `rabbitmq_prometheus` |
-| `memory` | `limit_mib` 320, `high_watermark_mib` 192 | the request and the limit of the broker container are both `limit_mib`, and `vm_memory_high_watermark.absolute` is `high_watermark_mib`, 0.6 of it, set absolute so it never depends on the memory the container detects. A broker that recovers four full intake queues and a full `intake.dlq` after a restart peaks at about 160 MiB, which raised the alarm at a 256 MiB limit, and the alarm blocks every publisher |
+| `memory` | `limit_mib` 512, `high_watermark_mib` 307 | the request and the limit of the broker container are both `limit_mib`, and `vm_memory_high_watermark.absolute` is `high_watermark_mib`, 0.6 of it, set absolute so it never depends on the memory the container detects. A broker that recovers four full intake queues and a full `intake.dlq` after a restart peaks at about 160 MiB, which raised the alarm at a 256 MiB limit, and the alarm blocks every publisher. A broker of the `soak` profile that recovers 15 full intake queues and a full `intake.dlq` peaks at about 208 MiB of resident memory (259 MiB of the container with its page cache), measured by `packages/broker/tests/topology/test_memory.py`, which is above the 192 MiB that this row held before, and the limit and the watermark were raised for it with the 0.6 ratio kept. The figures are the same for every profile |
 
 Only the queue type is a declare argument, and every other queue setting is a policy, so a setting changes without re-declaring a queue.
 An intake queue is an `intake.<tenant>.<class>` queue, and `intake.dlq` is not one.

@@ -40,11 +40,11 @@ def test_every_preset_holds_its_modules(preset):
 def test_ci_infra_node_figures():
     run = budget("ci")
     assert "node infra requests cpu: 2780m of 2900m, free 120m, fits" in run.stdout
-    assert "node infra requests memory: 5194Mi of 5504Mi, free 310Mi, fits" in run.stdout
+    assert "node infra requests memory: 5386Mi of 5504Mi, free 118Mi, fits" in run.stdout
     assert "workflow-worker (workflow-worker, second build)" in run.stdout
     assert "temporal-schema (temporal)" in run.stdout
     assert "appdb-migrate" not in run.stdout
-    assert "item dsy-infra rabbitmq (rabbitmq): cpu 100m/500m, memory 320Mi/320Mi" in run.stdout
+    assert "item dsy-infra rabbitmq (rabbitmq): cpu 100m/500m, memory 512Mi/512Mi" in run.stdout
     assert "rabbitmq (reserve)" not in run.stdout
     assert "item dsy-control admission (admission): cpu 50m/250m, memory 128Mi/128Mi" in run.stdout
     assert "admission (reserve)" not in run.stdout
@@ -58,7 +58,7 @@ def test_infra_node_of_5120_mib_is_over(tree_copy):
     target.write_text(main.replace("memory_mib: 6144", "memory_mib: 5120"))
     run = budget("ci", root=tree_copy)
     assert run.returncode == 1
-    assert "node infra requests memory: 5194Mi of 4544Mi, OVER by 650Mi" in run.stdout
+    assert "node infra requests memory: 5386Mi of 4544Mi, OVER by 842Mi" in run.stdout
 
 
 def test_module_set_over_the_node_is_refused(tmp_path):

@@ -8,10 +8,10 @@ resources:
   rabbitmq:
     requests:
       cpu: 100m
-      memory: 320Mi
+      memory: 512Mi
     limits:
       cpu: 500m
-      memory: 320Mi
+      memory: 512Mi
 readiness:
   resource: statefulset/rabbitmq
   condition: Ready
