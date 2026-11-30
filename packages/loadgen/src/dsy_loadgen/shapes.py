@@ -4,11 +4,19 @@ class hint."""
 import hashlib
 import json
 import math
+import tempfile
+from functools import cache
+from pathlib import Path
 
 from dsy_jobcheck import validate as check_template
+from dsy_kernel.expected import expected_digest
+from dsy_kernel.summary import expected_summary
+from dsy_keys import compile_cache_key
 from dsy_plan import class_hint, compile_plan, stats
+from dsy_runtime.calibrate import load as load_catalogue
+from dsy_workloads import bundle as workload_bundle
 
-from .models import Shape
+from .models import SEED_MAX, Shape
 
 SIM_CPU = 0.25
 SIM_MEMORY_MIB = 384
@@ -24,17 +32,71 @@ PARAMETER_TYPES = {bool: "boolean", int: "integer", str: "string"}
 AGGREGATIONS = ("digest_list", "summary_stats")
 
 
+DEFAULT_UNITS = 100
+HELD_MIB = 256
+HEARTBEATS = 20
+
+
+def seed_of(scenario_seed: int, n: int) -> int:
+    """The seed of job `n`, a pure function of the scenario seed and the job number."""
+    digest = hashlib.sha256(f"{scenario_seed}:{n}".encode()).digest()
+    return int.from_bytes(digest[:8], "big") & SEED_MAX
+
+
+def units_for(nominal_duration_s: float, cpu: float = SIM_CPU) -> int:
+    """The work units that take `nominal_duration_s` in a pod of `cpu` cores, from the rate of the
+    calibration catalogue, which is measured on one whole core."""
+    return max(1, round(nominal_duration_s * load_catalogue()["units_per_second"] * cpu))
+
+
+def workload_args(shape: Shape) -> dict:
+    """The fixed arguments of the simulate task of `shape`: the step count of its workload, taken
+    from `nominal_duration_s` when it is set, and a heartbeat about 20 times a run."""
+    if not shape.level:
+        return {}
+    steps = units_for(shape.nominal_duration_s) if shape.nominal_duration_s else DEFAULT_UNITS
+    args = {"heartbeat_every": max(1, steps // HEARTBEATS)}
+    if shape.workload == "io_churn":
+        return {**args, "rows": steps, "row_bytes": 256}
+    args["units"] = steps
+    if shape.workload == "mem_hold":
+        args["mib"] = HELD_MIB
+    return args
+
+
+@cache
+def _bundle(name: str, variant: int) -> tuple[bytes, str]:
+    """The bytes and the file name of the bundle `name` at `variant`, built by the bundle tool."""
+    with tempfile.TemporaryDirectory() as out:
+        path = workload_bundle.write(Path(out), f"{name}:{variant}")
+        return path.read_bytes(), f"{name}-{variant}.tar"
+
+
 def source_reference(name: str, variant: int = 0) -> dict:
-    """A content-addressed reference of the bundle `name` at `variant`, for a check that resolves no
-    bundle."""
-    sha = hashlib.sha256(f"{name}:{variant}".encode()).hexdigest()
+    """The content-addressed reference of bundle `name` at `variant`."""
+    data, file_name = _bundle(name, variant)
+    sha = hashlib.sha256(data).hexdigest()
     return {
         "uri": f"s3://dsy-sources/sha256/{sha[:2]}/{sha}",
         "sha256": sha,
-        "size": 1,
-        "name": f"{name}.tar",
+        "size": len(data),
+        "name": file_name,
         "kind": "source",
     }
+
+
+def cache_key(source: dict, entry: str = REAL_ENTRY) -> str:
+    """The compile cache key of `source` at `entry`, under the toolchain of the catalogue."""
+    versions = load_catalogue()["versions"]
+    lock = hashlib.sha256(workload_bundle.LOCKFILE).hexdigest()
+    return compile_cache_key(
+        source["sha256"], lock, versions["componentize_py"], versions["wit"], entry
+    )
+
+
+def variants(shape: Shape) -> list[dict]:
+    """The source of each of the V variants of the bundle of `shape`, distinct in bytes."""
+    return [source_reference(shape.bundle.name, v) for v in range(shape.bundle.variants)]
 
 
 def parameter_type(value) -> str | None:
@@ -48,7 +110,7 @@ def has_template(shape: Shape) -> bool:
     return shape.aggregate != "aggregate_only"
 
 
-def template(shape: Shape) -> dict:
+def template(shape: Shape, variant: int = 0) -> dict:
     """The template of one job of `shape`: `chains` compile and simulate pairs and, with an
     aggregate, one aggregate task over every simulate result. The last `failing_chains` chains
     compile an entry that has no Run class."""
@@ -59,14 +121,15 @@ def template(shape: Shape) -> dict:
     )
     parameters = {"seed": "seed"}
     parameters.update({k: parameter_type(v) or "string" for k, v in shape.parameters.items()})
-    args = {key: {"param": key} for key in shape.parameters}
+    args = {**workload_args(shape), **{key: {"param": key} for key in shape.parameters}}
+    source = source_reference(shape.bundle.name, variant)
     tasks: dict = {}
     for n in range(shape.chains):
         failing = n >= shape.chains - shape.failing_chains
         tasks[f"c{n}-build"] = {
             "type": "compile",
             "params": {
-                "source": source_reference(shape.bundle.name),
+                "source": source,
                 "entry": NO_RUN_ENTRY if failing else REAL_ENTRY,
             },
         }
@@ -95,6 +158,29 @@ def template(shape: Shape) -> dict:
             "params": {"aggregation": shape.aggregate},
         }
     return {"schema": "urn:dsy:schema:job:1.0", "parameters": parameters, "tasks": tasks}
+
+
+def chain_inputs(shape: Shape, seed: int, parameters: dict | None = None) -> dict:
+    """The simulate params of each chain of a job at `seed` with the job's `parameters`, and None
+    for a chain whose compile fails."""
+    args = {**workload_args(shape), **{**shape.parameters, **(parameters or {})}}
+    params = {"workload": shape.workload or "echo", "seed": seed, "args": args}
+    return {
+        f"c{n}-sim": None if n >= shape.chains - shape.failing_chains else params
+        for n in range(shape.chains)
+    }
+
+
+def expected_job_digest(shape: Shape, seed: int, parameters: dict | None = None) -> str:
+    """The digest the result of a chain of a job must carry."""
+    params = next(p for p in chain_inputs(shape, seed, parameters).values() if p)
+    return expected_digest(params["workload"], seed, params["args"])
+
+
+def expected_job_summary(shape: Shape, seed: int, parameters: dict | None = None) -> dict:
+    """The summary the aggregate of a job must write, over the chains that succeed, with the
+    failed chains in `missing`."""
+    return expected_summary(shape.aggregate, {}, chain_inputs(shape, seed, parameters))
 
 
 def check(shape: Shape, profile):
