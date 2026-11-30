@@ -36,8 +36,12 @@ def accepted_keys(lines) -> list[str]:
     return sorted(keys)
 
 
-def check(lines, run_dir: Path, templates: TemplateHashes | None = None) -> Scenario:
-    """The scenario of the run, or the refusal that stops a verification before any read."""
+def check(
+    lines, run_dir: Path, templates: TemplateHashes | None = None, *, per_job_summary: bool = True
+) -> Scenario:
+    """The scenario of the run, or the refusal that stops a verification before any read.
+    `per_job_summary` is false for a check of the aggregate-only job, which reads no per-job
+    summary."""
     accepted = len(accepted_keys(lines))
     if accepted > VERIFY_MAX_JOBS:
         raise Refused(
@@ -60,7 +64,7 @@ def check(lines, run_dir: Path, templates: TemplateHashes | None = None) -> Scen
     if templates is not None and templates(scenario) != run.templates:
         raise Refused("scenario-changed", "templates", "a rebuilt template differs from the run's")
     by_shape = {shape.name: shape for shape in scenario.shapes}
-    for tenant in scenario.tenants:
+    for tenant in scenario.tenants if per_job_summary else ():
         if by_shape[tenant.shape].aggregate in ("none", "aggregate_only"):
             raise Refused(
                 "verify-without-aggregate", f"shapes.{tenant.shape}.aggregate",
@@ -81,18 +85,27 @@ def sample_of(keys: list[str], fraction: float, seed: int) -> frozenset[str]:
     return frozenset(random.Random(seed).sample(keys, max(1, math.ceil(fraction * len(keys)))))
 
 
-def expected_for(scenario: Scenario, request: RequestLine, index: int) -> dict:
-    """The summary of the aggregate of job `job_base + index`: its simulate tasks, each over the
-    seed of the job and the parameters of the shape, the last `failing_chains` of them failed."""
-    from dsy_kernel.summary import expected_summary
+def shape_of(scenario: Scenario, tenant: str):
+    name = next(t.shape for t in scenario.tenants if t.name == tenant)
+    return next(s for s in scenario.shapes if s.name == name)
 
-    shape_name = next(t.shape for t in scenario.tenants if t.name == request.tenant)
-    shape = next(s for s in scenario.shapes if s.name == shape_name)
+
+def inputs_for(scenario: Scenario, request: RequestLine, index: int) -> dict:
+    """The simulate tasks of job `job_base + index` by task id, each over the seed of the job and
+    the parameters of the shape, or None for the last `failing_chains` of them, which failed."""
+    shape = shape_of(scenario, request.tenant)
     seed = seed_of(scenario.seed, request.job_base + index)
     params = {"workload": shape.workload or "echo", "seed": seed, "args": dict(shape.parameters)}
     first_failed = shape.chains - shape.failing_chains
-    inputs = {f"c{n}-sim": None if n >= first_failed else params for n in range(shape.chains)}
-    return expected_summary(shape.aggregate, {}, inputs)
+    return {f"c{n}-sim": None if n >= first_failed else params for n in range(shape.chains)}
+
+
+def expected_for(scenario: Scenario, request: RequestLine, index: int) -> dict:
+    """The summary of the aggregate of job `job_base + index`."""
+    from dsy_kernel.summary import expected_summary
+
+    shape = shape_of(scenario, request.tenant)
+    return expected_summary(shape.aggregate, {}, inputs_for(scenario, request, index))
 
 
 class SummaryVerifier(Verifier):
