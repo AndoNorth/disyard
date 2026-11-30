@@ -801,7 +801,10 @@ dependencies = [
     { name = "dsy-artifactclient" },
     { name = "dsy-dispatchapi" },
     { name = "dsy-events" },
+    { name = "dsy-kernel" },
     { name = "dsy-keys" },
+    { name = "dsy-runtime" },
+    { name = "dsy-workloads" },
     { name = "pydantic" },
     { name = "pyyaml" },
 ]
@@ -811,7 +814,10 @@ requires-dist = [
     { name = "dsy-artifactclient", editable = "packages/artifactclient" },
     { name = "dsy-dispatchapi", editable = "packages/dispatchapi" },
     { name = "dsy-events", editable = "packages/events" },
+    { name = "dsy-kernel", editable = "packages/kernel" },
     { name = "dsy-keys", editable = "packages/keys" },
+    { name = "dsy-runtime", editable = "packages/runtime" },
+    { name = "dsy-workloads", editable = "packages/workloads" },
     { name = "pydantic" },
     { name = "pyyaml" },
 ]

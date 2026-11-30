@@ -38,6 +38,9 @@ def test_wheel_declares_the_dependency_set():
         "dsy-dispatchapi",
         "dsy-events",
         "dsy-keys",
+        "dsy-kernel",
+        "dsy-runtime",
+        "dsy-workloads",
     ]
     assert project["scripts"] == {"dsy-load": "dsy_loadgen.cli:main"}
 
