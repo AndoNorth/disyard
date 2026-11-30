@@ -1,0 +1,11 @@
+# A scenario whose tenant is not in the tenancy profile, which `validate` must refuse.
+schema: urn:dsy:schema:load:1.0
+name: unknown-tenant
+seed: 14
+platform: ci
+tenants:
+  - {name: nobody, shape: echo, job_class: short}
+shapes:
+  - {name: echo, level: 0, chains: 1}
+arrival: {kind: burst}
+jobs: 10

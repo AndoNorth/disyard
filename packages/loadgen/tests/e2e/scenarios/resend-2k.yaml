@@ -1,0 +1,15 @@
+# A burst of 2,000 level 0 jobs, then the same call sent again unchanged, so every entry of the second
+# answers duplicate. The run waits for the reconciler to publish every accepted job.
+schema: urn:dsy:schema:load:1.0
+name: resend-2k
+seed: 14
+platform: ci
+tenants:
+  - {name: acme, shape: echo, job_class: short}
+shapes:
+  - {name: echo, level: 0, chains: 1}
+arrival: {kind: burst}
+jobs: 2000
+duplicates: {resend: 1.0}
+observers:
+  prometheus: {wait_published: true}

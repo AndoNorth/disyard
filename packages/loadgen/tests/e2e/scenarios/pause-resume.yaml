@@ -1,0 +1,19 @@
+# One job of level 1 work that saves a checkpoint, paused after 30 s and resumed after 90 s.
+schema: urn:dsy:schema:load:1.0
+name: pause-resume
+seed: 14
+platform: ci
+tenants:
+  - {name: acme, shape: spin, job_class: short}
+shapes:
+  - name: spin
+    level: 1
+    workload: cpu_burn
+    chains: 1
+    nominal_duration_s: 240
+    checkpoint: true
+arrival: {kind: burst}
+jobs: 1
+controls:
+  - {at_s: 30, action: pause, selector: {start: 0}}
+  - {at_s: 90, action: resume}
