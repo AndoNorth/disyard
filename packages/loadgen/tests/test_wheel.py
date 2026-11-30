@@ -52,5 +52,5 @@ def test_wheel_in_a_clean_venv_imports_every_module(clean_python, tmp_path):
 
 def test_the_console_script_runs_from_the_wheel(clean_python, tmp_path):
     script = Path(clean_python).parent / "dsy-load"
-    result = subprocess.run([script, "run", "x"], capture_output=True, text=True, cwd=tmp_path)
-    assert (result.returncode, result.stderr) == (3, "not implemented: owned by lane C\n")
+    result = subprocess.run([script, "run"], capture_output=True, text=True, cwd=tmp_path)
+    assert (result.returncode, result.stderr) == (2, "usage: a scenario file is required\n")
