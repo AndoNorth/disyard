@@ -1,0 +1,18 @@
+# A few jobs of hours of level 1 work that save a checkpoint, so a pause and a resume can reach them.
+schema: urn:dsy:schema:load:1.0
+name: long
+seed: 14
+platform: ci
+tenants:
+  - {name: e2e, shape: hours, job_class: long}
+shapes:
+  - name: hours
+    level: 1
+    workload: cpu_burn
+    chains: 1
+    aggregate: digest_list
+    nominal_duration_s: 7200
+    checkpoint: true
+arrival: {kind: burst}
+jobs: 3
+verify: 0
