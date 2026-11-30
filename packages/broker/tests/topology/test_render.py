@@ -11,7 +11,7 @@ import pytest
 from dsy_broker import topology
 from dsy_broker.contract import parse
 from dsy_broker.contract import topology as spec
-from dsy_broker.models import Tenant
+from dsy_broker.models import PRESETS, Tenant
 from dsy_broker.tenancy import load
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -80,6 +80,48 @@ def test_topology_matches_tenancy_one_queue_per_tenant_and_class():
         "intake.globex-2.standard",
         "intake.globex-2.batch",
     }
+
+
+@pytest.mark.parametrize("name", PRESETS)
+def test_every_preset_renders_one_intake_queue_per_tenant_and_class(name):
+    profile = load(name)
+    names = [q["name"] for q in topology.definitions(profile)["queues"]]
+    intake = [n for n in names if n != "intake.dlq"]
+    assert sorted(intake) == sorted(
+        f"intake.{t}.{c}" for t in profile.tenants for c in profile.priority_classes
+    )
+    assert len(intake) == len(set(intake)) == len(profile.tenants) * len(profile.priority_classes)
+
+
+def test_soak_renders_fifteen_intake_queues_and_ci_and_dev_two():
+    def intake(name):
+        return {q["name"] for q in topology.definitions(load(name))["queues"]} - {"intake.dlq"}
+
+    soak = intake("soak")
+    assert len(soak) == 15
+    assert soak == {
+        f"intake.{tenant}.{cls}"
+        for tenant in ("acme", "e2e", "steady", "flood", "long")
+        for cls in ("urgent", "standard", "bulk")
+    }
+    assert intake("ci") == intake("dev") == {"intake.acme.standard", "intake.e2e.standard"}
+
+
+def test_soak_binds_each_intake_queue_by_its_own_name_and_the_policy_matches_all_of_them():
+    defs = topology.definitions(load("soak"))
+    intake = {q["name"] for q in defs["queues"]} - {"intake.dlq"}
+    assert {(b["source"], b["destination"], b["routing_key"]) for b in defs["bindings"]} == {
+        *(("dsy.intake", name, name) for name in intake),
+        ("dsy.dlx", "intake.dlq", ""),
+    }
+    pattern = {p["name"]: p for p in defs["policies"]}["dsy-intake"]["pattern"]
+    assert all(re.search(pattern, name) for name in intake)
+    assert not re.search(pattern, "intake.dlq")
+
+
+def test_cli_prints_soak_topology_definitions(capsys):
+    assert topology.main(["--profile", "soak"]) == 0
+    assert json.loads(capsys.readouterr().out) == topology.definitions(load("soak"))
 
 
 def test_topology_matches_tenancy_a_tenant_adds_one_queue():
