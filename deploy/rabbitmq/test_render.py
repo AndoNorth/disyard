@@ -52,8 +52,8 @@ def test_statefulset_carries_the_runtime_settings():
     [container] = pod["containers"]
     [init] = pod["initContainers"]
     resources = {
-        "requests": {"cpu": "100m", "memory": "320Mi"},
-        "limits": {"cpu": "500m", "memory": "320Mi"},
+        "requests": {"cpu": "100m", "memory": "512Mi"},
+        "limits": {"cpu": "500m", "memory": "512Mi"},
     }
     assert container["resources"] == init["resources"] == resources
     assert f"{spec().memory.limit_mib}Mi" == resources["limits"]["memory"]
