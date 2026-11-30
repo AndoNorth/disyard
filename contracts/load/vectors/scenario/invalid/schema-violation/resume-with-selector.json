@@ -1,0 +1,31 @@
+{
+  "arrival": {
+    "kind": "burst"
+  },
+  "controls": [
+    {
+      "action": "resume",
+      "at_s": 5,
+      "selector": {
+        "start": 0
+      }
+    }
+  ],
+  "jobs": 10,
+  "name": "smoke",
+  "schema": "urn:dsy:schema:load:1.0",
+  "seed": 7,
+  "shapes": [
+    {
+      "aggregate": "digest_list",
+      "level": 0,
+      "name": "echo"
+    }
+  ],
+  "tenants": [
+    {
+      "name": "acme",
+      "shape": "echo"
+    }
+  ]
+}

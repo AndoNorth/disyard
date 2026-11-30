@@ -1,0 +1,14 @@
+schema: urn:dsy:schema:load:1.0
+name: smoke
+seed: 7
+tenants:
+  - name: acme
+    shape: echo
+shapes:
+  - name: echo
+    level: 0
+    aggregate: digest_list
+arrival:
+  kind: burst
+jobs: 10
+verify: 1.0

@@ -1,0 +1,18 @@
+{
+  "accepted": 0,
+  "calls": 0,
+  "duplicate": 0,
+  "entries": 0,
+  "entries_per_s": {
+    "count": 0
+  },
+  "lag_s": {
+    "count": 0
+  },
+  "rejected": 0,
+  "rejected_by_reason": {},
+  "run_id": "x",
+  "submit_duration_s": {
+    "count": 0
+  }
+}

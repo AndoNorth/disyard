@@ -1,0 +1,215 @@
+{
+  "$defs": {
+    "Distribution": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "minimum": 0,
+          "title": "Count",
+          "type": "integer"
+        },
+        "max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max"
+        },
+        "p50": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "P50"
+        },
+        "p90": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "P90"
+        },
+        "p99": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "P99"
+        }
+      },
+      "required": [
+        "count"
+      ],
+      "title": "Distribution",
+      "type": "object"
+    },
+    "Header": {
+      "additionalProperties": false,
+      "properties": {
+        "api_contract": {
+          "title": "Api Contract",
+          "type": "integer"
+        },
+        "endpoint": {
+          "title": "Endpoint",
+          "type": "string"
+        },
+        "git_sha": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Git Sha"
+        },
+        "scenario": {
+          "maxLength": 60,
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "title": "Scenario",
+          "type": "string"
+        },
+        "scenario_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Scenario Sha256",
+          "type": "string"
+        },
+        "seed": {
+          "title": "Seed",
+          "type": "integer"
+        },
+        "started": {
+          "format": "date-time",
+          "title": "Started",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scenario",
+        "scenario_sha256",
+        "seed",
+        "api_contract",
+        "endpoint",
+        "started"
+      ],
+      "title": "Header",
+      "type": "object"
+    }
+  },
+  "$id": "urn:dsy:schema:load:summary:1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The output of `dsy-load summary`, from the ledger alone.",
+  "properties": {
+    "accepted": {
+      "minimum": 0,
+      "title": "Accepted",
+      "type": "integer"
+    },
+    "calls": {
+      "minimum": 0,
+      "title": "Calls",
+      "type": "integer"
+    },
+    "duplicate": {
+      "minimum": 0,
+      "title": "Duplicate",
+      "type": "integer"
+    },
+    "entries": {
+      "minimum": 0,
+      "title": "Entries",
+      "type": "integer"
+    },
+    "entries_per_s": {
+      "$ref": "#/$defs/Distribution"
+    },
+    "header": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Header"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Absent when the ledger has no run line."
+    },
+    "job_latency_s": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Distribution"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "terminal_at - created_at over the jobs a job line shows terminal."
+    },
+    "lag_s": {
+      "$ref": "#/$defs/Distribution",
+      "description": "sent_at - planned_at of each call."
+    },
+    "rejected": {
+      "minimum": 0,
+      "title": "Rejected",
+      "type": "integer"
+    },
+    "rejected_by_reason": {
+      "patternProperties": {
+        "^[A-Z][A-Z0-9_]*$": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "title": "Rejected By Reason",
+      "type": "object"
+    },
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "submit_duration_s": {
+      "$ref": "#/$defs/Distribution"
+    }
+  },
+  "required": [
+    "run_id",
+    "calls",
+    "entries",
+    "accepted",
+    "duplicate",
+    "rejected",
+    "rejected_by_reason",
+    "submit_duration_s",
+    "entries_per_s",
+    "lag_s"
+  ],
+  "title": "contracts/load summary",
+  "type": "object"
+}

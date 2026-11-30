@@ -3,8 +3,8 @@ name = "dsy-loadgen"
 version = "0.0.0"
 license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"
-# The client is the standard library until a lane needs more, so the wheel test catches an undeclared dependency.
-dependencies = []
+# The client is the standard library beside the models and the contract loader, so the wheel test catches an undeclared dependency.
+dependencies = ["pydantic", "pyyaml"]
 
 [project.scripts]
 dsy-load = "dsy_loadgen.cli:main"

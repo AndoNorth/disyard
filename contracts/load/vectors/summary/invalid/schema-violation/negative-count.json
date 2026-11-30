@@ -1,0 +1,48 @@
+{
+  "accepted": -1,
+  "calls": 1,
+  "duplicate": 0,
+  "entries": 2,
+  "entries_per_s": {
+    "count": 4,
+    "max": 0.5,
+    "p50": 0.2,
+    "p90": 0.4,
+    "p99": 0.5
+  },
+  "header": {
+    "api_contract": 3,
+    "endpoint": "127.0.0.1:18081",
+    "git_sha": "8ca56138",
+    "scenario": "smoke",
+    "scenario_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seed": 7,
+    "started": "2026-11-30T10:00:00Z"
+  },
+  "job_latency_s": {
+    "count": 4,
+    "max": 0.5,
+    "p50": 0.2,
+    "p90": 0.4,
+    "p99": 0.5
+  },
+  "lag_s": {
+    "count": 4,
+    "max": 0.5,
+    "p50": 0.2,
+    "p90": 0.4,
+    "p99": 0.5
+  },
+  "rejected": 1,
+  "rejected_by_reason": {
+    "KEY_CONFLICT": 1
+  },
+  "run_id": "20261130T100000Z-ab12cd",
+  "submit_duration_s": {
+    "count": 4,
+    "max": 0.5,
+    "p50": 0.2,
+    "p90": 0.4,
+    "p99": 0.5
+  }
+}

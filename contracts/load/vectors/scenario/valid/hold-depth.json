@@ -1,0 +1,27 @@
+{
+  "arrival": {
+    "calls_in_flight": 2,
+    "headroom": 400,
+    "k": 2000,
+    "kind": "hold-depth",
+    "max_call": 5000,
+    "poll_s": 2
+  },
+  "jobs": 50000,
+  "name": "max-load",
+  "schema": "urn:dsy:schema:load:1.0",
+  "seed": 7,
+  "shapes": [
+    {
+      "aggregate": "digest_list",
+      "level": 0,
+      "name": "echo"
+    }
+  ],
+  "tenants": [
+    {
+      "name": "acme",
+      "shape": "echo"
+    }
+  ]
+}

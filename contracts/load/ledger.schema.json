@@ -1,0 +1,781 @@
+{
+  "$defs": {
+    "CallLine": {
+      "additionalProperties": false,
+      "properties": {
+        "call_id": {
+          "minLength": 1,
+          "title": "Call Id",
+          "type": "string"
+        },
+        "http_status": {
+          "anyOf": [
+            {
+              "maximum": 599,
+              "minimum": 100,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "On refused.",
+          "title": "Http Status"
+        },
+        "kind": {
+          "const": "call",
+          "title": "Kind",
+          "type": "string"
+        },
+        "outcome": {
+          "enum": [
+            "answered",
+            "refused",
+            "ended"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z][A-Z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "On refused, and the error-line code on ended.",
+          "title": "Reason"
+        },
+        "run_id": {
+          "minLength": 1,
+          "title": "Run Id",
+          "type": "string"
+        },
+        "ts": {
+          "description": "RFC 3339, UTC.",
+          "format": "date-time",
+          "title": "Ts",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ts",
+        "run_id",
+        "kind",
+        "call_id",
+        "outcome"
+      ],
+      "title": "CallLine",
+      "type": "object"
+    },
+    "ControlCounts": {
+      "additionalProperties": false,
+      "properties": {
+        "applied": {
+          "minimum": 0,
+          "title": "Applied",
+          "type": "integer"
+        },
+        "noop": {
+          "minimum": 0,
+          "title": "Noop",
+          "type": "integer"
+        },
+        "refused": {
+          "minimum": 0,
+          "title": "Refused",
+          "type": "integer"
+        },
+        "requested": {
+          "minimum": 0,
+          "title": "Requested",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "applied",
+        "requested",
+        "noop",
+        "refused"
+      ],
+      "title": "ControlCounts",
+      "type": "object"
+    },
+    "ControlLine": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": [
+            "cancel",
+            "terminate",
+            "pause",
+            "resume"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "batch_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Batch Key"
+        },
+        "counts": {
+          "$ref": "#/$defs/ControlCounts"
+        },
+        "ids_file": {
+          "anyOf": [
+            {
+              "pattern": "^controls/[0-9]+\\.ids$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Above 1,000, in the run directory.",
+          "title": "Ids File"
+        },
+        "ids_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ids Sha256"
+        },
+        "job_id": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Job Id"
+        },
+        "job_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                "type": "string"
+              },
+              "maxItems": 1000,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The sampled ids, up to 1,000.",
+          "title": "Job Ids"
+        },
+        "kind": {
+          "const": "control",
+          "title": "Kind",
+          "type": "string"
+        },
+        "run_id": {
+          "minLength": 1,
+          "title": "Run Id",
+          "type": "string"
+        },
+        "ts": {
+          "description": "RFC 3339, UTC.",
+          "format": "date-time",
+          "title": "Ts",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ts",
+        "run_id",
+        "kind",
+        "action",
+        "counts"
+      ],
+      "title": "ControlLine",
+      "type": "object"
+    },
+    "EntryLine": {
+      "additionalProperties": false,
+      "properties": {
+        "batch_key": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Batch Key",
+          "type": "string"
+        },
+        "call_id": {
+          "minLength": 1,
+          "title": "Call Id",
+          "type": "string"
+        },
+        "index": {
+          "minimum": 0,
+          "title": "Index",
+          "type": "integer"
+        },
+        "job_id": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Job Id"
+        },
+        "key": {
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "kind": {
+          "const": "entry",
+          "title": "Kind",
+          "type": "string"
+        },
+        "outcome": {
+          "enum": [
+            "accepted",
+            "duplicate",
+            "rejected"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z][A-Z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "On rejected only.",
+          "title": "Reason"
+        },
+        "run_id": {
+          "minLength": 1,
+          "title": "Run Id",
+          "type": "string"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The existing status, on duplicate.",
+          "title": "Status"
+        },
+        "trace_id": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Trace Id"
+        },
+        "ts": {
+          "description": "RFC 3339, UTC.",
+          "format": "date-time",
+          "title": "Ts",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ts",
+        "run_id",
+        "kind",
+        "call_id",
+        "batch_key",
+        "index",
+        "key",
+        "outcome"
+      ],
+      "title": "EntryLine",
+      "type": "object"
+    },
+    "NoteLine": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "note",
+          "title": "Kind",
+          "type": "string"
+        },
+        "run_id": {
+          "minLength": 1,
+          "title": "Run Id",
+          "type": "string"
+        },
+        "text": {
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        },
+        "ts": {
+          "description": "RFC 3339, UTC.",
+          "format": "date-time",
+          "title": "Ts",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ts",
+        "run_id",
+        "kind",
+        "text"
+      ],
+      "title": "NoteLine",
+      "type": "object"
+    },
+    "ObservationLine": {
+      "additionalProperties": false,
+      "properties": {
+        "batch_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Batch Key"
+        },
+        "created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Created At"
+        },
+        "job_id": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Job Id"
+        },
+        "kind": {
+          "const": "observation",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "enum": [
+            "depth",
+            "unpublished",
+            "caps",
+            "batch",
+            "job"
+          ],
+          "title": "Name",
+          "type": "string"
+        },
+        "run_id": {
+          "minLength": 1,
+          "title": "Run Id",
+          "type": "string"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Status"
+        },
+        "tenant": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tenant"
+        },
+        "terminal_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Terminal At"
+        },
+        "ts": {
+          "description": "RFC 3339, UTC.",
+          "format": "date-time",
+          "title": "Ts",
+          "type": "string"
+        },
+        "value": {
+          "default": null,
+          "description": "The value read.",
+          "title": "Value"
+        }
+      },
+      "required": [
+        "ts",
+        "run_id",
+        "kind",
+        "name"
+      ],
+      "title": "ObservationLine",
+      "type": "object"
+    },
+    "RequestLine": {
+      "additionalProperties": false,
+      "properties": {
+        "batch_id": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Once the call knows it.",
+          "title": "Batch Id"
+        },
+        "batch_key": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Batch Key",
+          "type": "string"
+        },
+        "call_id": {
+          "minLength": 1,
+          "title": "Call Id",
+          "type": "string"
+        },
+        "call_index": {
+          "minimum": 0,
+          "title": "Call Index",
+          "type": "integer"
+        },
+        "entries": {
+          "maximum": 100000,
+          "minimum": 1,
+          "title": "Entries",
+          "type": "integer"
+        },
+        "first_index": {
+          "minimum": 0,
+          "title": "First Index",
+          "type": "integer"
+        },
+        "group": {
+          "description": "The logical batch the call belongs to.",
+          "minLength": 1,
+          "title": "Group",
+          "type": "string"
+        },
+        "job_base": {
+          "description": "The job number of index 0.",
+          "minimum": 0,
+          "title": "Job Base",
+          "type": "integer"
+        },
+        "job_class": {
+          "minLength": 1,
+          "title": "Job Class",
+          "type": "string"
+        },
+        "kind": {
+          "const": "request",
+          "title": "Kind",
+          "type": "string"
+        },
+        "last_index": {
+          "minimum": 0,
+          "title": "Last Index",
+          "type": "integer"
+        },
+        "planned_at": {
+          "minimum": 0,
+          "title": "Planned At",
+          "type": "integer"
+        },
+        "point": {
+          "anyOf": [
+            {
+              "maxLength": 60,
+              "pattern": "^[a-z][a-z0-9-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Point"
+        },
+        "priority_class": {
+          "minLength": 1,
+          "title": "Priority Class",
+          "type": "string"
+        },
+        "run_id": {
+          "minLength": 1,
+          "title": "Run Id",
+          "type": "string"
+        },
+        "sent_at": {
+          "minimum": 0,
+          "title": "Sent At",
+          "type": "integer"
+        },
+        "source_sha256": {
+          "items": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "title": "Source Sha256",
+          "type": "array"
+        },
+        "template_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Template Sha256",
+          "type": "string"
+        },
+        "tenant": {
+          "minLength": 1,
+          "title": "Tenant",
+          "type": "string"
+        },
+        "ts": {
+          "description": "RFC 3339, UTC.",
+          "format": "date-time",
+          "title": "Ts",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ts",
+        "run_id",
+        "kind",
+        "call_id",
+        "group",
+        "call_index",
+        "batch_key",
+        "tenant",
+        "entries",
+        "first_index",
+        "last_index",
+        "job_base",
+        "template_sha256",
+        "priority_class",
+        "job_class",
+        "planned_at",
+        "sent_at"
+      ],
+      "title": "RequestLine",
+      "type": "object"
+    },
+    "RunLine": {
+      "additionalProperties": false,
+      "properties": {
+        "api_contract": {
+          "description": "The version of contracts/api.",
+          "minimum": 1,
+          "title": "Api Contract",
+          "type": "integer"
+        },
+        "endpoint": {
+          "title": "Endpoint",
+          "type": "string"
+        },
+        "git_sha": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Git Sha"
+        },
+        "kind": {
+          "const": "run",
+          "title": "Kind",
+          "type": "string"
+        },
+        "points": {
+          "items": {
+            "maxLength": 60,
+            "pattern": "^[a-z][a-z0-9-]*$",
+            "type": "string"
+          },
+          "title": "Points",
+          "type": "array"
+        },
+        "run_id": {
+          "minLength": 1,
+          "title": "Run Id",
+          "type": "string"
+        },
+        "scenario": {
+          "maxLength": 60,
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "title": "Scenario",
+          "type": "string"
+        },
+        "scenario_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Scenario Sha256",
+          "type": "string"
+        },
+        "seed": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Seed",
+          "type": "integer"
+        },
+        "started": {
+          "format": "date-time",
+          "title": "Started",
+          "type": "string"
+        },
+        "templates": {
+          "description": "The template sha256 of each call.",
+          "items": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "title": "Templates",
+          "type": "array"
+        },
+        "ts": {
+          "description": "RFC 3339, UTC.",
+          "format": "date-time",
+          "title": "Ts",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ts",
+        "run_id",
+        "kind",
+        "scenario",
+        "scenario_sha256",
+        "templates",
+        "seed",
+        "api_contract",
+        "endpoint",
+        "started"
+      ],
+      "title": "RunLine",
+      "type": "object"
+    }
+  },
+  "$id": "urn:dsy:schema:load:ledger:1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "One line of a ledger.",
+  "discriminator": {
+    "mapping": {
+      "call": "#/$defs/CallLine",
+      "control": "#/$defs/ControlLine",
+      "entry": "#/$defs/EntryLine",
+      "note": "#/$defs/NoteLine",
+      "observation": "#/$defs/ObservationLine",
+      "request": "#/$defs/RequestLine",
+      "run": "#/$defs/RunLine"
+    },
+    "propertyName": "kind"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/RunLine"
+    },
+    {
+      "$ref": "#/$defs/RequestLine"
+    },
+    {
+      "$ref": "#/$defs/CallLine"
+    },
+    {
+      "$ref": "#/$defs/EntryLine"
+    },
+    {
+      "$ref": "#/$defs/ControlLine"
+    },
+    {
+      "$ref": "#/$defs/ObservationLine"
+    },
+    {
+      "$ref": "#/$defs/NoteLine"
+    }
+  ],
+  "title": "contracts/load ledger"
+}

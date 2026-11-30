@@ -31,7 +31,7 @@ def clean_python(tmp_path_factory) -> Path:
 
 def test_wheel_declares_the_dependency_set():
     project = tomllib.loads((ROOT / "packages/loadgen/pyproject.toml").read_text())["project"]
-    assert project["dependencies"] == []
+    assert project["dependencies"] == ["pydantic", "pyyaml"]
     assert project["scripts"] == {"dsy-load": "dsy_loadgen.cli:main"}
 
 
