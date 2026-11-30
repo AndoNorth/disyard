@@ -4,8 +4,8 @@ smoke:
 e2e *args:
     scripts/e2e.sh {{args}}
 
-load-test:
-    scripts/load-test.sh
+load-test *args:
+    scripts/load-test.sh {{args}}
 
 characterize:
     scripts/characterize.sh

@@ -1,0 +1,14 @@
+[project]
+name = "dsy-loadgen"
+version = "0.0.0"
+license = "Apache-2.0"
+requires-python = ">=3.13,<3.14"
+# The client is the standard library until a lane needs more, so the wheel test catches an undeclared dependency.
+dependencies = []
+
+[project.scripts]
+dsy-load = "dsy_loadgen.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
