@@ -1,0 +1,17 @@
+# Holds the depth at accepted above the global cap of 1,000 of the ci profile, so admission always
+# has a backlog to release from.
+schema: urn:dsy:schema:load:1.0
+name: max-load
+seed: 14
+platform: ci
+tenants:
+  - {name: acme, shape: one-minute, job_class: short}
+shapes:
+  - name: one-minute
+    level: 1
+    workload: cpu_burn
+    chains: 1
+    nominal_duration_s: 60
+arrival: {kind: hold-depth, k: 1500, poll_s: 2, max_call: 1000}
+jobs: 4000
+verify: 0

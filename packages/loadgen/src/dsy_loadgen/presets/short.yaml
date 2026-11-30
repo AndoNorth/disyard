@@ -1,0 +1,18 @@
+# Jobs of about ten minutes of level 1 work at a steady rate, not read back. The critical path bound
+# of such a job is above the class threshold of 3,600 s, so its tenant declares the long class.
+schema: urn:dsy:schema:load:1.0
+name: short
+seed: 14
+platform: ci
+tenants:
+  - {name: acme, shape: ten-minutes, job_class: long}
+shapes:
+  - name: ten-minutes
+    level: 1
+    workload: cpu_burn
+    chains: 1
+    aggregate: digest_list
+    nominal_duration_s: 600
+arrival: {kind: steady, rate_per_s: 0.05, entries_per_call: 5, process: fixed}
+jobs: 50
+verify: 0

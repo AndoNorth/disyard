@@ -1,0 +1,145 @@
+"""The six presets of the load tool: each validates under profile `ci`, and its schedule or policy
+hash is recorded here so that a change to a preset is a visible edit of this file."""
+
+from importlib.resources import files
+
+import pytest
+from dsy_broker.tenancy import load as load_tenancy
+from dsy_loadgen.cli import main
+from dsy_loadgen.control import faulty_call, selected
+from dsy_loadgen.models import ENTRIES_MAX, Scenario
+from dsy_loadgen.scenario import VERIFY_MAX_JOBS, parse, read
+
+PRESETS = files("dsy_loadgen") / "presets"
+
+# name: (the sha256 `plan` prints, verify)
+EXPECTED = {
+    "smoke": ("6bea1560b473739ac8f34ad63126a54fbcc763003596da15d8f2dcffdf70cc0b", 1.0),
+    "short": ("a12d0ff70f2ce4e975010e0678bfac2be37cbce3a15da4b8aa42abc71bf69c0b", 0),
+    "long": ("79c33f65a4c29bc6ef9eb9b278822ff7ed10c9cebf82faec5c512e64e9c94173", 0),
+    "mixed": ("1919a6292382d1fc310e8033b26a648b691bb61cb0f805f63b5f799fd9b73224", 0),
+    "max-load": ("d0080a6cb540e0f985339122abd22f8f3bd1becbd6c2762e46b66048efc723e9", 0),
+    "burst-2k": ("3cf166f67f1a48046fbcde6d7c2be737d0c5e0e028bf885b4e579c581ed5056e", 0.01),
+}
+
+
+def path(name: str) -> str:
+    return str(PRESETS / f"{name}.yaml")
+
+
+def load(name: str) -> Scenario:
+    scenario, _ = parse(read(PRESETS / f"{name}.yaml"))
+    assert scenario is not None
+    return scenario
+
+
+@pytest.mark.parametrize("name", EXPECTED)
+def test_a_preset_validates_under_ci(name, capsys):
+    assert load(name).platform == "ci"
+    assert main(["validate", path(name)]) == 0
+    assert capsys.readouterr().err == ""
+
+
+@pytest.mark.parametrize("name", EXPECTED)
+def test_a_preset_is_named_by_its_file(name):
+    assert load(name).name == name
+
+
+@pytest.mark.parametrize("name", EXPECTED)
+def test_the_plan_hash_of_a_preset_is_the_recorded_one(name, capsys):
+    assert main(["plan", path(name)]) == 0
+    assert f"sha256 {EXPECTED[name][0]}" in capsys.readouterr().out.splitlines()
+
+
+@pytest.mark.parametrize("name", EXPECTED)
+def test_the_verify_of_a_preset_is_the_one_of_its_scale(name):
+    scenario = load(name)
+    assert scenario.verify == EXPECTED[name][1]
+    if scenario.jobs > VERIFY_MAX_JOBS:
+        assert scenario.verify == 0
+
+
+def test_smoke_is_ten_level_0_jobs_in_one_call_with_a_digest_list():
+    scenario = load("smoke")
+    shape = scenario.shapes[0]
+    assert (scenario.jobs, scenario.arrival.kind, shape.level, shape.aggregate) == (
+        10,
+        "burst",
+        0,
+        "digest_list",
+    )
+
+
+def test_burst_2k_is_one_call_of_2000_level_0_jobs_with_a_digest_list():
+    scenario = load("burst-2k")
+    shape = scenario.shapes[0]
+    assert (scenario.jobs, scenario.arrival.kind, shape.level, shape.aggregate) == (
+        2000,
+        "burst",
+        0,
+        "digest_list",
+    )
+    assert scenario.jobs <= ENTRIES_MAX and shape.bundle.variants == 1
+
+
+def test_short_is_level_1_work_of_about_ten_minutes_at_a_steady_rate():
+    scenario = load("short")
+    shape = scenario.shapes[0]
+    assert (scenario.arrival.kind, shape.level, shape.nominal_duration_s) == ("steady", 1, 600)
+
+
+def test_long_is_a_few_jobs_of_hours_that_checkpoint():
+    scenario = load("long")
+    shape = scenario.shapes[0]
+    assert shape.checkpoint and shape.nominal_duration_s >= 3600
+    assert scenario.jobs <= 5
+
+
+def test_mixed_runs_a_short_and_a_long_class_each_through_its_own_tenant():
+    scenario = load("mixed")
+    assert sorted(t.job_class for t in scenario.tenants) == ["long", "short"]
+    assert len({t.name for t in scenario.tenants}) == 2
+    assert len({t.shape for t in scenario.tenants}) == 2
+
+
+def test_mixed_has_one_pause_one_resume_and_one_cancel_over_disjoint_job_numbers():
+    scenario = load("mixed")
+    actions = sorted(c.action for c in scenario.controls)
+    assert actions == ["cancel", "pause", "resume"]
+    chosen = [
+        {n for n in range(scenario.jobs) if selected(c.selector, n)}
+        for c in scenario.controls
+        if c.selector
+    ]
+    assert len(chosen) == 2 and chosen[0] and chosen[1] and not chosen[0] & chosen[1]
+    assert [c.at_s for c in scenario.controls if c.action == "pause"] < [
+        c.at_s for c in scenario.controls if c.action == "resume"
+    ]
+
+
+def test_mixed_controls_only_reach_the_tenant_whose_calls_carry_no_fault():
+    scenario = load("mixed")
+    (faulty,) = [t.name for t in scenario.tenants if faulty_call(scenario, t.name)]
+    weights = {t.name: t.weight for t in scenario.tenants}
+    faulty_jobs = round(scenario.jobs * weights[faulty] / sum(weights.values()))
+    reached = {
+        n
+        for c in scenario.controls
+        if c.selector
+        for n in range(scenario.jobs)
+        if selected(c.selector, n)
+    }
+    assert min(reached) >= faulty_jobs
+    assert [t.name for t in scenario.tenants].index(faulty) == 0
+
+
+def test_mixed_sends_a_fraction_of_its_calls_on_the_faulty_bundle():
+    scenario = load("mixed")
+    shape = next(s for s in scenario.shapes if s.bundle.fault)
+    assert 0 < shape.bundle.fault < 1 and shape.bundle.variants > 1
+
+
+def test_max_load_holds_the_depth_above_the_global_cap_of_ci():
+    scenario = load("max-load")
+    assert scenario.arrival.kind == "hold-depth"
+    assert scenario.arrival.k > load_tenancy("ci").caps.global_.value
