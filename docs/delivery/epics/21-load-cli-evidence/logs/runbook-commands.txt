@@ -1,0 +1,82 @@
+$ just load-test validate packages/loadgen/src/dsy_loadgen/presets/smoke.yaml
+ok: packages/loadgen/src/dsy_loadgen/presets/smoke.yaml
+exit=0
+
+$ just load-test plan packages/loadgen/src/dsy_loadgen/presets/smoke.yaml
+scenario smoke burst seed 14
+0 acme 0 10 0 0
+calls 1 entries 10
+sha256 6bea1560b473739ac8f34ad63126a54fbcc763003596da15d8f2dcffdf70cc0b
+exit=0
+
+$ just load-test run packages/loadgen/src/dsy_loadgen/presets/smoke.yaml --run-id demo
+run demo: 1 calls sent
+exit=0
+
+$ just load-test summary demo
+run         demo
+scenario    smoke (4c446c5c9df1)
+seed        14
+git sha     37bd9a321d90e3ab4928284e927bf1fd90dc8d9f
+endpoint    127.0.0.1:18081
+started     2026-12-01T01:09:34.531651+00:00
+calls       1
+entries     10
+accepted    10
+duplicate   0
+rejected    0
+submit duration (s) n=1  p50 0.15571  p90 0.15571  p99 0.15571  max 0.15571
+entries per second  n=1  p50 64.222  p90 64.222  p99 64.222  max 64.222
+send lag (s)        n=1  p50 0.000259  p90 0.000259  p99 0.000259  max 0.000259
+exit=0
+
+$ just load-test status demo --jobs
+accepted    10
+running     10
+depth acme  0  {}
+oldest non-terminal  2.0 s
+exit=0
+
+$ just load-test reconcile demo --wait --verify 1.0
+completed: 10
+failed_expected: 0
+stopped_expected: 0
+paused_expected: 0
+rejected_expected: 0
+in_progress: 0
+stuck: 0
+unexpected: 0
+lost: 0
+duplicated: 0
+unknown: 0
+oldest in_progress: -
+oldest stuck: -
+exit=0
+
+$ just load-test run packages/loadgen/src/dsy_loadgen/presets/smoke.yaml --resume demo
+run demo: 0 calls sent
+exit=0
+
+$ just load-test aggregate demo --verify
+read 10 jobs in 0.17 s with at most 16 in flight: 59.5 reads/s, so 100000 results take about 28.0 min
+aggregate job 5e9532e1-87cf-5f67-ac9e-24af277d4dca accepted: 10 jobs, index 97ab2fa1e3cc726c252b861f33877cf79b75a2a5bf0f64ea0950d53f226594b1
+summary matches the expected one
+exit=0
+
+$ just load-test control demo cancel --group acme
+applied=0 requested=0 noop=10 refused=0
+exit=0
+
+$ just load-test calibrate
+host: AMD Ryzen 5 7500F 6-Core Processor, 8 cpus
+null: entries_per_s=21157.0 calls_per_s=21.35 samples=18
+wrote /home/ando/workspace/firstmate/data/dsy-load-exit/state-rb/20261201T011002Z-cd4dc6/calibrate.json
+exit=0
+
+$ just load-test calibrate --api
+host: AMD Ryzen 5 7500F 6-Core Processor, 8 cpus
+null: entries_per_s=22133.8 calls_per_s=22.33 samples=18
+cluster: entries_per_s=96.8 calls_per_s=0.48 samples=12
+cluster: depth_read_s=0.0309
+wrote /home/ando/workspace/firstmate/data/dsy-load-exit/state-rb/20261201T011021Z-ae09df/calibrate.json
+exit=0

@@ -1,0 +1,61 @@
+job 5e9532e1-87cf-5f67-ac9e-24af277d4dca status succeeded
+summary.json: {
+ "aggregation": "digest_list",
+ "args": {},
+ "digests": [
+  {
+   "digest": "bb70343ddb73bf26",
+   "seed": 6968266190275701,
+   "task": "0473f517-ad6e-585a-bd65-3852d335f549.c0-sim"
+  },
+  {
+   "digest": "10e7e2712a2099ed",
+   "seed": 8012159992290030,
+   "task": "0b47654b-3fd5-5fa6-90ec-e174fa265959.c0-sim"
+  },
+  {
+   "digest": "6b50eeca26a4db71",
+   "seed": 7010938371938111,
+   "task": "1a4b52c6-e312-5159-97bf-0bab1e662bdb.c0-sim"
+  },
+  {
+   "digest": "7fd04f6eac6bca2d",
+   "seed": 2516739947019085,
+   "task": "213094e4-2fc9-596a-8f2c-4f1f894531f6.c0-sim"
+  },
+  {
+   "digest": "9d4ff4eb272fb926",
+   "seed": 8052548812828831,
+   "task": "38a0f309-fcb4-5864-b77b-608b92329e2e.c0-sim"
+  },
+  {
+   "digest": "469a47fc0de021cc",
+   "seed": 6567051248323191,
+   "task": "5786d184-58f1-57d7-ae0d-f392b75a25bc.c0-sim"
+  },
+  {
+   "digest": "ac15c48a340be9c0",
+   "seed": 6386852528689342,
+   "task": "63d52bcf-778d-5570-8b24-216ae5f8d330.c0-sim"
+  },
+  {
+   "digest": "a5f7d41d8c23a466",
+   "seed": 1377615817509249,
+   "task": "73ce3aec-e526-55e6-8188-e8a9ec192cd6.c0-sim"
+  },
+  {
+   "digest": "22d183f0d5a15198",
+   "seed": 952959874245249,
+   "task": "8373110c-5e0a-5ad1-ae21-51266dbce7f6.c0-sim"
+  },
+  {
+   "digest": "ae0bbe461daed3be",
+   "seed": 5151481621684153,
+   "task": "af27ad25-a9af-5bae-a9ba-090505eda349.c0-sim"
+  }
+ ],
+ "inputs": 10,
+ "missing": [],
+ "rows": 0,
+ "schema": "dsy.summary/1"
+}

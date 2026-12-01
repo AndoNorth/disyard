@@ -1,0 +1,13 @@
+scripts/cluster-verify.sh
+ok preset deploy/presets/ci.yaml and contracts/topology/topology.yaml valid
+ok slots 3 slots fit their pool node
+ok budget cpu: 2780m of 2900m free 120m; memory: 5386Mi of 5504Mi free 118Mi
+ok nodes 6 nodes Ready with the pools and taints of deploy/presets/ci.yaml
+ok limits 6 node containers at their preset size and allocatable
+ok quotas every namespace has its rendered quota and LimitRange
+ok ready 27 modules of profile ci with DSY_OBS=on ready
+ok drift live requests within the budget: infra 2480m/2780m 5002Mi/5386Mi; obs 790m/790m 3058Mi/3058Mi
+ok pressure no Pending pod, quota refusal or OOM kill in dsy-infra and dsy-control, no node under memory pressure
+ok ports every host port listens on 127.0.0.1 only
+cluster-verify ci: 10 ok, 0 failed
+DSY_CLUSTER_LOCK_HELD=1 nix develop -c just cluster-verify  5.74s user 6.12s system 61% cpu 19.349 total
