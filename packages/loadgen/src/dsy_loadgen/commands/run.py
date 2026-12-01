@@ -14,6 +14,7 @@ from ..control import ControlError
 from ..http import HttpError
 from ..ledger import LedgerError, RunDir
 from ..models import BATCH_KEY_MAX, Scenario
+from ..observe import RunObserver
 from ..scenario import parse, read
 from ..validate import check
 
@@ -67,6 +68,7 @@ def run(args: argparse.Namespace) -> int:
             scenario, run_id, args.endpoint, directory,
             resume=bool(args.resume), allow_backlog=args.allow_backlog,
             control_endpoint=args.control_endpoint,
+            observe=lambda writer: RunObserver(scenario.observers, writer),
         )  # fmt: skip
     except Backlog as error:
         print(f"refused: {error}", file=sys.stderr)

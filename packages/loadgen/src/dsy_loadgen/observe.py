@@ -219,9 +219,13 @@ class RunObserver:
             self._prometheus_up = False
             self._note(f"prometheus: {error}; no gauge reads for this run")
 
-    def before_run(self, run: Mapping[str, Any]) -> None:
+    def attach(self, run: Mapping[str, Any]) -> None:
+        """Names the run that later annotations and notes belong to."""
         self._run_id = run["run_id"]
         self._points = ",".join(run.get("points", ()))
+
+    def before_run(self, run: Mapping[str, Any]) -> None:
+        self.attach(run)
         if self.config.prometheus.mode == "auto":
             try:
                 self.prometheus.open()

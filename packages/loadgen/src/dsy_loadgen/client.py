@@ -262,6 +262,7 @@ class Submitter:
     unresolved: list[int] = field(default_factory=list)
     mismatches: list[str] = field(default_factory=list)
     sent: list[PlannedCall] = field(default_factory=list)
+    last_entry_at: float | None = None
 
     def __post_init__(self) -> None:
         self._lock = threading.Lock()
@@ -396,6 +397,9 @@ class Submitter:
                     trace_id=line.get("trace_id"),
                 )
                 self.ledger.append(entry)
+                with self._lock:
+                    stamp = entry.ts.timestamp()
+                    self.last_entry_at = max(self.last_entry_at or stamp, stamp)
                 if again and (difference := again.expect(entry)):
                     self._mismatch(f"{entry.key}: {difference}")
                 if self.on_answered:
@@ -543,7 +547,7 @@ def execute(
     *,
     resume: bool = False,
     allow_backlog: bool = False,
-    observer: Observer | None = None,
+    observe: Callable[[LedgerWriter], Observer] | None = None,
     clock: Clock | None = None,
     backoff_s: Sequence[float] = BACKOFF_S,
     control_endpoint: str | None = None,
@@ -553,7 +557,9 @@ def execute(
     the run directory already holds the run, and only what its ledger shows unanswered is sent.
 
     The `controls` of the scenario fire at their offsets from the start of the run, while the calls
-    go, through the control listener at `control_endpoint`, and the run returns after the last."""
+    go, through the control listener at `control_endpoint`, and the run returns after the last.
+
+    `observe` builds the run's observer on the ledger writer, so its notes join the ledger."""
     if scenario.controls and control_endpoint is None:
         raise ClientError("the scenario has controls, so a control endpoint is needed")
     clock = clock or SystemClock()
@@ -599,6 +605,7 @@ def execute(
         )
         if not resume:
             ledger.append(run_line)
+        observer = observe(ledger) if observe else None
         if observer:
             observer.before_run(run_line.model_dump(mode="json"))
         running = None
@@ -644,8 +651,11 @@ def execute(
             raise
         if running:
             running.finish()
-    if observer:
-        observer.after_run(run_line.model_dump(mode="json"))
+        if observer:
+            ended = {}
+            if submitter.last_entry_at is not None:
+                ended["last_entry_at"] = submitter.last_entry_at
+            observer.after_run(run_line.model_dump(mode="json") | ended)
     return Result(run_id, total, sorted(submitter.unresolved), submitter.mismatches)
 
 
