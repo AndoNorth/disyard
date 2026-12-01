@@ -10,6 +10,7 @@ from pydantic import ValidationError
 
 from ..arrival import Backlog
 from ..client import Changed, ClientError, check_ready, execute
+from ..control import ControlError
 from ..http import HttpError
 from ..ledger import LedgerError, RunDir
 from ..models import BATCH_KEY_MAX, Scenario
@@ -20,6 +21,7 @@ STUB = False
 LANE = "C"
 OK, CHECK_FAILED, USAGE, REFUSED = 0, 1, 2, 4
 DISPATCH_ENDPOINT = "127.0.0.1:18081"
+CONTROL_ENDPOINT = "127.0.0.1:18080"
 # The batch key is `<scenario>-<run id>-<call index>`, and the call index has at most 6 digits.
 SHOWN = 20
 RUN_ID_ROOM = BATCH_KEY_MAX - 60 - 2 - 6
@@ -30,6 +32,7 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--run-id", help="the run's name, default the UTC time and 6 hex digits")
     parser.add_argument("--resume", metavar="RUN", help="finish the run of this id")
     parser.add_argument("--endpoint", default=DISPATCH_ENDPOINT, help="host:port of dispatch")
+    parser.add_argument("--control-endpoint", default=CONTROL_ENDPOINT, help="host:port of control")
     parser.add_argument(
         "--allow-backlog", action="store_true", help="hold-depth: start above a depth of 0"
     )
@@ -63,6 +66,7 @@ def run(args: argparse.Namespace) -> int:
         result = execute(
             scenario, run_id, args.endpoint, directory,
             resume=bool(args.resume), allow_backlog=args.allow_backlog,
+            control_endpoint=args.control_endpoint,
         )  # fmt: skip
     except Backlog as error:
         print(f"refused: {error}", file=sys.stderr)
@@ -70,6 +74,9 @@ def run(args: argparse.Namespace) -> int:
     except Changed as error:
         print(f"reason: scenario-changed: {error}", file=sys.stderr)
         return USAGE
+    except ControlError as error:
+        print(f"unexpected: {error}", file=sys.stderr)
+        return CHECK_FAILED
     except (ClientError, HttpError, LedgerError) as error:
         print(f"refused: {error}", file=sys.stderr)
         return REFUSED

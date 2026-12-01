@@ -8,6 +8,7 @@ the batch counts per status. A refusal of one job is counted and never stops the
 import http.client
 import json
 import random
+import threading
 from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
@@ -247,15 +248,38 @@ class Scheduler:
         self.fired: list[tuple[float, float]] = []
         self._paused: list[Job] = []
 
-    def run(self, start: float) -> None:
-        """Waits for each control in the order of its offset and fires it. `start` is the run
-        clock's time at the start of the run."""
-        for control in sorted(self.scenario.controls, key=lambda c: c.at_s):
+    def run(self, start: float, stop: threading.Event | None = None) -> None:
+        """Waits for each control in the order of its offset and fires it, leaving out the
+        controls the ledger already holds a `control` line for. `start` is the run clock's time
+        at the start of the run, and a set `stop` ends the run before the next control."""
+        controls = sorted(self.scenario.controls, key=lambda c: c.at_s)
+        done: dict[str, list] = {}
+        for line in self.executor.lines:
+            if line.kind == "control":
+                done.setdefault(line.action, []).append(line)
+        for control in controls:
+            if done.get(control.action):
+                self._replay(control.action, done[control.action].pop(0))
+                continue
             wait = start + control.at_s - self.clock.now()
             if wait > 0:
                 self.clock.sleep(wait)
+            if stop is not None and stop.is_set():
+                return
             self.fired.append((control.at_s, self.clock.now() - start))
             self.fire(control)
+
+    def _replay(self, action: str, line: ControlLine) -> None:
+        """Takes a control the ledger already holds as fired, so a resumed run still resumes the
+        jobs its earlier pause paused."""
+        if action == "resume":
+            self._paused = []
+        elif action == "pause":
+            ids = [line.job_id] if line.job_id else list(line.job_ids or [])
+            if line.ids_file:
+                ids = (self.executor.run_dir.path / line.ids_file).read_text().split()
+            found = {job.job_id: job for job in ledger_jobs(list(self.executor.lines))}
+            self._paused += [found[i] for i in ids if i in found]
 
     def fire(self, control) -> Outcome:
         if control.action == "resume":
@@ -271,7 +295,7 @@ class Scheduler:
         """The selected jobs of calls with no fault that the batch read shows `accepted` or
         `running` now."""
         chosen: dict[tuple[str, str], list[Job]] = {}
-        for job in ledger_jobs(self.executor.lines):
+        for job in ledger_jobs(list(self.executor.lines)):
             if selected(selector, job.number) and not self.faulty(job.tenant):
                 chosen.setdefault((job.tenant, job.batch_key), []).append(job)
         found = []
@@ -282,3 +306,29 @@ class Scheduler:
             }
             found += [job for job in jobs if status.get(job.job_id) in SCHEDULED_STATES]
         return found
+
+
+class Running:
+    """A scheduler on its own thread, for a run that sends calls while the controls fire.
+
+    `finish` waits for the last control and raises what ended the thread, and `stop` ends it
+    before its next control."""
+
+    def __init__(self, scheduler: Scheduler, start: float):
+        self.stop = threading.Event()
+        self.error: Exception | None = None
+        self._thread = threading.Thread(
+            target=self._run, args=(scheduler, start), daemon=True, name="scheduled-controls"
+        )
+        self._thread.start()
+
+    def _run(self, scheduler: Scheduler, start: float) -> None:
+        try:
+            scheduler.run(start, self.stop)
+        except Exception as error:
+            self.error = error
+
+    def finish(self) -> None:
+        self._thread.join()
+        if self.error is not None:
+            raise self.error

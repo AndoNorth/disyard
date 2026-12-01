@@ -209,3 +209,28 @@ def test_a_set_above_the_inline_limit_goes_to_an_ids_file(tmp_path):
     assert line.job_ids is None and line.ids_file == "controls/1.ids"
     assert (directory.path / line.ids_file).read_text().split() == [j.job_id for j in jobs]
     assert isinstance(line, ControlLine) and line.counts.applied == IDS_INLINE_MAX + 1
+
+
+def test_a_resumed_run_leaves_out_the_controls_its_ledger_holds_and_still_resumes_the_paused(
+    api, schedule
+):
+    first, clock, _, writer = schedule(
+        "t7", [{"at_s": 10, "action": "pause", "selector": {"stop": 2}}]
+    )
+    first.run(clock.now())
+    assert by_index(api, "t7", 0) == ["paused", "paused", "accepted"]
+    both = [
+        {"at_s": 10, "action": "pause", "selector": {"stop": 2}},
+        {"at_s": 20, "action": "resume"},
+    ]
+    again = Scheduler(
+        Scenario.model_validate(first.scenario.model_dump(mode="json") | {"controls": both}),
+        first.executor,
+        clock=clock,
+    )
+    before = api.calls["control-job"]
+    again.run(clock.now())
+    writer.close()
+    assert [at for at, _ in again.fired] == [20]
+    assert api.calls["control-job"] - before == 2
+    assert by_index(api, "t7", 0) == ["accepted"] * 3
