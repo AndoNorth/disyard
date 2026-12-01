@@ -64,6 +64,36 @@ Every figure below is a measurement from that one session, and the host-wide one
 | Node container memory, `docker stats` after the last smoke | control plane 744 MiB, `dsy-worker` 2,087 MiB, `dsy-worker2` 1,318 MiB, `dsy-worker3` 373 MiB, `dsy-worker4` 403 MiB, `dsy-worker5` 421 MiB, 5,346 MiB in all |
 | `docker system df`, first sample to peak | images 76.28 GB to 80.28 GB, local volumes 10.05 GB to 23.09 GB, build cache 65.44 GB to 72.90 GB |
 
+### Measured cost of the load exit test
+
+One session on 2026-11-30 to 2026-12-01 on the same host class (AMD Ryzen 5 7500F, 8 logical CPUs in WSL2, MemTotal 20,002 MiB, shared with other agent sessions): `DSY_OBS=on just up`, `scripts/tilt/run.sh ci`, the cluster tests of `packages/loadgen/tests/e2e` (a first run that a 300 s test timeout ended at step 8, a full run, and a re-run of steps 5 and 10), every command of the load runbook, three browser screenshots and `just nuke`.
+Samples are every 15 s from before `just up` to before `just nuke` (456 samples), in [the evidence](../delivery/epics/21-load-cli-evidence/logs/samples.tsv).
+
+| Phase | Time |
+| --- | --- |
+| `just up` | 49 s |
+| `scripts/tilt/run.sh ci`, first deploy, images cached | 248 s |
+| `just cluster-verify` and `just smoke` | 19 s and 76 s |
+| Cluster tests, first run, ended at step 8 by the timeout | 388 s |
+| Cluster tests, full run (7 passed, 6 failed) | 4,996 s (83 min), of which step 12 took 2,395 s and step 2 took 1,659 s behind jobs the first run had left |
+| Cluster tests, steps 5 and 10 alone | 489 s |
+| Runbook commands, manual pause checks and the observer probe | about 19 min |
+| `just nuke` | 13 s |
+| Cluster lock held, `flock` taken to released | 2 h 24 min |
+
+| Resource | Figure |
+| --- | --- |
+| `MemAvailable` before `just up` | 16,194,736 kB |
+| `MemAvailable` minimum over the 456 samples | 11,606,940 kB, so the cluster and the tool took at most 4.6 GB beyond the start |
+| Node container memory (`docker stats`, sum of the `dsy-*` containers), peak | 7,155 MiB, during the cancel of 100,000 jobs at step 12 |
+| Node container CPU, sum, peak | 369 percent of one core (3.7 of the 8 logical CPUs), during the runbook `calibrate --api` |
+| Load average over one minute | maximum 7.78, mean 2.70 |
+| Local Docker volumes, `docker system df` | 6.00 GB at the start, 20.32 GB at the peak, so the 100,000-entry call and the 20,000-entry kill test cost 14.3 GB of volume |
+| Images and build cache | images 92.04 GB to 93.92 GB, build cache 100.4 GB, unchanged |
+| Host disk used (`df /`) | 365 GB before, 344 GB after `just nuke` |
+
+The 100,000-entry call was accepted in 1,122 s, against about 175 s that spike S7 expected at T1.
+
 `kubectl top` is not available, because the cluster has no metrics API.
 The first `docker system df` sample was taken after `just up`, so the images and volumes of the nodes are already in it.
 

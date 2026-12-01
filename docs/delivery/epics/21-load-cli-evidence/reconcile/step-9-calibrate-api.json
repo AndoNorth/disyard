@@ -1,0 +1,173 @@
+{
+  "run_id": "e2e-calibrate-9ce1be",
+  "host": {
+    "cpu_model": "AMD Ryzen 5 7500F 6-Core Processor",
+    "cpu_count": 8
+  },
+  "null": {
+    "entries_per_s": 20864.25805490989,
+    "calls_per_s": 21.05374173048425,
+    "samples": 18,
+    "series": [
+      {
+        "offered_per_s": 2000.0,
+        "entries_per_s": 2000.0,
+        "calls_per_s": 2.0
+      },
+      {
+        "offered_per_s": 3000.0,
+        "entries_per_s": 3000.0,
+        "calls_per_s": 3.0
+      },
+      {
+        "offered_per_s": 4500.0,
+        "entries_per_s": 4500.0,
+        "calls_per_s": 5.0
+      },
+      {
+        "offered_per_s": 6755.0,
+        "entries_per_s": 6755.0,
+        "calls_per_s": 7.0
+      },
+      {
+        "offered_per_s": 10131.0,
+        "entries_per_s": 10131.0,
+        "calls_per_s": 11.0
+      },
+      {
+        "offered_per_s": 15200.0,
+        "entries_per_s": 15200.0,
+        "calls_per_s": 16.0
+      },
+      {
+        "offered_per_s": 22793.0,
+        "entries_per_s": 22793.0,
+        "calls_per_s": 23.0
+      },
+      {
+        "offered_per_s": 34195.0,
+        "entries_per_s": 16886.508730343576,
+        "calls_per_s": 17.28404168919506
+      },
+      {
+        "offered_per_s": 22793.0,
+        "entries_per_s": 19917.716159874373,
+        "calls_per_s": 20.09860359220421
+      },
+      {
+        "offered_per_s": 22793.0,
+        "entries_per_s": 22793.0,
+        "calls_per_s": 23.0
+      },
+      {
+        "offered_per_s": 22793.0,
+        "entries_per_s": 19327.766607838974,
+        "calls_per_s": 19.503296274307747
+      },
+      {
+        "offered_per_s": 22793.0,
+        "entries_per_s": 22793.0,
+        "calls_per_s": 23.0
+      },
+      {
+        "offered_per_s": 22793.0,
+        "entries_per_s": 18659.398873387192,
+        "calls_per_s": 18.82885860079434
+      },
+      {
+        "offered_per_s": 22793.0,
+        "entries_per_s": 22793.0,
+        "calls_per_s": 23.0
+      },
+      {
+        "offered_per_s": 22793.0,
+        "entries_per_s": 19220.616441380662,
+        "calls_per_s": 19.395172998365958
+      },
+      {
+        "offered_per_s": 22793.0,
+        "entries_per_s": 22793.0,
+        "calls_per_s": 23.0
+      },
+      {
+        "offered_per_s": 22793.0,
+        "entries_per_s": 17552.082466617714,
+        "calls_per_s": 17.711485839170244
+      },
+      {
+        "offered_per_s": 22793.0,
+        "entries_per_s": 22793.0,
+        "calls_per_s": 23.0
+      }
+    ],
+    "depth_read_s": null
+  },
+  "api": {
+    "entries_per_s": 105.9079457209358,
+    "calls_per_s": 0.529539728604679,
+    "samples": 12,
+    "series": [
+      {
+        "offered_per_s": 200.0,
+        "entries_per_s": 120.20982748144114,
+        "calls_per_s": 0.6010491374072058
+      },
+      {
+        "offered_per_s": 300.0,
+        "entries_per_s": 80.92895946240525,
+        "calls_per_s": 0.2697631982080175
+      },
+      {
+        "offered_per_s": 200.0,
+        "entries_per_s": 84.56795485973652,
+        "calls_per_s": 0.4228397742986826
+      },
+      {
+        "offered_per_s": 200.0,
+        "entries_per_s": 110.71924341486309,
+        "calls_per_s": 0.5535962170743154
+      },
+      {
+        "offered_per_s": 200.0,
+        "entries_per_s": 142.07810344803923,
+        "calls_per_s": 0.7103905172401962
+      },
+      {
+        "offered_per_s": 200.0,
+        "entries_per_s": 144.33217875314685,
+        "calls_per_s": 0.7216608937657343
+      },
+      {
+        "offered_per_s": 200.0,
+        "entries_per_s": 150.08483620447663,
+        "calls_per_s": 0.7504241810223832
+      },
+      {
+        "offered_per_s": 200.0,
+        "entries_per_s": 91.40591483784071,
+        "calls_per_s": 0.45702957418920354
+      },
+      {
+        "offered_per_s": 200.0,
+        "entries_per_s": 80.47810662159917,
+        "calls_per_s": 0.40239053310799583
+      },
+      {
+        "offered_per_s": 200.0,
+        "entries_per_s": 79.35884355495428,
+        "calls_per_s": 0.39679421777477136
+      },
+      {
+        "offered_per_s": 200.0,
+        "entries_per_s": 95.5920713579365,
+        "calls_per_s": 0.4779603567896825
+      },
+      {
+        "offered_per_s": 200.0,
+        "entries_per_s": 80.46220415676513,
+        "calls_per_s": 0.40231102078382563
+      }
+    ],
+    "depth_read_s": 0.024114657018799335
+  }
+}

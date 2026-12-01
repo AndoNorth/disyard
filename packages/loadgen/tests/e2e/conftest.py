@@ -13,7 +13,9 @@ from importlib.resources import files
 from pathlib import Path
 
 import pytest
+from dsy_clusterkit import Forward
 from dsy_loadgen.ledger import RunDir, read
+from dsy_loadgen.observe import KUBE_CONTEXT
 
 ENV = "DSY_LOAD_API"
 PRESETS = Path(str(files("dsy_loadgen") / "presets"))
@@ -34,11 +36,17 @@ class Api:
         return f"http://{self.control}"
 
 
+TEST_TIMEOUT_S = 7200
+
+
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     here = Path(__file__).parent
     for item in items:
         if here in item.path.parents:
             item.add_marker(pytest.mark.cluster)
+            # The repo-wide 300 s limit kills the whole session with the thread method, and a step
+            # waits on jobs for longer than that.
+            item.add_marker(pytest.mark.timeout(TEST_TIMEOUT_S))
 
 
 @pytest.fixture(scope="session")
@@ -47,6 +55,23 @@ def api() -> Api:
         pytest.skip(f"{ENV} names no dispatch and control endpoint")
     dispatch, control = named.split(",")
     return Api(dispatch, control)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def object_store(api):
+    """The object store has no host port, so `--verify` reads results through a loopback forward
+    that lives for the session, unless DSY_LOAD_STORE already names a store."""
+    if os.environ.get("DSY_LOAD_STORE"):
+        yield
+        return
+    forward = Forward(KUBE_CONTEXT, "dsy-infra", "svc/objectstore", 8333)
+    forward.open()
+    os.environ["DSY_LOAD_STORE"] = f"http://127.0.0.1:{forward.port}"
+    try:
+        yield
+    finally:
+        del os.environ["DSY_LOAD_STORE"]
+        forward.close()
 
 
 @pytest.fixture(scope="session")

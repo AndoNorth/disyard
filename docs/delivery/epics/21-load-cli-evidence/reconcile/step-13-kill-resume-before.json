@@ -1,0 +1,35 @@
+{
+ "run_id": "e2e-kill-41e48d",
+ "counts": {
+  "completed": 0,
+  "failed_expected": 0,
+  "stopped_expected": 0,
+  "paused_expected": 0,
+  "rejected_expected": 0,
+  "in_progress": 1000,
+  "stuck": 0,
+  "unexpected": 0,
+  "lost": 0,
+  "duplicated": 0,
+  "unknown": 19000
+ },
+ "oldest_in_progress_s": 0.0,
+ "non_clean": [
+  {
+   "key": "kill-resume-20k-e2e-kill-41e48d-0/1000",
+   "class": "unknown",
+   "detail": "no entry line: the call was cut or refused"
+  },
+  {
+   "key": "kill-resume-20k-e2e-kill-41e48d-0/1001",
+   "class": "unknown",
+   "detail": "no entry line: the call was cut or refused"
+  },
+  {
+   "key": "kill-resume-20k-e2e-kill-41e48d-0/1002",
+   "class": "unknown",
+   "detail": "no entry line: the call was cut or refused"
+  },
+  "... 19000 entries in all"
+ ]
+}

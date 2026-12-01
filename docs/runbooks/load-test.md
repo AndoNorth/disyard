@@ -11,7 +11,9 @@ Its contracts are in [docs/contracts.md](../contracts.md), and its design is the
 - The API answers on `127.0.0.1:18081` (dispatch) and `127.0.0.1:18080` (control), the host ports of `deploy/host/ports.yaml`.
   The commands take `--endpoint` (dispatch) and `--control-endpoint` (control) for other ports, and a command that reads a run's ledger uses the endpoint the run line recorded.
   `DSY_LOAD_API=<dispatch host:port>,<control host:port>` names other ports to the readiness check of the recipe and to the cluster tests.
-- The results of a job are read back from the object store at `http://127.0.0.1:8333`, for `--verify` only.
+- The results of a job are read back from the object store, for `--verify` only.
+  The cluster publishes no host port for it, so open one first with `kubectl --context kind-dsy -n dsy-infra port-forward --address 127.0.0.1 svc/objectstore 8333:8333`, which is the address that `--store-endpoint` defaults to.
+  The cluster tests open their own forward on a free port.
 
 Every command runs as `nix develop -c just load-test <command> ...`.
 The six presets are files, so a command names the file:
@@ -167,6 +169,9 @@ With the observability stack on (`DSY_OBS=on` at `just up`), a run also writes G
 A scenario with `observers.prometheus.wait_published: true` waits until `dsy_dispatch_unpublished_jobs` reads 0 and prints the seconds it took, accurate to the 30 s scrape interval.
 Without the stack, each observer prints one warning, writes a `note` to the ledger and the run goes on.
 
+Known gaps of the first cluster run: `run` and `control` do not yet build the observer (#937), and `run` does not yet fire a scenario's `controls` (#936), so the paragraph above and the scheduled pause, resume and cancel of `mixed` hold only for a caller that wires them.
+`mixed` itself stops at its first faulty call with `INVALID_TEMPLATE` (#938).
+
 ## The exit test
 
 `packages/loadgen/tests/e2e/test_exit_test.py` holds the checks of the exit test, each marked `cluster` and skipped unless `DSY_LOAD_API` is set:
@@ -177,7 +182,9 @@ flock /tmp/dsy-cluster.lock env DSY_CLUSTER_LOCK_HELD=1 DSY_OBS=on \
   nix develop -c uv run --frozen python -m pytest packages/loadgen/tests/e2e -m cluster
 ```
 
-It needs a `ci` cluster with the observability stack on, 40 to 60 minutes of cluster time, and leaves the run directories as the evidence.
+It needs a `ci` cluster with the observability stack on, and leaves the run directories as the evidence.
+The first measured run took 83 minutes of cluster time, of which step 12 took 40 (the call of 100,000 entries was accepted in 1,122 s, and the cancel and `reconcile --wait` of 100,000 jobs took the rest), see [the evidence](../delivery/epics/21-load-cli-evidence/README.md).
+A step that fails can leave jobs behind, and the next steps then wait behind them, so after a failure cancel the runs it left (`control RUN cancel --group acme`) before running the rest again.
 `DSY_LOAD_SKIP_100K=<reason>` skips step 12 when the database volume cannot hold 100,000 rows, and `DSY_LOAD_STORE` names another object store.
 
 | Step | What it proves | Test or command |

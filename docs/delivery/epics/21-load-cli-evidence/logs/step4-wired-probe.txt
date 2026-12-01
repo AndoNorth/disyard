@@ -1,0 +1,4 @@
+last answer at +30.9s
+unpublished jobs reached 0 44 s after the last answer
+Result(run_id='b2-wired', calls=1, unresolved=[], mismatches=[]) total 76.0s
+nix develop -c uv run --frozen python $S/wired_run.py  b2-wired  0.66s user 0.25s system 1% cpu 1:16.60 total
