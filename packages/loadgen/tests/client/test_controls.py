@@ -26,7 +26,16 @@ def state(tmp_path, monkeypatch):
 def argv(tmp_path, api, controls, *extra):
     path = tmp_path / "scenario.json"
     shapes = [{"name": "echo", "level": 1, "workload": "cpu_burn", "checkpoint": True}]
-    path.write_text(json.dumps(document(jobs=3, shapes=shapes, controls=controls)))
+    path.write_text(
+        json.dumps(
+            document(
+                jobs=3,
+                shapes=shapes,
+                controls=controls,
+                observers={"prometheus": {"mode": "off"}, "grafana": {"mode": "off"}},
+            )
+        )
+    )
     return [
         "run", str(path), "--run-id", RUN, "--endpoint", api.dispatch_endpoint,
         "--control-endpoint", api.control_endpoint, *extra,

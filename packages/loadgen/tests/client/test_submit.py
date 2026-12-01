@@ -332,7 +332,7 @@ def test_the_observer_hooks_are_called_around_the_run(state):
             raise AssertionError
 
     with FakeApi() as api:
-        run(scenario(jobs=2), api, observer=Hooks())
+        run(scenario(jobs=2), api, observe=lambda _: Hooks())
     assert seen == [("before", RUN, "run"), ("after", RUN, "run")]
 
 

@@ -3,6 +3,8 @@
 import argparse
 import sys
 
+from pydantic import ValidationError
+
 from ..control import (
     BatchNotFound,
     ControlError,
@@ -14,6 +16,8 @@ from ..control import (
 )
 from ..http import HttpError, request
 from ..ledger import LedgerError, LedgerWriter, RunDir, batches, read
+from ..models import Scenario
+from ..observe import RunObserver
 from ..reconcile import Reads
 from ..status import ApiError
 
@@ -69,6 +73,18 @@ def _targets(args, lines: list, executor: Executor, jobs: list) -> list[Outcome]
     return [executor.jobs(chosen, args.action)]
 
 
+def _observers(lines: list, directory: RunDir, writer: LedgerWriter) -> list[RunObserver]:
+    """The observer the run's own scenario copy asks for, none when the copy cannot be read."""
+    run_line = next((x for x in lines if x.kind == "run"), None)
+    try:
+        scenario = Scenario.model_validate_json(directory.scenario.read_bytes())
+    except (OSError, ValidationError):
+        return []
+    observer = RunObserver(scenario.observers, writer)
+    observer.attach({"run_id": directory.run_id, "points": run_line.points if run_line else []})
+    return [observer]
+
+
 def run(args: argparse.Namespace) -> int:
     directory = RunDir(args.run)
     if not directory.ledger.is_file():
@@ -94,6 +110,7 @@ def run(args: argparse.Namespace) -> int:
             executor = Executor(
                 lines, writer, directory, Controller(f"http://{args.control_endpoint}"),
                 Reads(base, f"http://{args.control_endpoint}"),
+                observers=_observers(lines, directory, writer),
             )  # fmt: skip
             outcomes = _targets(args, lines, executor, ledger_jobs(lines))
     except LookupError as error:
