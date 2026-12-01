@@ -38,8 +38,10 @@ class Status:
         }
 
 
-def _get(base: str, path: str) -> dict:
+def _get(base: str, path: str, missing_ok: bool = False) -> dict | None:
     status, body = request(f"{base}{path}")
+    if missing_ok and status == 404 and body.get("code") == "BATCH_NOT_FOUND":
+        return None
     if status != 200:
         raise ApiError(f"GET {path} answered {status}: {body.get('code', body)}")
     return body
@@ -74,7 +76,10 @@ def read_status(
             continue
         tenant, key = batch.requests[0].tenant, batch.batch_key
         root = f"/v1/tenants/{quote(tenant)}/batches/{quote(key)}"
-        counts = _get(base, root)["counts"]
+        found = _get(base, root, missing_ok=True)
+        if found is None:
+            continue
+        counts = found["counts"]
         result.counts.update(counts)
         result.accepted += sum(1 for e in batch.entries if e.outcome == "accepted")
         waiting = sum(n for status, n in counts.items() if status not in TERMINAL)

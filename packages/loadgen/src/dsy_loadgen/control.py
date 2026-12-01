@@ -31,6 +31,10 @@ class ControlError(Exception):
     """A call the API refused as a whole, or ended before its summary."""
 
 
+class BatchNotFound(ControlError):
+    """The API holds no batch of that key, as for a call that was refused and made no job."""
+
+
 @dataclass
 class Outcome:
     counts: Counter = field(default_factory=Counter)
@@ -71,6 +75,8 @@ class Controller:
         status, lines = _post(
             f"{self.base}/v1/tenants/{quote(tenant)}/batches/{quote(batch_key)}/{action}"
         )
+        if status == 404 and any(line.get("code") == "BATCH_NOT_FOUND" for line in lines):
+            raise BatchNotFound(f"{action} of {batch_key} answered {status}: {lines}")
         if status != 200:
             raise ControlError(f"{action} of {batch_key} answered {status}: {lines}")
         outcome, summary = Outcome(), None

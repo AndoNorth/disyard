@@ -10,6 +10,8 @@ from dsy_loadgen.ledger import RunDir, read
 from dsy_loadgen.models import CallLine, EntryLine, RequestLine, RunLine
 from dsy_loadgen.testing import FakeApi
 
+from .conftest import request_line
+
 TS = datetime(2026, 11, 30, 10, 0, tzinfo=UTC)
 SHA = "a" * 64
 TEMPLATE = {"schema": "urn:dsy:schema:job:1.0", "tasks": {}}
@@ -133,3 +135,12 @@ def test_the_fake_still_answers_after_a_status(api):
     submit_run(api, "r6", calls=1, per_call=1)
     main(["status", "r6"])
     assert request(f"{api.dispatch_url}/readyz")[0] == 200
+
+
+def test_a_call_that_made_no_batch_is_left_out_of_the_read(api, capsys):
+    directory = submit_run(api, "r6", calls=2, per_call=2)
+    with directory.ledger.open("a") as out:
+        refused = request_line("r6", 2, 2, "s-r6-2")
+        out.write(refused.model_dump_json(exclude_none=True) + "\n")
+    assert main(["status", "r6", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["accepted"] == 4

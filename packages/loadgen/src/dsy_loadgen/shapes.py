@@ -25,9 +25,11 @@ AGG_MEMORY_MIB = 512
 SIM_RETRIES = 1
 LEVEL0_TIMEOUT_S = 60
 AGG_TIMEOUT_S = 600
-# The entry module of the workload library bundle, and one with no Run class.
+# The entry module of the workload library bundle, and one with no Run class. Every bundle holds the
+# second, so the submit check finds the entry and the compile task is the one that refuses it.
 REAL_ENTRY = "dsy_workloads.main"
 NO_RUN_ENTRY = "app"
+NO_RUN_SOURCE = b"VALUE = 1\n"
 PARAMETER_TYPES = {bool: "boolean", int: "integer", str: "string"}
 AGGREGATIONS = ("digest_list", "summary_stats")
 
@@ -64,12 +66,17 @@ def workload_args(shape: Shape) -> dict:
     return args
 
 
+def bundle_bytes(variant: str | None) -> bytes:
+    """The workload library bundle of `variant` with the module of NO_RUN_ENTRY added."""
+    files = {**workload_bundle.files(variant), f"{NO_RUN_ENTRY}.py": NO_RUN_SOURCE}
+    with tempfile.TemporaryDirectory() as out:
+        return workload_bundle.pack(Path(out), files).read_bytes()
+
+
 @cache
 def _bundle(name: str, variant: int) -> tuple[bytes, str]:
     """The bytes and the file name of the bundle `name` at `variant`, built by the bundle tool."""
-    with tempfile.TemporaryDirectory() as out:
-        path = workload_bundle.write(Path(out), f"{name}:{variant}")
-        return path.read_bytes(), f"{name}-{variant}.tar"
+    return bundle_bytes(f"{name}:{variant}"), f"{name}-{variant}.tar"
 
 
 def source_reference(name: str, variant: int = 0) -> dict:

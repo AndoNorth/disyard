@@ -12,7 +12,6 @@ import http.client
 import json
 import socket
 import subprocess
-import tempfile
 import threading
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -42,7 +41,7 @@ from .models import (
 from .ports import Clock, Observer
 from .reconcile import Reads
 from .runner import SystemClock, run_hold_depth, run_open_loop
-from .shapes import NO_RUN_ENTRY, template
+from .shapes import NO_RUN_ENTRY, bundle_bytes, template
 from .verify import seed_of
 
 API_CONTRACT = 3
@@ -93,11 +92,7 @@ class Sources:
 
     def get(self, name: str, variant: int) -> tuple[bytes, dict]:
         if (name, variant) not in self._made:
-            from dsy_workloads import bundle
-
-            with tempfile.TemporaryDirectory() as out:
-                path = bundle.write(Path(out), None if variant == 0 else f"{name}-{variant}")
-                data = path.read_bytes()
+            data = bundle_bytes(None if variant == 0 else f"{name}-{variant}")
             sha256 = hashlib.sha256(data).hexdigest()
             reference = {
                 "uri": uri_of("source", content_key("source", sha256)),
@@ -248,6 +243,7 @@ class Outcome:
     code: str | None = None
     status: int | None = None
     answered: int = 0
+    message: str = ""
 
 
 @dataclass
@@ -314,7 +310,7 @@ class Submitter:
                 if outcome.code != "TOO_MANY_CALLS" or refusals >= len(self.backoff_s):
                     raise ClientError(
                         f"call {call.call_index} refused with {outcome.code} "
-                        f"after {refusals + 1} attempts"
+                        f"after {refusals + 1} attempts: {outcome.message}"
                     )
                 self.clock.sleep(self.backoff_s[refusals])
                 refusals += 1
@@ -415,7 +411,7 @@ class Submitter:
         if status != 200:
             code = refusal.get("code") or "UNKNOWN"
             self._call_line(call_id, "refused", status, code)
-            return Outcome("refused", code, status)
+            return Outcome("refused", code, status, message=refusal.get("message") or "")
         if seen["summary"]:
             self._call_line(call_id, "answered", None, None)
             return Outcome("answered", answered=seen["answered"])
