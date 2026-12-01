@@ -149,7 +149,9 @@ def test_a_refusal_that_waiting_does_not_cure_stops_the_run_at_once(state):
     sc = scenario(jobs=2)
     with FakeApi() as api:
         api.fail("submit", "HEADER_TOO_LARGE")
-        with pytest.raises(ClientError, match="HEADER_TOO_LARGE"):
+        with pytest.raises(
+            ClientError, match="HEADER_TOO_LARGE after 1 attempts: scripted failure"
+        ):
             run(sc, api)
         assert api.calls["submit"] == 1
     assert of_kind(lines_of(), "call")[0].outcome == "refused"

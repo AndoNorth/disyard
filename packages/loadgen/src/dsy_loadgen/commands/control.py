@@ -3,7 +3,15 @@
 import argparse
 import sys
 
-from ..control import ControlError, Controller, Executor, Outcome, ledger_jobs, sample
+from ..control import (
+    BatchNotFound,
+    ControlError,
+    Controller,
+    Executor,
+    Outcome,
+    ledger_jobs,
+    sample,
+)
 from ..http import HttpError, request
 from ..ledger import LedgerError, LedgerWriter, RunDir, batches, read
 from ..reconcile import Reads
@@ -39,7 +47,16 @@ def _targets(args, lines: list, executor: Executor, jobs: list) -> list[Outcome]
                     found[request_line.batch_key] = request_line.tenant
         if not found:
             raise LookupError(f"the ledger has no call for {args.batch or args.group}")
-        return [executor.batch(tenant, key, args.action) for key, tenant in found.items()]
+        outcomes, missing = [], []
+        for key, tenant in found.items():
+            try:
+                outcomes.append(executor.batch(tenant, key, args.action))
+            except BatchNotFound as error:
+                missing.append(error)
+                print(f"skipped {key}: the API holds no such batch", file=sys.stderr)
+        if missing and not outcomes:
+            raise missing[0]
+        return outcomes
     if args.job:
         chosen = [job for job in jobs if job.job_id == args.job]
         if not chosen:

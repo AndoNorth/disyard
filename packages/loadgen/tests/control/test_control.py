@@ -152,3 +152,12 @@ def test_the_scenario_fixture_is_valid(scenario):
 
     parsed, found = parse(scenario())
     assert parsed and not found
+
+
+def test_a_group_goes_on_past_a_batch_the_api_does_not_hold(api, submit, capsys):
+    directory = submit("r11", tenants=("acme", "acme", "acme"))
+    api.fail("control-batch", "BATCH_NOT_FOUND")
+    assert control(api, "r11", "cancel", "--group", "g") == 0
+    assert [line.batch_key for line in kinds(directory, "control")] == ["s-r11-1", "s-r11-2"]
+    assert "skipped s-r11-0" in capsys.readouterr().err
+    assert statuses(api, "acme", "s-r11-1") == ["cancelled"] * 3

@@ -278,3 +278,30 @@ def test_a_resent_entry_with_the_same_job_id_counts_once(api, submit):
     write(directory, [*lines, entry.model_copy(update={"outcome": "duplicate"})])
     assert reconcile("d4", api=api) == 0
     assert counts("d4")["in_progress"] == 1
+
+
+@pytest.mark.parametrize(
+    "resume_counts, klass",
+    [(dict(applied=1, requested=1, noop=0, refused=0), "unexpected"),
+     (dict(applied=0, requested=0, noop=0, refused=1), "paused_expected")],
+)  # fmt: skip
+def test_a_paused_job_is_expected_unless_a_resume_took_effect(api, submit, resume_counts, klass):
+    from dsy_loadgen.models import ControlCounts, ControlLine
+
+    directory = submit("pz", per_call=1)
+    job = api.jobs_of("acme", "s-pz-0")[0]
+    api.set_status("acme", job.job_id, "paused")
+    lines, _ = read(directory.ledger)
+    pause, resume = (
+        ControlLine(
+            kind="control", ts=TS, run_id="pz", action=action, job_ids=[job.job_id],
+            counts=ControlCounts(**counts),
+        )
+        for action, counts in (
+            ("pause", dict(applied=1, requested=1, noop=0, refused=0)),
+            ("resume", resume_counts),
+        )
+    )  # fmt: skip
+    write(directory, [*lines, pause, resume])
+    reconcile("pz", api=api)
+    assert counts("pz")[klass] == 1

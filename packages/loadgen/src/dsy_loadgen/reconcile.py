@@ -390,5 +390,5 @@ class Reconciler:
         for line in self.lines:
             if line.kind == "control" and line.action in ("pause", "resume"):
                 if self._targets(line, unit):
-                    state = line.action == "pause"
+                    state = line.action == "pause" or line.counts.refused > 0
         return state
