@@ -1,0 +1,95 @@
+warning: Git tree '/home/ando/.treehouse/wasm-dag-forge-6bf8df/1/wasm-dag-forge' is dirty
+============================= test session starts ==============================
+platform linux -- Python 3.13.15, pytest-9.2.0, pluggy-1.7.0 -- /home/ando/.treehouse/wasm-dag-forge-6bf8df/1/wasm-dag-forge/.venv/bin/python
+cachedir: .pytest_cache
+hypothesis profile 'default'
+rootdir: /home/ando/.treehouse/wasm-dag-forge-6bf8df/1/wasm-dag-forge
+configfile: pyproject.toml
+plugins: timeout-2.4.0, dsy-storecheck-0.0.0, dsy-itest-0.0.0, xdist-3.8.0, dsy-migrate-0.0.0, dsy-artifactclient-0.0.0, hypothesis-6.170.17
+timeout: 300.0s
+timeout method: thread
+timeout func_only: False
+collecting ... collected 13 items
+
+packages/loadgen/tests/e2e/test_exit_test.py::test_step_1_validate_accepts_a_preset_and_names_an_unknown_tenant PASSED [  7%]
+packages/loadgen/tests/e2e/test_exit_test.py::test_step_2_smoke_completes_with_every_summary_equal_to_its_expected_one PASSED [ 15%]
+packages/loadgen/tests/e2e/test_exit_test.py::test_step_3_the_plan_is_stable_and_a_resume_sends_nothing PASSED [ 23%]
+packages/loadgen/tests/e2e/test_exit_test.py::test_step_4_a_resent_call_answers_duplicate_and_the_publish_time_is_printed PASSED [ 30%]
+packages/loadgen/tests/e2e/test_exit_test.py::test_step_5_a_held_admission_leaves_2000_accepted_and_a_cancel_stops_them PASSED [ 38%]
+packages/loadgen/tests/e2e/test_exit_test.py::test_step_6_mixed_ends_with_the_faulty_calls_failed_and_nothing_lost +++++++++++++++++++++++++++++++++++ Timeout ++++++++++++++++++++++++++++++++++++
+~~~~~~~~~~~~~~~~~~~~ Stack of MainThread (140737352804224) ~~~~~~~~~~~~~~~~~~~~~
+  File "<frozen runpy>", line 203, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/ando/.treehouse/wasm-dag-forge-6bf8df/1/wasm-dag-forge/.venv/lib/python3.13/site-packages/pytest/__main__.py", line 9, in <module>
+    raise SystemExit(_console_main())
+  File "/home/ando/.treehouse/wasm-dag-forge-6bf8df/1/wasm-dag-forge/.venv/lib/python3.13/site-packages/_pytest/config/__init__.py", line 286, in _console_main
+    code = _main(prog=_get_prog_name(sys.argv))
+  File "/home/ando/.treehouse/wasm-dag-forge-6bf8df/1/wasm-dag-forge/.venv/lib/python3.13/site-packages/_pytest/config/__init__.py", line 262, in _main
+    ret: ExitCode | int = config.hook.pytest_cmdline_main(config=config)
+  File "/home/ando/.treehouse/wasm-dag-forge-6bf8df/1/wasm-dag-forge/.venv/lib/python3.13/site-packages/pluggy/_caller.py", line 197, in __call__
+    return self._hookexec(
+  File "/home/ando/.treehouse/wasm-dag-forge-6bf8df/1/wasm-dag-forge/.venv/lib/python3.13/site-packages/pluggy/_manager.py", line 183, in _hookexec
+    return self._inner_hookexec(hook_name, methods, kwargs, firstresult)
+  File "/home/ando/.treehouse/wasm-dag-forge-6bf8df/1/wasm-dag-forge/.venv/lib/python3.13/site-packages/pluggy/_execution.py", line 147, in _multicall
+    res = hook_impl.function(*args)
+  File "/home/ando/.treehouse/wasm-dag-forge-6bf8df/1/wasm-dag-forge/.venv/lib/python3.13/site-packages/_pytest/main.py", line 380, in pytest_cmdline_main
+    return wrap_session(config, _main)
+  File "/home/ando/.treehouse/wasm-dag-forge-6bf8df/1/wasm-dag-forge/.venv/lib/python3.13/site-packages/_pytest/main.py", line 333, in wrap_session
+    session.exitstatus = doit(config, session) or 0
+  File "/home/ando/.treehouse/wasm-dag-forge-6bf8df/1/wasm-dag-forge/.venv/lib/python3.13/site-packages/_pytest/main.py", line 387, in _main
+    config.hook.pytest_runtestloop(session=session)
+  File "/home/ando/.treehouse/wasm-dag-forge-6bf8df/1/wasm-dag-forge/.venv/lib/python3.13/site-packages/pluggy/_caller.py", line 197, in __call__
+    return self._hookexec(
+  File "/home/ando/.treehouse/wasm-dag-forge-6bf8df/1/wasm-dag-forge/.venv/lib/python3.13/site-packages/pluggy/_manager.py", line 183, in _hookexec
+    return self._inner_hookexec(hook_name, methods, kwargs, firstresult)
+  File "/home/ando/.treehouse/wasm-dag-forge-6bf8df/1/wasm-dag-forge/.venv/lib/python3.13/site-packages/pluggy/_execution.py", line 147, in _multicall
+    res = hook_impl.function(*args)
+  File "/home/ando/.treehouse/wasm-dag-forge-6bf8df/1/wasm-dag-forge/.venv/lib/python3.13/site-packages/_pytest/main.py", line 411, in pytest_runtestloop
+    item.config.hook.pytest_runtest_protocol(item=item, nextitem=nextitem)
+  File "/home/ando/.treehouse/wasm-dag-forge-6bf8df/1/wasm-dag-forge/.venv/lib/python3.13/site-packages/pluggy/_caller.py", line 197, in __call__
+    return self._hookexec(
+  File "/home/ando/.treehouse/wasm-dag-forge-6bf8df/1/wasm-dag-forge/.venv/lib/python3.13/site-packages/pluggy/_manager.py", line 183, in _hookexec
+    return self._inner_hookexec(hook_name, methods, kwargs, firstresult)
+  File "/home/ando/.treehouse/wasm-dag-forge-6bf8df/1/wasm-dag-forge/.venv/lib/python3.13/site-packages/pluggy/_execution.py", line 147, in _multicall
+    res = hook_impl.function(*args)
+  File "/home/ando/.treehouse/wasm-dag-forge-6bf8df/1/wasm-dag-forge/.venv/lib/python3.13/site-packages/_pytest/runner.py", line 118, in pytest_runtest_protocol
+    runtestprotocol(item, nextitem=nextitem)
+  File "/home/ando/.treehouse/wasm-dag-forge-6bf8df/1/wasm-dag-forge/.venv/lib/python3.13/site-packages/_pytest/runner.py", line 139, in runtestprotocol
+    reports.append(call_and_report(item, "call", log))
+  File "/home/ando/.treehouse/wasm-dag-forge-6bf8df/1/wasm-dag-forge/.venv/lib/python3.13/site-packages/_pytest/runner.py", line 249, in call_and_report
+    call = CallInfo.from_call(
+  File "/home/ando/.treehouse/wasm-dag-forge-6bf8df/1/wasm-dag-forge/.venv/lib/python3.13/site-packages/_pytest/runner.py", line 361, in from_call
+    result: TResult | None = func()
+  File "/home/ando/.treehouse/wasm-dag-forge-6bf8df/1/wasm-dag-forge/.venv/lib/python3.13/site-packages/_pytest/runner.py", line 250, in <lambda>
+    lambda: runtest_hook(item=item, **kwds),
+  File "/home/ando/.treehouse/wasm-dag-forge-6bf8df/1/wasm-dag-forge/.venv/lib/python3.13/site-packages/pluggy/_caller.py", line 197, in __call__
+    return self._hookexec(
+  File "/home/ando/.treehouse/wasm-dag-forge-6bf8df/1/wasm-dag-forge/.venv/lib/python3.13/site-packages/pluggy/_manager.py", line 183, in _hookexec
+    return self._inner_hookexec(hook_name, methods, kwargs, firstresult)
+  File "/home/ando/.treehouse/wasm-dag-forge-6bf8df/1/wasm-dag-forge/.venv/lib/python3.13/site-packages/pluggy/_execution.py", line 147, in _multicall
+    res = hook_impl.function(*args)
+  File "/home/ando/.treehouse/wasm-dag-forge-6bf8df/1/wasm-dag-forge/.venv/lib/python3.13/site-packages/_pytest/runner.py", line 184, in pytest_runtest_call
+    item.runtest()
+  File "/home/ando/.treehouse/wasm-dag-forge-6bf8df/1/wasm-dag-forge/.venv/lib/python3.13/site-packages/_pytest/python.py", line 1798, in runtest
+    self.ihook.pytest_pyfunc_call(pyfuncitem=self)
+  File "/home/ando/.treehouse/wasm-dag-forge-6bf8df/1/wasm-dag-forge/.venv/lib/python3.13/site-packages/pluggy/_caller.py", line 197, in __call__
+    return self._hookexec(
+  File "/home/ando/.treehouse/wasm-dag-forge-6bf8df/1/wasm-dag-forge/.venv/lib/python3.13/site-packages/pluggy/_manager.py", line 183, in _hookexec
+    return self._inner_hookexec(hook_name, methods, kwargs, firstresult)
+  File "/home/ando/.treehouse/wasm-dag-forge-6bf8df/1/wasm-dag-forge/.venv/lib/python3.13/site-packages/pluggy/_execution.py", line 147, in _multicall
+    res = hook_impl.function(*args)
+  File "/home/ando/.treehouse/wasm-dag-forge-6bf8df/1/wasm-dag-forge/.venv/lib/python3.13/site-packages/_pytest/python.py", line 187, in pytest_pyfunc_call
+    result = testfunction(**testargs)
+  File "/home/ando/.treehouse/wasm-dag-forge-6bf8df/1/wasm-dag-forge/packages/loadgen/tests/e2e/test_exit_test.py", line 178, in test_step_6_mixed_ends_with_the_faulty_calls_failed_and_nothing_lost
+    done = dsy("reconcile", run_id, "--control-endpoint", api.control, "--wait")
+  File "/home/ando/.treehouse/wasm-dag-forge-6bf8df/1/wasm-dag-forge/packages/loadgen/tests/e2e/conftest.py", line 83, in run
+    return subprocess.run(
+  File "/nix/store/jy00n3jp5xj8s40n1fbldmkcr5n7avxc-python3-3.13.15/lib/python3.13/subprocess.py", line 556, in run
+    stdout, stderr = process.communicate(input, timeout=timeout)
+  File "/nix/store/jy00n3jp5xj8s40n1fbldmkcr5n7avxc-python3-3.13.15/lib/python3.13/subprocess.py", line 1222, in communicate
+    stdout, stderr = self._communicate(input, endtime, timeout)
+  File "/nix/store/jy00n3jp5xj8s40n1fbldmkcr5n7avxc-python3-3.13.15/lib/python3.13/subprocess.py", line 2154, in _communicate
+    ready = selector.select(timeout)
+  File "/nix/store/jy00n3jp5xj8s40n1fbldmkcr5n7avxc-python3-3.13.15/lib/python3.13/selectors.py", line 398, in select
+    fd_event_list = self._selector.poll(timeout)
++++++++++++++++++++++++++++++++++++ Timeout ++++++++++++++++++++++++++++++++++++

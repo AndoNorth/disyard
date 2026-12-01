@@ -10,4 +10,3 @@ ok drift live requests within the budget: infra 2480m/2780m 5002Mi/5386Mi; obs 7
 ok pressure no Pending pod, quota refusal or OOM kill in dsy-infra and dsy-control, no node under memory pressure
 ok ports every host port listens on 127.0.0.1 only
 cluster-verify ci: 10 ok, 0 failed
-DSY_CLUSTER_LOCK_HELD=1 nix develop -c just cluster-verify  5.74s user 6.12s system 61% cpu 19.349 total

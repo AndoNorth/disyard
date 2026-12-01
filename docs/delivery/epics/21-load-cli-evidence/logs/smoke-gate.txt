@@ -1,14 +1,13 @@
 scripts/smoke.sh
-ok cluster-verify ci: 10 ok, 0 failed, 17 s
+ok cluster-verify ci: 10 ok, 0 failed, 16 s
 ok api dispatch and control /readyz ready
 ok broker 0 dead letters before the job
-ok temporal namespace dsy, build 37bd9a32 current (made current), deployed 37bd9a32
+ok temporal namespace dsy, build c07b021e current (made current), deployed c07b021e
 ok placement 3 pools
-ok job-submit accepted 3562e5e8-273d-5ebd-b15f-fd3d53a9d3cf
+ok job-submit accepted 15d4d1fa-03d7-5e81-a94a-60741458a88b
 ok job-run succeeded, build ran (attempt 1)
 ok job-result echo result matches, digest: dcd1c83a029e0547
 ok job-aggregate summary present and matching
 ok dead-letters 0, no rise
 ok telemetry: 4 scrape jobs up, logs of 6 services, trace of 3 services, 8 profiles
 smoke ci: 11 ok, 0 failed, 0 skipped, 74 s
-DSY_CLUSTER_LOCK_HELD=1 nix develop -c just smoke  6.98s user 6.58s system 17% cpu 1:16.16 total

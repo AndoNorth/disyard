@@ -1,0 +1,128 @@
+warning: Git tree '/home/ando/.treehouse/wasm-dag-forge-6bf8df/1/wasm-dag-forge' is dirty
+scripts/ci.sh --checks
+== ci path: checks
+== ruff (931 files)
+All checks passed!
+931 files already formatted
+== yamllint (488 files)
+== shellcheck (108 files)
+== actionlint (9 files)
+== kubeconform (9 files)
+Summary: 19 resources found in 9 files - Valid: 19, Invalid: 0, Errors: 0, Skipped: 0
+== nixfmt (2 files)
+== prefix (2892 files)
+== contracts-map
+ok   matching
+ok   missing-row
+ok   stale-row
+3 cases passed
+== ci-paths
+ok   docs [docs/delivery/epics/02-cluster.md]
+ok   docs [docs/delivery/spikes/S6/results.md docs/dev-setup.md]
+ok   docs [README.md AGENTS.md]
+ok   docs [.claude/skills/verify-cluster/SKILL.md]
+ok   docs [docs/architecture/15-contracts.drawio docs/architecture/15-contracts.drawio.svg]
+ok   docs [docs/animations/src/scenes/job.tsx docs/animations/package.json]
+ok   docs [docs/delivery/spikes/S8/run.sh]
+ok   full [docs/delivery/spikes/S8/code/node.py]
+ok   full [docs/dev-setup.md packages/plan/src/dsy_plan/__init__.py]
+ok   full [contracts/state/README.md]
+ok   full [packages/temporal/README.md]
+ok   full [contracts/job/job.schema.json]
+ok   full [flake.nix]
+ok   full [flake.lock]
+ok   full [justfile]
+ok   full [just/quality.just]
+ok   full [scripts/ci.sh]
+ok   full [nix/wasm-tools.nix]
+ok   full [deploy/README.md]
+ok   full [.github/workflows/ci.yml docs/dev-setup.md]
+ok   full [.github/pull_request_template.md]
+ok   full [pyproject.toml]
+ok   full [uv.lock]
+ok   full []
+ok   full [early verdict drains a long writer]
+25 cases passed
+== ci-shards
+ok   the shard list tests every package, deploy/ and scripts/ exactly once
+ok   a package no shard names runs in the last shard
+ok   names and arguments
+ok   --suggest balances measured durations over the shard names
+ok   --suggest keeps packages/obs and scripts/ in one shard
+ok   rejects a package in two shards
+ok   rejects a package that does not exist
+ok   rejects a last shard that names a path
+ok   rejects an unknown shard
+9 cases passed
+== tiers
+ok   every registered marker has a tier row
+ok   the unit tier leaves out integration, slow and e2e
+ok   the isolated, cluster, slow and e2e tiers select their marker by name
+ok   an unknown tier is refused with 2
+tiers: 4 checks passed
+== doctor
+ok   healthy
+ok   no-docker
+ok   cgroup-v1
+ok   mnt-c
+ok   inotify
+ok   shadow-helm
+ok   shadow-yq
+ok   no-flakes
+ok   low-mem
+ok   no-preset
+ok   outside-shell
+ok   json
+11 cases + json passed
+== check-dev-ports
+ok   a free port passes
+ok   a held port fails naming the pid, start time and command
+ok   ss alone finds the holder
+ok   no tool exits 0 with an install hint
+ok   DSY_SLOT shifts a range by its stride
+ok   only a dsy-* container is labelled a leftover
+ok   a port passes again once its holder stops
+7 cases passed
+== release
+ok   dry-run-writes-and-prints-the-notes
+ok   malformed-version
+ok   prerelease-version
+ok   missing-version
+ok   dirty-tree
+ok   head-behind-origin-main
+ok   head-ahead-of-origin-main
+ok   version-mismatch
+ok   stale-lock
+ok   existing-release
+ok   gate-ci-failed
+ok   gate-ci-skipped
+ok   gate-kind-smoke-failed
+ok   patch-release-with-fixes-only
+ok   patch-refuses-a-breaking-subject
+ok   patch-refuses-a-changed-contract-version
+ok   minor-release-may-change-a-contract
+ok   publish-without-notes
+ok   publish-notes-sha-mismatch
+ok   publish-refuses-when-github-does-not-verify-the-tag
+ok   publish-refuses-an-unsigned-tag
+ok   publish-refuses-a-tag-signed-by-another-key
+ok   publish-refuses-a-tag-on-another-commit
+ok   publish-creates-a-verified-tag-and-the-release
+ok   publish-refuses-once-the-release-exists
+ok   resume-pushes-an-existing-local-tag
+ok   resume-creates-the-release-for-a-pushed-tag
+ok   dry-run-refuses-when-the-tag-exists
+28 cases passed
+== verify-lint
+verify-lint: 0 skills checked
+warning: Git tree '/home/ando/.treehouse/wasm-dag-forge-6bf8df/1/wasm-dag-forge' is dirty
+evaluating flake...
+checking flake output 'checks'...
+checking derivation checks.x86_64-linux.pre-commit...
+derivation evaluated to /nix/store/rls05y198bvl7zpy8plvgbdm8y4y230q-pre-commit-run.drv
+checking flake output 'devShells'...
+checking derivation devShells.x86_64-linux.default...
+derivation evaluated to /nix/store/j658d3cf3c075gkmk6ggm6ingyafxqnl-nix-shell.drv
+running 0 flake checks...
+all checks passed!
+ci_checks_exit=0

@@ -1,9 +1,9 @@
 {
-  "run_id": "ckpt",
+  "run_id": "e2e-mixed-ad0e9c",
   "counts": {
-    "completed": 1,
-    "failed_expected": 0,
-    "stopped_expected": 0,
+    "completed": 69,
+    "failed_expected": 18,
+    "stopped_expected": 13,
     "paused_expected": 0,
     "rejected_expected": 0,
     "in_progress": 0,
