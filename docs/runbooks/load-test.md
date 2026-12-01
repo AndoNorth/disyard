@@ -169,7 +169,7 @@ With the observability stack on (`DSY_OBS=on` at `just up`), a run also writes G
 A scenario with `observers.prometheus.wait_published: true` waits until `dsy_dispatch_unpublished_jobs` reads 0 and prints the seconds it took, accurate to the 30 s scrape interval.
 Without the stack, each observer prints one warning, writes a `note` to the ledger and the run goes on.
 
-Known gaps of the first cluster run: `run` and `control` do not yet build the observer (#937), and `run` does not yet fire a scenario's `controls` (#936), so the paragraph above and the scheduled pause, resume and cancel of `mixed` hold only for a caller that wires them.
+Known gap of the first cluster run: `run` and `control` do not yet build the observer (#937), so the paragraph above holds only for a caller that wires it.
 `mixed` itself stops at its first faulty call with `INVALID_TEMPLATE` (#938).
 
 ## The exit test

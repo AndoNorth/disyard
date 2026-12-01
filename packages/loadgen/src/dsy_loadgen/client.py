@@ -25,6 +25,7 @@ from dsy_artifactclient.keys import content_key, uri_of
 
 from . import matrix
 from .arrival import HoldDepthController, PlannedCall, plan, read_depth
+from .control import Controller, Executor, Running, Scheduler
 from .duplicate import Again, first_number, send_duplicates
 from .http import CALL_TIMEOUT_S, HttpError, request
 from .ledger import LedgerError, LedgerWriter, RunDir, read
@@ -39,6 +40,7 @@ from .models import (
     Shape,
 )
 from .ports import Clock, Observer
+from .reconcile import Reads
 from .runner import SystemClock, run_hold_depth, run_open_loop
 from .shapes import NO_RUN_ENTRY, template
 from .verify import seed_of
@@ -516,6 +518,19 @@ def _recorded(scenario: Scenario, templates: Templates, requests: list[RequestLi
     return calls
 
 
+class _Live:
+    """The writer of a run, with the lines it has written kept in `lines` for the scheduled
+    controls to read. A run without controls does not use it, so a 100,000 entry call is not held
+    in memory."""
+
+    def __init__(self, writer: LedgerWriter, lines: list):
+        self.writer, self.lines = writer, lines
+
+    def append(self, line) -> None:
+        self.writer.append(line)
+        self.lines.append(line)
+
+
 @dataclass
 class Result:
     run_id: str
@@ -535,10 +550,16 @@ def execute(
     observer: Observer | None = None,
     clock: Clock | None = None,
     backoff_s: Sequence[float] = BACKOFF_S,
+    control_endpoint: str | None = None,
 ) -> Result:
     """Runs a scenario: writes its `scenario.json` copy and its `run` line before the first
     request, uploads the bundles, sends the calls, and writes the ledger as it goes. With `resume`
-    the run directory already holds the run, and only what its ledger shows unanswered is sent."""
+    the run directory already holds the run, and only what its ledger shows unanswered is sent.
+
+    The `controls` of the scenario fire at their offsets from the start of the run, while the calls
+    go, through the control listener at `control_endpoint`, and the run returns after the last."""
+    if scenario.controls and control_endpoint is None:
+        raise ClientError("the scenario has controls, so a control endpoint is needed")
     clock = clock or SystemClock()
     templates = Templates(scenario)
     planned = _planned(scenario)
@@ -575,7 +596,8 @@ def execute(
             started=started,
         )
     begun = clock.now()
-    with LedgerWriter.open(directory.ledger) as ledger:
+    with LedgerWriter.open(directory.ledger) as writer:
+        ledger = _Live(writer, list(lines)) if scenario.controls else writer
         submitter = Submitter(
             scenario, run_id, endpoint, ledger, templates, clock=clock, backoff_s=backoff_s
         )
@@ -583,32 +605,49 @@ def execute(
             ledger.append(run_line)
         if observer:
             observer.before_run(run_line.model_dump(mode="json"))
-        if resume:
-            work, spans, everything = _resume_work(
-                scenario, templates, lines, planned, submitter, ledger
-            )
-            _send_all(submitter, work, spans, scenario)
-            total = len(work)
-            if not any(
-                x.kind == "request" and x.call_index >= first_number(everything) for x in lines
-            ):
-                send_duplicates(submitter, everything, scenario.duplicates, begun)
-        elif planned is None:
-            total = _hold(scenario, submitter, ledger, run_id, allow_backlog, clock)
-        else:
-            for tenant, variant in templates.uploads(planned):
-                submitter.upload(tenant, variant)
-            for group in matrix.in_turn(planned):
-                run_open_loop(
-                    group, submitter.send, calls_in_flight=scenario.arrival.calls_in_flight,
-                    clock=clock,
-                )  # fmt: skip
-            total = len(planned)
-        if not resume:
-            send_duplicates(
-                submitter, sorted(submitter.sent, key=lambda c: c.call_index),
-                scenario.duplicates, begun,
+        running = None
+        if scenario.controls:
+            control_base = f"http://{control_endpoint}"
+            executor = Executor(
+                ledger.lines, writer, directory, Controller(control_base),
+                Reads(submitter.base, control_base),
+                observers=[observer] if observer else (),
             )  # fmt: skip
+            elapsed = (started - run_line.started).total_seconds()
+            running = Running(Scheduler(scenario, executor, clock=clock), begun - elapsed)
+        try:
+            if resume:
+                work, spans, everything = _resume_work(
+                    scenario, templates, lines, planned, submitter, ledger
+                )
+                _send_all(submitter, work, spans, scenario)
+                total = len(work)
+                if not any(
+                    x.kind == "request" and x.call_index >= first_number(everything) for x in lines
+                ):
+                    send_duplicates(submitter, everything, scenario.duplicates, begun)
+            elif planned is None:
+                total = _hold(scenario, submitter, ledger, run_id, allow_backlog, clock)
+            else:
+                for tenant, variant in templates.uploads(planned):
+                    submitter.upload(tenant, variant)
+                for group in matrix.in_turn(planned):
+                    run_open_loop(
+                        group, submitter.send, calls_in_flight=scenario.arrival.calls_in_flight,
+                        clock=clock,
+                    )  # fmt: skip
+                total = len(planned)
+            if not resume:
+                send_duplicates(
+                    submitter, sorted(submitter.sent, key=lambda c: c.call_index),
+                    scenario.duplicates, begun,
+                )  # fmt: skip
+        except BaseException:
+            if running:
+                running.stop.set()
+            raise
+        if running:
+            running.finish()
     if observer:
         observer.after_run(run_line.model_dump(mode="json"))
     return Result(run_id, total, sorted(submitter.unresolved), submitter.mismatches)
