@@ -131,6 +131,10 @@ def test_step_4_a_resent_call_answers_duplicate_and_the_publish_time_is_printed(
     assert batch is not None and batch["total"] == 2000
     assert "unpublished jobs reached 0" in done.stderr, shown(done)
     print(done.stderr.strip().splitlines()[-1])
+    # The 2,000 jobs would otherwise drain behind step 5, which counts the tenant's depth.
+    cancel_all(api, dsy, run_id)
+    settled = dsy("reconcile", run_id, "--control-endpoint", api.control, "--wait")
+    assert settled.returncode == 0, shown(settled)
 
 
 def test_step_5_a_held_admission_leaves_2000_accepted_and_a_cancel_stops_them(api, dsy):
@@ -165,7 +169,7 @@ def test_step_5_a_held_admission_leaves_2000_accepted_and_a_cancel_stops_them(ap
     assert depth(run_id) == 0
 
 
-@pytest.mark.timeout(3600)
+@pytest.mark.timeout(9000)
 def test_step_6_mixed_ends_with_the_faulty_calls_failed_and_nothing_lost(api, dsy):
     scenario = preset("mixed")
     run_id = new_run_id("mixed")

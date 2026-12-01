@@ -1,3 +1,0 @@
-4 ['load', 'end'] load b2-wired end
-3 ['load', 'start'] load b2-wired start
-2 ['load', 'start'] run probe-1 start

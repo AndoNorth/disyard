@@ -1,0 +1,5 @@
+jobs 2000
+ 4 in flight: 2000 reads in 37.8 s = 52.8 reads/s, 429s 0, other codes [200], 100000 results in 31.5 min
+ 8 in flight: 2000 reads in 39.4 s = 50.8 reads/s, 429s 0, other codes [200], 100000 results in 32.8 min
+12 in flight: 2000 reads in 39.2 s = 51.0 reads/s, 429s 0, other codes [200], 100000 results in 32.7 min
+16 in flight: 2000 reads in 40.0 s = 50.0 reads/s, 429s 23, other codes [200], 100000 results in 33.3 min

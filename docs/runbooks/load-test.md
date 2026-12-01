@@ -169,9 +169,6 @@ With the observability stack on (`DSY_OBS=on` at `just up`), a run also writes G
 A scenario with `observers.prometheus.wait_published: true` waits until `dsy_dispatch_unpublished_jobs` reads 0 and prints the seconds it took, accurate to the 30 s scrape interval.
 Without the stack, each observer prints one warning, writes a `note` to the ledger and the run goes on.
 
-Known gap of the first cluster run: `run` and `control` do not yet build the observer (#937), so the paragraph above holds only for a caller that wires it.
-`mixed` itself stops at its first faulty call with `INVALID_TEMPLATE` (#938).
-
 ## The exit test
 
 `packages/loadgen/tests/e2e/test_exit_test.py` holds the checks of the exit test, each marked `cluster` and skipped unless `DSY_LOAD_API` is set:
@@ -183,8 +180,11 @@ flock /tmp/dsy-cluster.lock env DSY_CLUSTER_LOCK_HELD=1 DSY_OBS=on \
 ```
 
 It needs a `ci` cluster with the observability stack on, and leaves the run directories as the evidence.
-The first measured run took 83 minutes of cluster time, of which step 12 took 40 (the call of 100,000 entries was accepted in 1,122 s, and the cancel and `reconcile --wait` of 100,000 jobs took the rest), see [the evidence](../delivery/epics/21-load-cli-evidence/README.md).
+The second measured run took about 3 h 30 min of cluster time over three pytest sessions, see [the evidence](../delivery/epics/21-load-cli-evidence/README.md).
+`mixed` alone takes about 100 minutes on `ci`, because the simulate pool of `ci` finished about one job every 35 to 70 s for its 75 short and 25 long jobs, so step 6 has a 9,000 s limit of its own.
+Step 12 took 55 minutes: the call of 100,000 entries was accepted in 1,219 s, and the cancel and `reconcile --wait` of 100,000 jobs took the rest.
 A step that fails can leave jobs behind, and the next steps then wait behind them, so after a failure cancel the runs it left (`control RUN cancel --group acme`) before running the rest again.
+Steps 2 and 8 go together: step 8 aggregates the smoke run that step 2 waits on, so run `-k 'step_2 or step_8'` and not step 8 alone.
 `DSY_LOAD_SKIP_100K=<reason>` skips step 12 when the database volume cannot hold 100,000 rows, and `DSY_LOAD_STORE` names another object store.
 
 | Step | What it proves | Test or command |

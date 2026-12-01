@@ -1,0 +1,7 @@
+$ curl -s "http://127.0.0.1:13000/api/annotations?tags=load&limit=2000" | filter text containing the mixed run id
+total load annotations: 67
+12:20:22 ['load', 'start'] load e2e-mixed-ad0e9c start
+12:20:43 ['load', 'control'] load e2e-mixed-ad0e9c control pause
+12:20:52 ['load', 'control'] load e2e-mixed-ad0e9c control cancel
+12:21:22 ['load', 'control'] load e2e-mixed-ad0e9c control resume
+12:21:22 ['load', 'end'] load e2e-mixed-ad0e9c end

@@ -1,0 +1,31 @@
+
+$ just load-test run packages/loadgen/src/dsy_loadgen/presets/burst-2k.yaml --run-id r2k
+run r2k: 1 calls sent
+(27 s)
+
+$ just load-test reconcile r2k --wait
+completed: 2000
+failed_expected: 0
+stopped_expected: 0
+paused_expected: 0
+rejected_expected: 0
+in_progress: 0
+stuck: 0
+unexpected: 0
+lost: 0
+duplicated: 0
+unknown: 0
+oldest in_progress: -
+oldest stuck: -
+(2333 s)
+
+$ just load-test aggregate r2k
+refused: GET /v1/tenants/acme/jobs/fc832f61-ba5a-5fe7-8643-9185e5c50293 answered 429: TOO_MANY_CALLS
+error: recipe `load-test` failed on line 8 with exit code 4
+(12 s)
+
+$ just load-test aggregate r2k
+refused: GET /v1/tenants/acme/jobs/a02ed19b-f433-5d30-88b2-281c82cb01fc answered 429: TOO_MANY_CALLS
+error: recipe `load-test` failed on line 8 with exit code 4
+(4 s)
+done_read2k

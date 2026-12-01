@@ -1,9 +1,9 @@
 {
-  "run_id": "e2e-call100k-e08b77",
+  "run_id": "e2e-call100k-06a8d7",
   "counts": {
-    "completed": 0,
+    "completed": 1823,
     "failed_expected": 0,
-    "stopped_expected": 100000,
+    "stopped_expected": 98177,
     "paused_expected": 0,
     "rejected_expected": 0,
     "in_progress": 0,

@@ -1,7 +1,7 @@
 {
-  "run_id": "demo",
+  "run_id": "e2e-pause-14e9e8",
   "counts": {
-    "completed": 10,
+    "completed": 1,
     "failed_expected": 0,
     "stopped_expected": 0,
     "paused_expected": 0,

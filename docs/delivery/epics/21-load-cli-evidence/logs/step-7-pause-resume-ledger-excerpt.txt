@@ -1,0 +1,6 @@
+{"ts":"2026-12-01T14:04:11.380661Z","run_id":"e2e-pause-14e9e8","kind":"control","action":"pause","job_id":"df1c9a1f-8186-5cf3-9348-e50aa7a91a36","counts":{"applied":0,"requested":1,"noop":0,"refused":0}}
+{"ts":"2026-12-01T14:04:11.380661Z","run_id":"e2e-pause-14e9e8","kind":"observation","name":"batch","value":{"running":1},"tenant":"acme","batch_key":"pause-resume-e2e-pause-14e9e8-0"}
+{"ts":"2026-12-01T14:05:11.369532Z","run_id":"e2e-pause-14e9e8","kind":"control","action":"resume","job_id":"df1c9a1f-8186-5cf3-9348-e50aa7a91a36","counts":{"applied":0,"requested":1,"noop":0,"refused":0}}
+{"ts":"2026-12-01T14:05:11.369532Z","run_id":"e2e-pause-14e9e8","kind":"observation","name":"batch","value":{"resume-pending":1},"tenant":"acme","batch_key":"pause-resume-e2e-pause-14e9e8-0"}
+{"ts":"2026-12-01T14:05:12.178607Z","run_id":"e2e-pause-14e9e8","kind":"observation","name":"job","tenant":"acme","batch_key":"pause-resume-e2e-pause-14e9e8-0","job_id":"df1c9a1f-8186-5cf3-9348-e50aa7a91a36","status":"running"}
+{"ts":"2026-12-01T14:09:23.183930Z","run_id":"e2e-pause-14e9e8","kind":"observation","name":"job","tenant":"acme","batch_key":"pause-resume-e2e-pause-14e9e8-0","job_id":"df1c9a1f-8186-5cf3-9348-e50aa7a91a36","status":"succeeded"}
