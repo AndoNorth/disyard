@@ -7,7 +7,8 @@ every object to each job on the artifacts login and commit, insert the rows and 
 per inserted row on the dispatch login and commit, and answer each entry. A link exists before its
 row, so the reaper never sees a job whose objects it may take. Then the chunk's new rows are
 published, so the answer is bounded by Postgres and never by the broker, until a publish ends the
-run, after which the call publishes nothing more and leaves its rows to the reconciler.
+run, after which the call publishes nothing more and leaves its rows to the reconciler. A queue
+that rejected a publish is offered no more events of the call, as in a reconciler pass.
 """
 
 import json
@@ -148,6 +149,7 @@ class _Call:
         self.counts = {"accepted": 0, "duplicate": 0, "rejected": 0}
         self.manifest_retried = False
         self.publishing = submit.publisher is not None
+        self.full: set[str] = set()
 
     def run(self, reader: Reader) -> SubmitSummary | None:
         try:
@@ -264,7 +266,7 @@ class _Call:
             self.counts[answer.outcome] += 1
         self._write(*answers)
         if self.publishing and self.accepted:
-            self.publishing = self.submit.publisher.publish(self.dispatch, self.accepted)
+            self.publishing = self.submit.publisher.publish(self.dispatch, self.accepted, self.full)
 
     def _check(self, item: BatchEntry | Rejected) -> _Job | EntryAnswer:
         if isinstance(item, Rejected):

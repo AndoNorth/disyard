@@ -11,8 +11,10 @@ import pytest
 from dsy_broker.contract import topology
 from dsy_broker.models import Outcome, TopologyError
 from dsy_dispatchapi import submit as submit_module
+from dsy_dispatchapi.limits import Limits
 from dsy_dispatchapi.reconciler import Reconciler
-from dsy_dispatchapi.submit import accepted_event
+from dsy_dispatchapi.resolver import StoreSourceResolver
+from dsy_dispatchapi.submit import Submit, accepted_event
 from dsy_events import from_bytes, to_bytes
 from dsy_jobstate import get_job, transition
 
@@ -244,6 +246,35 @@ def test_reconciler_stops_offering_a_queue_that_rejected(
 
     assert offered == {QUEUE: 1, "intake.acme.gold": 3}
     assert receipts(db) == 3
+
+
+def test_submit_offers_a_full_queue_one_event_per_call(
+    make_publisher, store, profile, tenancy, tmp_path, call, template, entries, db
+):
+    """After the first rejected publish a call offers the queue none of its later events, also
+    those of later chunks, and still answers every entry `accepted` with no receipt."""
+    offered = Counter()
+
+    class Full:
+        def publish(self, routing_key, body, timeout_s=5.0):
+            offered[routing_key] += 1
+            return Outcome.REJECTED
+
+    resolver = StoreSourceResolver(store, tmp_path)
+    submit = Submit(
+        store,
+        resolver,
+        profile,
+        tenancy,
+        Limits(chunk_entries=2),
+        make_publisher(lambda address, credentials: Full()),
+    )
+
+    answers = call(submit, body(template, entries, count=6, batch_key="full"))
+
+    assert [answer["outcome"] for answer in answers[:-1]] == ["accepted"] * 6
+    assert offered == {QUEUE: 1}
+    assert receipts(db) == 0
 
 
 def test_publish_timeout_ends_the_call_and_the_pass(
