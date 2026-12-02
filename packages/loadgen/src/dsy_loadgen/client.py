@@ -614,7 +614,7 @@ def execute(
             executor = Executor(
                 ledger.lines, writer, directory, Controller(control_base),
                 Reads(submitter.base, control_base),
-                observers=[observer] if observer else (),
+                observers=[observer] if observer else (), clock=clock,
             )  # fmt: skip
             elapsed = (started - run_line.started).total_seconds()
             running = Running(Scheduler(scenario, executor, clock=clock), begun - elapsed)
