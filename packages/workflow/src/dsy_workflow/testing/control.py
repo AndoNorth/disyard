@@ -136,7 +136,7 @@ class Emitted(_Model):
 SIGNATURES: dict[str, tuple[type, Any]] = {
     "load_plan": (LoadPlan, LoadedPlan),
     "cache_lookup": (CacheLookup, CacheAnswer),
-    "cache_record": (CacheRecord, None),
+    "cache_record": (CacheRecord, CacheAnswer | None),
     "cache_invalidate": (CacheInvalidate, bool),
     "commit": (Commit, None),
     "index_checkpoint": (IndexCheckpoint, None),
@@ -236,9 +236,15 @@ class FakeControl:
         return CacheAnswer(key=key, component=component, build_info=build_info)
 
     @activity.defn(name="cache_record")
-    async def cache_record(self, request: CacheRecord) -> None:
+    async def cache_record(self, request: CacheRecord) -> CacheAnswer | None:
         self._enter("cache_record")
-        self.cache.setdefault(request.key, (request.component, request.build_info))
+        component, build_info = self.cache.setdefault(
+            request.key, (request.component, request.build_info)
+        )
+        if component == request.component:
+            return None
+        self.uses.append((request.job_id, component.uri))
+        return CacheAnswer(key=request.key, component=component, build_info=build_info)
 
     @activity.defn(name="cache_invalidate")
     async def cache_invalidate(self, request: CacheInvalidate) -> bool:
