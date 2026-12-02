@@ -40,7 +40,7 @@ def schedule(api, submit, scenario):
         executor = Executor(
             lines, writer, directory, Controller(api.control_url),
             Reads(api.dispatch_url, api.control_url),
-            now=lambda: datetime.fromtimestamp(clock.now(), UTC),
+            now=lambda: datetime.fromtimestamp(clock.now(), UTC), clock=clock,
         )  # fmt: skip
         scheduler = Scheduler(Scenario.model_validate(doc), executor, clock=clock, **kwargs)
         return scheduler, clock, directory, writer
@@ -119,6 +119,51 @@ def test_the_selector_picks_job_numbers_across_calls(api, schedule):
     writer.close()
     assert by_index(api, "t5", 0) == ["accepted", "paused", "accepted"]
     assert by_index(api, "t5", 1) == ["accepted", "accepted", "paused"]
+
+
+def test_the_observation_after_a_pause_waits_for_the_jobs_to_read_as_paused(api, schedule):
+    scheduler, clock, directory, writer = schedule(
+        "t5",
+        [{"at_s": 10, "action": "pause", "selector": {}}],
+    )
+    jobs = [api.job_by_key("acme", f"s-t5-0/{i}") for i in range(3)]
+    for job in jobs:
+        api.set_status("acme", job.job_id, "running")
+    sleep = clock.sleep
+
+    def settle_after_two_polls(seconds):
+        sleep(seconds)
+        if len(clock.slept) > 2 and clock.now() > start + 10:
+            for job in jobs:
+                api.set_status("acme", job.job_id, "paused")
+
+    start = clock.now()
+    clock.sleep = settle_after_two_polls
+    scheduler.run(start)
+    writer.close()
+
+    lines = read(directory.ledger)[0]
+    [control] = [x for x in lines if x.kind == "control"]
+    [observation] = [x for x in lines if x.kind == "observation"]
+    assert control.counts.requested == 3
+    assert observation.value == {"paused": 3}
+    assert observation.ts > control.ts
+
+
+def test_the_observation_after_a_pause_that_never_settles_reads_what_the_batch_holds(api, schedule):
+    scheduler, clock, directory, writer = schedule(
+        "t5b", [{"at_s": 10, "action": "pause", "selector": {}}]
+    )
+    for i in range(3):
+        api.set_status("acme", api.job_by_key("acme", f"s-t5b-0/{i}").job_id, "running")
+    start = clock.now()
+
+    scheduler.run(start)
+    writer.close()
+
+    [observation] = [x for x in read(directory.ledger)[0] if x.kind == "observation"]
+    assert observation.value == {"running": 3}
+    assert clock.now() >= start + 10 + 30
 
 
 def test_a_scheduled_resume_resumes_what_the_scheduled_pause_paused(api, schedule):

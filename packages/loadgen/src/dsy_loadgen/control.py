@@ -25,6 +25,10 @@ from .reconcile import Reads, SystemClock
 # A scheduled action reaches only jobs that have not started to end.
 SCHEDULED_STATES = frozenset({"accepted", "running"})
 OUTCOMES = ("applied", "requested", "noop", "refused")
+# A pause is a request the workflow takes up after the call answers, so the observation waits for
+# the jobs asked to pause to read as paused, for this long at most.
+SETTLE_S = 30.0
+SETTLE_POLL_S = 1.0
 
 
 class ControlError(Exception):
@@ -157,9 +161,11 @@ class Executor:
         reads: Reads,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
         observers: Iterable[Observer] = (),
+        clock: Clock | None = None,
     ):
         self.lines, self.writer, self.run_dir = lines, writer, run_dir
         self.controller, self.reads, self.now = controller, reads, now
+        self.clock = clock or SystemClock()
         self.observers = list(observers)
         self.run_id = next((line.run_id for line in lines), "")
         self._ids_written = sum(1 for line in lines if line.kind == "control")
@@ -182,8 +188,29 @@ class Executor:
         for observer in self.observers:
             observer.on_control(line.model_dump(mode="json", exclude_none=True))
 
-    def _observe(self, ts: datetime, targets: Iterable[tuple[str, str]]) -> None:
+    def _settle(self, tenant: str, batch_key: str, wanted: int) -> None:
+        """Waits until `wanted` more jobs of the batch read as paused than now, or SETTLE_S."""
+        first = self.reads.batch(tenant, batch_key)
+        if first is None:
+            return
+        goal = first["counts"].get("paused", 0) + wanted
+        deadline = self.clock.now() + SETTLE_S
+        while self.clock.now() < deadline:
+            batch = self.reads.batch(tenant, batch_key)
+            if batch is None or batch["counts"].get("paused", 0) >= goal:
+                return
+            self.clock.sleep(SETTLE_POLL_S)
+
+    def _observe(
+        self,
+        ts: datetime,
+        targets: Iterable[tuple[str, str]],
+        pausing: Callable[[str, str], int] = lambda tenant, batch_key: 0,
+    ) -> None:
         for tenant, batch_key in dict.fromkeys(targets):
+            if wanted := pausing(tenant, batch_key):
+                self._settle(tenant, batch_key, wanted)
+                ts = self.now()
             line = observe_batch(self.reads, self.writer, self.run_id, ts, tenant, batch_key)
             if line:
                 self.lines.append(line)
@@ -196,7 +223,8 @@ class Executor:
             counts=outcome.model(),
         )  # fmt: skip
         self._written(line, outcome)
-        self._observe(ts, [(tenant, batch_key)])
+        requested = outcome.counts["requested"] if action == "pause" else 0
+        self._observe(ts, [(tenant, batch_key)], lambda *_: requested)
         return outcome
 
     def jobs(self, jobs: list[Job], action: str) -> Outcome:
@@ -221,7 +249,9 @@ class Executor:
             counts=outcome.model(), **target,
         )  # fmt: skip
         self._written(line, outcome)
-        self._observe(ts, [(job.tenant, job.batch_key) for job in jobs])
+        requested = outcome.counts["requested"] if action == "pause" else 0
+        size = Counter((job.tenant, job.batch_key) for job in jobs)
+        self._observe(ts, size, lambda tenant, batch_key: min(requested, size[(tenant, batch_key)]))
         return outcome
 
 
