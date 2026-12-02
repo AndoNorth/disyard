@@ -160,13 +160,14 @@ def test_step_5_a_held_admission_leaves_2000_accepted_and_a_cancel_stops_them(ap
         done = dsy("run", PRESETS / "burst-2k.yaml", "--run-id", run_id, "--endpoint", api.dispatch)
         assert done.returncode == 0, shown(done)
         status = dsy("status", run_id, "--json")
-        assert json.loads(status.stdout)["counts"] == {"accepted": 2000}, shown(status)
-        assert depth(run_id) == 2000
+        jobs = preset("burst-2k").jobs
+        assert json.loads(status.stdout)["counts"] == {"accepted": jobs}, shown(status)
+        assert depth(run_id) == jobs
         cancel_all(api, dsy, run_id)
         done = dsy("reconcile", run_id, "--control-endpoint", api.control, "--wait")
         assert done.returncode == 0, shown(done)
         counts = reconcile_counts(run_id)
-        assert counts["stopped_expected"] == 2000 and counts["lost"] == 0, counts
+        assert counts["stopped_expected"] == jobs and counts["lost"] == 0, counts
     assert depth(run_id) == 0
 
 
