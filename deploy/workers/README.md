@@ -22,6 +22,7 @@ The pod runs as user 65532 with a read-only root filesystem, no service account 
 A disk `emptyDir` of at most 1 GiB is mounted at `/var/dsy` and holds the task scratch, the `wasmtime` module cache, `HOME`, `TMPDIR`, the caches of `uv` and `XDG_CACHE_HOME`, and the ready file.
 An init container creates the directories the tools write to.
 The cache outlives a container restart inside the pod.
+The simulate worker empties the module cache, with its warm markers, before a warm-up once the cache holds more than 512 MiB, so it cannot fill the volume.
 
 On `SIGTERM` the service stops polling and gives the task in flight 30 s, then fails it as `worker_shutdown`.
 `terminationGracePeriodSeconds` is 75, which covers the drain, the group kill of the child and the upload of its log tail.
