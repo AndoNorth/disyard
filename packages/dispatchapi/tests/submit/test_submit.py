@@ -3,6 +3,7 @@
 import io
 import json
 
+import psycopg
 import pytest
 from dsy_artifactindex import Deleted, Purged, purge, tombstone
 from dsy_dispatchapi.objects import Refused
@@ -128,6 +129,27 @@ def test_links_exist_before_rows(make_submit, call, template, db):
         " JOIN artifact a ON a.row_id = u.artifact_row_id GROUP BY a.kind ORDER BY a.kind"
     ).fetchall()
     assert links == [("manifest", 5), ("source", 5)]
+
+
+class CountingCursor(psycopg.Cursor):
+    statements = 0
+
+    def execute(self, *args, **kwargs):
+        CountingCursor.statements += 1
+        return super().execute(*args, **kwargs)
+
+
+def test_links_cost_statements_per_chunk_not_per_entry(make_submit, call, template, artifacts):
+    artifacts.cursor_factory = CountingCursor
+    submit = make_submit()
+    call(submit, [header(template, "warm"), entry(0)])
+    spent = []
+    for batch_key, count in (("few", 3), ("many", 90)):
+        CountingCursor.statements = 0
+        answers = call(submit, [header(template, batch_key), *map(entry, range(count))])
+        assert answers[-1]["summary"]["accepted"] == count
+        spent.append(CountingCursor.statements)
+    assert spent[0] == spent[1]
 
 
 def test_job_class_written_once(make_submit, call, template, db):

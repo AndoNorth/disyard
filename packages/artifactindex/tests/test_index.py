@@ -32,6 +32,7 @@ from dsy_artifactindex import (
     index_reference,
     invalidate_cache_entry,
     link_use,
+    link_uses,
     lookup_cache_entry,
     mark_deleted,
     previous_checkpoint,
@@ -543,6 +544,32 @@ def test_link_use_is_idempotent_and_lists_the_use(conn):
     assert uses_of(conn, manifest(9)["uri"]) == []
     with pytest.raises(LookupError):
         link_use(conn, JOB_A, manifest(9)["uri"], START)
+
+
+def test_link_uses_links_every_job_once(conn):
+    ref = manifest(0)
+    indexed(conn, ref)
+    row_id = rows(conn)[0][0]
+    assert link_uses(conn, [JOB_A, JOB_B, JOB_A], ref["uri"], START) == Linked(row_id)
+    assert link_uses(conn, [JOB_B], ref["uri"], START + timedelta(hours=1)) == Linked(row_id)
+    uses = uses_of(conn, ref["uri"])
+    assert [(u.job_id, u.created_at, u.last_linked_at) for u in uses] == [
+        (JOB_A, START, START),
+        (JOB_B, START, START + timedelta(hours=1)),
+    ]
+    with pytest.raises(LookupError):
+        link_uses(conn, [JOB_A], manifest(9)["uri"], START)
+
+
+def test_link_uses_revives_a_tombstoned_row_and_refuses_a_purged_one(conn):
+    revived, gone = manifest(0), manifest(1)
+    tombstoned(conn, revived)
+    tombstoned(conn, gone)
+    assert isinstance(purge(conn, gone["uri"], START + timedelta(days=9), INTERVAL, GRACE), Purged)
+    assert isinstance(link_uses(conn, [JOB_A, JOB_B], revived["uri"], START), Revived)
+    assert link_uses(conn, [JOB_A, JOB_B], gone["uri"], START) == RowPurged()
+    assert len(uses_of(conn, revived["uri"])) == 2
+    assert uses_of(conn, gone["uri"]) == []
 
 
 def test_link_after_tombstone_revives_the_row(conn):
