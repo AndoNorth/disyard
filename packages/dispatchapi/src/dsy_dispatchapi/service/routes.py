@@ -345,27 +345,29 @@ def _error_line(request: Handler, code: str, message: str) -> ErrorLine:
 
 
 def job_status(service: "Service", request: Handler, params: dict, query: str) -> None:
-    with service.connect("reader") as conn:
-        answer = reads.job_status(conn, service.gateway, params["tenant"], params["job_id"])
+    answer = service.readers.run(
+        lambda conn: reads.job_status(conn, service.gateway, params["tenant"], params["job_id"])
+    )
     request.answer(200, answer)
 
 
 def batch_summary(service: "Service", request: Handler, params: dict, query: str) -> None:
-    with service.connect("reader") as conn:
-        answer = reads.batch_summary(conn, params["tenant"], params["batch_key"])
+    answer = service.readers.run(
+        lambda conn: reads.batch_summary(conn, params["tenant"], params["batch_key"])
+    )
     request.answer(200, answer)
 
 
 def job_page(service: "Service", request: Handler, params: dict, query: str) -> None:
     values = dict(parse_qsl(query, keep_blank_values=True))
-    with service.connect("reader") as conn:
-        answer = reads.job_page(conn, params["tenant"], params["batch_key"], values)
+    answer = service.readers.run(
+        lambda conn: reads.job_page(conn, params["tenant"], params["batch_key"], values)
+    )
     request.answer(200, answer)
 
 
 def depth(service: "Service", request: Handler, params: dict, query: str) -> None:
-    with service.connect("reader") as conn:
-        answer = reads.depth(conn, params["tenant"])
+    answer = service.readers.run(lambda conn: reads.depth(conn, params["tenant"]))
     request.answer(200, answer)
 
 
