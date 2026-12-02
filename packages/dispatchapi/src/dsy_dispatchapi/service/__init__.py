@@ -200,7 +200,9 @@ class Service:
         self.resume = Resume(store, resolver, profile)
         self.reconciler = Reconciler(self.publisher)
         self.retrier = Retrier(config.control_dsn, config.reader_dsn, gateway)
-        self.readers = ReaderPool(lambda: self.connect("reader"), self.limits.requests)
+        self.readers = ReaderPool(
+            lambda: self.connect("reader"), self.limits.reader_idle_max, self.limits.reader_idle_s
+        )
         self.servers = {
             listener: _Server(address, _handler(self, listener))
             for listener, address in config.listen.items()
@@ -295,6 +297,7 @@ class Service:
                     self.metrics.backlog(dispatch, control)
             except psycopg.Error as error:
                 log.warning("the gauges were not read, the next pass retries: %s", error)
+            self.readers.reap()
             self.stopping.wait(GAUGES_EVERY_S)
 
 

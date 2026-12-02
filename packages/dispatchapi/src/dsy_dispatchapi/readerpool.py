@@ -3,9 +3,13 @@
 A connection costs the database a process start, which at the rate of an aggregate-only job's reads
 is most of the CPU of a read. Reads set no session state and run in autocommit, so a connection
 that answered one is as good for the next.
+
+The database has a fixed count of connection slots that every service shares, so the pool keeps few
+idle connections and closes each after `idle_s` without a read.
 """
 
 import threading
+import time
 from collections.abc import Callable
 from typing import TypeVar
 
@@ -16,10 +20,18 @@ T = TypeVar("T")
 
 
 class ReaderPool:
-    def __init__(self, connect: Callable[[], psycopg.Connection], idle_max: int):
+    def __init__(
+        self,
+        connect: Callable[[], psycopg.Connection],
+        idle_max: int,
+        idle_s: float,
+        clock: Callable[[], float] = time.monotonic,
+    ):
         self._connect = connect
         self._idle_max = idle_max
-        self._idle: list[psycopg.Connection] = []
+        self._idle_s = idle_s
+        self._clock = clock
+        self._idle: list[tuple[psycopg.Connection, float]] = []
         self._lock = threading.Lock()
 
     def run(self, read: Callable[[psycopg.Connection], T]) -> T:
@@ -40,15 +52,33 @@ class ReaderPool:
         finally:
             self._give(conn)
 
+    def reap(self) -> None:
+        """Closes the idle connections that no read has used for `idle_s`."""
+        with self._lock:
+            expired = self._expired()
+        for conn in expired:
+            conn.close()
+
     def close(self) -> None:
         with self._lock:
             idle, self._idle = self._idle, []
-        for conn in idle:
+        for conn, _ in idle:
             conn.close()
+
+    def _expired(self) -> list[psycopg.Connection]:
+        """Removes the connections idle for `idle_s` and returns them, with the lock held."""
+        cutoff = self._clock() - self._idle_s
+        expired = [conn for conn, since in self._idle if since <= cutoff]
+        self._idle = [(conn, since) for conn, since in self._idle if since > cutoff]
+        return expired
 
     def _take(self) -> psycopg.Connection | None:
         with self._lock:
-            return self._idle.pop() if self._idle else None
+            expired = self._expired()
+            conn = self._idle.pop()[0] if self._idle else None
+        for old in expired:
+            old.close()
+        return conn
 
     def _give(self, conn: psycopg.Connection) -> None:
         with self._lock:
@@ -58,6 +88,6 @@ class ReaderPool:
                 and not conn.broken
                 and conn.info.transaction_status == TransactionStatus.IDLE
             ):
-                self._idle.append(conn)
+                self._idle.append((conn, self._clock()))
                 return
         conn.close()

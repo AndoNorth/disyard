@@ -22,13 +22,29 @@ def opened():
     return []
 
 
+class Clock:
+    def __init__(self):
+        self.now = 0.0
+
+    def __call__(self):
+        return self.now
+
+
+IDLE_S = 10.0
+
+
 @pytest.fixture
-def pool(opened):
+def clock():
+    return Clock()
+
+
+@pytest.fixture
+def pool(opened, clock):
     def connect():
         opened.append(Conn())
         return opened[-1]
 
-    return ReaderPool(connect, idle_max=2)
+    return ReaderPool(connect, idle_max=2, idle_s=IDLE_S, clock=clock)
 
 
 def test_sequential_reads_share_one_connection(pool, opened):
@@ -101,3 +117,28 @@ def test_close_ends_the_idle_connections(pool, opened):
     pool.run(lambda conn: None)
     pool.close()
     assert opened[0].closed
+
+
+def test_a_connection_idle_for_the_limit_is_closed_by_the_next_read(pool, opened, clock):
+    pool.run(lambda conn: None)
+    clock.now = IDLE_S - 0.1
+    assert pool.run(lambda conn: conn) is opened[0]
+    clock.now = 2 * IDLE_S
+    assert pool.run(lambda conn: conn) is opened[1]
+    assert opened[0].closed and not opened[1].closed
+
+
+def test_reap_closes_only_the_connections_idle_for_the_limit(pool, opened, clock):
+    def nested(conn):
+        pool.run(lambda other: None)
+
+    pool.run(nested)
+    clock.now = 6.0
+    pool.run(lambda conn: None)
+    clock.now = IDLE_S + 1
+    pool.reap()
+    assert [conn.closed for conn in opened] == [False, True]
+
+
+def test_reap_leaves_a_pool_with_nothing_idle_alone(pool):
+    pool.reap()
