@@ -17,7 +17,11 @@ PAGE = 1000
 
 
 class ApiError(Exception):
-    """An answer the tool cannot read as a status."""
+    """An answer the tool cannot read as a status, with the reason code the API gave, if any."""
+
+    def __init__(self, message: str, code: str | None = None):
+        super().__init__(message)
+        self.code = code
 
 
 @dataclass
