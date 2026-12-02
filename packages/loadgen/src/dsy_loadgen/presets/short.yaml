@@ -13,6 +13,6 @@ shapes:
     chains: 1
     aggregate: digest_list
     nominal_duration_s: 600
-arrival: {kind: steady, rate_per_s: 0.05, entries_per_call: 5, process: fixed}
-jobs: 50
+arrival: {kind: steady, rate_per_s: 0.05, entries_per_call: 1, process: fixed}
+jobs: 5
 verify: 0

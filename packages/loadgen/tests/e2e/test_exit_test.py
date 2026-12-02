@@ -51,7 +51,7 @@ from .conftest import (
 TENANT = "acme"
 GRAFANA = "http://127.0.0.1:13000"
 POLL_S = 2.0
-MIXED_S = 9000
+MIXED_S = 3600
 OBS_ON = pytest.mark.skipif(os.environ.get("DSY_OBS") != "on", reason="DSY_OBS is not on")
 
 
