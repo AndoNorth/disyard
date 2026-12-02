@@ -182,6 +182,7 @@ flock /tmp/dsy-cluster.lock env DSY_CLUSTER_LOCK_HELD=1 DSY_OBS=on \
 It needs a `ci` cluster with the observability stack on, and leaves the run directories as the evidence.
 The third measured session passed all 13 steps in one pytest run of 2 h 35 min, see [the evidence](../delivery/epics/21-load-cli-evidence/README.md).
 `mixed` alone takes about 75 minutes on `ci`, because the simulate pool of `ci` finished about one task every 62 s on average for its 75 short and 25 long jobs, so step 6 has a 9,000 s limit of its own, and the `run` and the `reconcile --wait` of that step pass the same limit to the subprocess, which has 3,600 s otherwise.
+The simulate pool of `ci` is one pod of 250m that runs one task at a time, so it passes about 1.1 level 0 jobs per second and a job of 30 s of work takes about 31 s: the arithmetic and the measurements are in [the profile](../delivery/epics/21-load-cli-evidence/profile/README.md).
 Step 12 took 51 minutes: the call of 100,000 entries was accepted in 1,158 s, and the cancel and `reconcile --wait` of 100,000 jobs took the rest.
 A step that fails can leave jobs behind, and the next steps then wait behind them, so after a failure cancel the runs it left (`control RUN cancel --group acme`) before running the rest again.
 Steps 2 and 8 go together: step 8 aggregates the smoke run that step 2 waits on, so run `-k 'step_2 or step_8'` and not step 8 alone.

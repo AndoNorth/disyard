@@ -1,0 +1,13 @@
+# One call of 2,000 level 0 jobs, the size of the admission burst of the broker memory test, with
+# one job in a hundred read back.
+schema: urn:dsy:schema:load:1.0
+name: sub-100k
+seed: 14
+platform: ci
+tenants:
+  - {name: acme, shape: echo, job_class: short}
+shapes:
+  - {name: echo, level: 0, chains: 1, aggregate: digest_list}
+arrival: {kind: burst}
+jobs: 100000
+verify: 0

@@ -1,0 +1,1 @@
+usage_usec 1106499 user_usec 849084 system_usec 257414 nr_periods 79 nr_throttled 18 throttled_usec 164816 nr_bursts 0 burst_usec 0
