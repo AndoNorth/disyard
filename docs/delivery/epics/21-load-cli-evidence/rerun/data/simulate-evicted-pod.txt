@@ -1,0 +1,114 @@
+Name:             simulate-worker-79dc989c74-926c7
+Namespace:        dsy-workers
+Priority:         0
+Service Account:  default
+Node:             dsy-worker4/172.22.0.4
+Start Time:       Wed, 02 Dec 2026 11:56:14 +0000
+Labels:           app.kubernetes.io/managed-by=tilt
+                  app.kubernetes.io/name=simulate-worker
+                  pod-template-hash=79dc989c74
+                  tilt.dev/pod-template-hash=9a413f8f7ac4566ba59d
+Annotations:      kubectl.kubernetes.io/default-container: simulate-worker
+Status:           Failed
+Reason:           Evicted
+Message:          Usage of EmptyDir volume "scratch" exceeds the limit "1Gi".
+SeccompProfile:   RuntimeDefault
+IP:               10.244.1.2
+IPs:
+  IP:           10.244.1.2
+Controlled By:  ReplicaSet/simulate-worker-79dc989c74
+Init Containers:
+  scratch:
+    Container ID:  containerd://dde00e2bc3365abf3a443b6bf58226d6aaad5fd3ad172cefce5b86b08b0069cd
+    Image:         localhost:5001/dsy-simulate-worker:tilt-0a3f1ce24490b99a
+    Image ID:      localhost:5001/dsy-simulate-worker@sha256:ca3d74a1ee6a509a1a555a8794f7af2ac32b020efe02da1bbe9fbcb3fd3a8d79
+    Port:          <none>
+    Host Port:     <none>
+    Command:
+      mkdir
+      -p
+      /var/dsy/cache
+      /var/dsy/cache/uv
+      /var/dsy/home
+      /var/dsy/tmp
+    State:          Terminated
+      Reason:       Completed
+      Exit Code:    0
+      Started:      Wed, 02 Dec 2026 11:56:33 +0000
+      Finished:     Wed, 02 Dec 2026 11:56:33 +0000
+    Ready:          True
+    Restart Count:  0
+    Limits:
+      cpu:     250m
+      memory:  512Mi
+    Requests:
+      cpu:        250m
+      memory:     512Mi
+    Environment:  <none>
+    Mounts:
+      /var/dsy from scratch (rw)
+Containers:
+  simulate-worker:
+    Container ID:   containerd://47e99bdc44b2326aac30947bf34027f2a08feec7db849030f872484b38d1f154
+    Image:          localhost:5001/dsy-simulate-worker:tilt-0a3f1ce24490b99a
+    Image ID:       localhost:5001/dsy-simulate-worker@sha256:ca3d74a1ee6a509a1a555a8794f7af2ac32b020efe02da1bbe9fbcb3fd3a8d79
+    Port:           9464/TCP (metrics)
+    Host Port:      0/TCP (metrics)
+    State:          Terminated
+      Reason:       Error
+      Exit Code:    137
+      Started:      Wed, 02 Dec 2026 11:56:34 +0000
+      Finished:     Wed, 02 Dec 2026 13:38:48 +0000
+    Ready:          False
+    Restart Count:  0
+    Limits:
+      cpu:     250m
+      memory:  512Mi
+    Requests:
+      cpu:      250m
+      memory:   512Mi
+    Readiness:  exec [test -e /var/dsy/ready] delay=0s timeout=1s period=5s #success=1 #failure=3
+    Environment:
+      DSY_METRICS_ADDRESS:          0.0.0.0:9464
+      DSY_PYROSCOPE_ADDRESS:        http://pyroscope.dsy-obs:4040
+      DSY_READY_FILE:               /var/dsy/ready
+      DSY_SCRATCH:                  /var/dsy
+      DSY_STORE_CREDENTIALS:        /etc/dsy/store/credentials.json
+      DSY_STORE_ENDPOINT:           http://objectstore.dsy-infra.svc.cluster.local:8333
+      DSY_TEMPORAL_ADDRESS:         temporal-frontend.dsy-infra.svc.cluster.local:7233
+      DSY_TEMPORAL_NAMESPACE:       dsy
+      HOME:                         /var/dsy/home
+      OTEL_EXPORTER_OTLP_ENDPOINT:  http://collector.dsy-obs:4318
+      TMPDIR:                       /var/dsy/tmp
+      UV_CACHE_DIR:                 /var/dsy/cache/uv
+      XDG_CACHE_HOME:               /var/dsy/cache
+      DSY_SLOT_MEMORY_MIB:          512 (limits.memory)
+    Mounts:
+      /etc/dsy/store from store (ro)
+      /var/dsy from scratch (rw)
+Conditions:
+  Type                        Status
+  PodReadyToStartContainers   False
+  Initialized                 True
+  Ready                       False
+  ContainersReady             False
+  PodScheduled                True
+Volumes:
+  store:
+    Type:        Secret (a volume populated by a Secret)
+    SecretName:  simulate-worker-store
+    Optional:    false
+  scratch:
+    Type:        EmptyDir (a temporary directory that shares a pod's lifetime)
+    Medium:
+    SizeLimit:   1Gi
+QoS Class:       Guaranteed
+Node-Selectors:  dsy.dev/pool=simulate
+Tolerations:     dsy.dev/pool=simulate:NoSchedule
+                 node.kubernetes.io/not-ready:NoExecute op=Exists for 300s
+                 node.kubernetes.io/unreachable:NoExecute op=Exists for 300s
+Events:
+  Type     Reason   Age    From     Message
+  ----     ------   ----   ----     -------
+  Warning  Evicted  9m53s  kubelet  Usage of EmptyDir volume "scratch" exceeds the limit "1Gi".
+  Normal   Killing  9m53s  kubelet  spec.containers{simulate-worker}: Stopping container simulate-worker

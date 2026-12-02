@@ -1,0 +1,6 @@
+25
+3
+dispatch_reader|idle|12
+admission|idle|2
+dispatch_dispatch|idle|1
+postgres|active|1

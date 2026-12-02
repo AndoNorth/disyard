@@ -80,6 +80,7 @@ Criteria of #904, #905, #906, #910 and #911 are not listed again: they rest on s
 ## The open findings
 
 None of them was fixed here.
+The fixes came later, and [the re-measurement](rerun/README.md) records what each one changed.
 
 | Finding | Reproduces | Where |
 | --- | --- | --- |
@@ -92,6 +93,10 @@ None of them was fixed here.
 ## Profile of the slow findings
 
 [profile/](profile/README.md) holds the measured cause of #944, #945 and #939 from a fourth cluster session: the stages of the submit call at 2,000 to 100,000 entries, the stages of a simulate task, and the read rate of 2,000 jobs, with the raw timings.
+
+## Re-measurement after the fixes
+
+[rerun/](rerun/README.md) holds a fifth cluster session on `main` with the fixes of #951 to #956: the 100,000-entry call (267 s, was 1,122 to 1,219 s), the `burst-2k` drain (6,577 s on a fresh cluster) and `mixed` (47 min), the 100,000 aggregate-only reads (184 s, was 28 to 37.5 min), `aggregate` over 2,000 jobs (exit 0) and the observation after a pause (`paused`), the cluster module (10 passed, 3 failed on a full application database), the phase timings, the peak memory, CPU and disk, and the Grafana and Temporal screenshots.
 
 ## Observability export
 

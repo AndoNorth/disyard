@@ -1,0 +1,7 @@
+dsy-worker 2.92GiB / 6GiB 42.84%
+dsy-worker5 375.1MiB / 1.5GiB 7.49%
+dsy-worker2 1.417GiB / 4GiB 14.32%
+dsy-worker3 337.8MiB / 1.5GiB 2.15%
+dsy-worker4 429MiB / 896MiB 26.26%
+dsy-control-plane 716.3MiB / 1.25GiB 9.77%
+dsy-registry 30.86MiB / 19.53GiB 0.00%

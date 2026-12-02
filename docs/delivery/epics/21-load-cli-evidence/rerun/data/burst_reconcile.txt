@@ -1,0 +1,14 @@
+scripts/load-test.sh reconcile r2k --wait
+completed: 2000
+failed_expected: 0
+stopped_expected: 0
+paused_expected: 0
+rejected_expected: 0
+in_progress: 0
+stuck: 0
+unexpected: 0
+lost: 0
+duplicated: 0
+unknown: 0
+oldest in_progress: -
+oldest stuck: -
