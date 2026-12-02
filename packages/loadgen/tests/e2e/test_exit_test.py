@@ -51,6 +51,7 @@ from .conftest import (
 TENANT = "acme"
 GRAFANA = "http://127.0.0.1:13000"
 POLL_S = 2.0
+MIXED_S = 9000
 OBS_ON = pytest.mark.skipif(os.environ.get("DSY_OBS") != "on", reason="DSY_OBS is not on")
 
 
@@ -169,13 +170,16 @@ def test_step_5_a_held_admission_leaves_2000_accepted_and_a_cancel_stops_them(ap
     assert depth(run_id) == 0
 
 
-@pytest.mark.timeout(9000)
+@pytest.mark.timeout(MIXED_S)
 def test_step_6_mixed_ends_with_the_faulty_calls_failed_and_nothing_lost(api, dsy):
     scenario = preset("mixed")
     run_id = new_run_id("mixed")
-    done = dsy("run", PRESETS / "mixed.yaml", "--run-id", run_id, "--endpoint", api.dispatch)
+    done = dsy(
+        "run", PRESETS / "mixed.yaml", "--run-id", run_id, "--endpoint", api.dispatch,
+        timeout=MIXED_S,
+    )  # fmt: skip
     assert done.returncode == 0, shown(done)
-    done = dsy("reconcile", run_id, "--control-endpoint", api.control, "--wait")
+    done = dsy("reconcile", run_id, "--control-endpoint", api.control, "--wait", timeout=MIXED_S)
     assert done.returncode == 0, shown(done)
     counts = reconcile_counts(run_id)
     fault = next(s.bundle.fault for s in scenario.shapes if s.bundle.fault)

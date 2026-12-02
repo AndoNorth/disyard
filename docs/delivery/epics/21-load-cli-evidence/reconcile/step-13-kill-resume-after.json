@@ -1,12 +1,12 @@
 {
-  "run_id": "e2e-kill-37f9d8",
+  "run_id": "e2e-kill-a94242",
   "counts": {
-    "completed": 243,
+    "completed": 248,
     "failed_expected": 0,
     "stopped_expected": 0,
     "paused_expected": 0,
     "rejected_expected": 0,
-    "in_progress": 19757,
+    "in_progress": 19752,
     "stuck": 0,
     "unexpected": 0,
     "lost": 0,

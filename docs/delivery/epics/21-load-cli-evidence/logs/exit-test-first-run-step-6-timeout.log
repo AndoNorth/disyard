@@ -1,0 +1,120 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.15, pytest-9.2.0, pluggy-1.7.0 -- /home/ando/.treehouse/wasm-dag-forge-6bf8df/2/wasm-dag-forge/.venv/bin/python
+cachedir: .pytest_cache
+hypothesis profile 'default'
+rootdir: /home/ando/.treehouse/wasm-dag-forge-6bf8df/2/wasm-dag-forge
+configfile: pyproject.toml
+plugins: timeout-2.4.0, dsy-storecheck-0.0.0, dsy-itest-0.0.0, xdist-3.8.0, dsy-migrate-0.0.0, dsy-artifactclient-0.0.0, hypothesis-6.170.17
+timeout: 300.0s
+timeout method: thread
+timeout func_only: False
+collecting ... collected 13 items
+
+packages/loadgen/tests/e2e/test_exit_test.py::test_step_1_validate_accepts_a_preset_and_names_an_unknown_tenant PASSED
+packages/loadgen/tests/e2e/test_exit_test.py::test_step_2_smoke_completes_with_every_summary_equal_to_its_expected_one PASSED
+packages/loadgen/tests/e2e/test_exit_test.py::test_step_3_the_plan_is_stable_and_a_resume_sends_nothing ledger lines 45 -> 48, plan sha256 6bea1560b473739ac8f34ad63126a54fbcc763003596da15d8f2dcffdf70cc0b
+PASSED
+packages/loadgen/tests/e2e/test_exit_test.py::test_step_4_a_resent_call_answers_duplicate_and_the_publish_time_is_printed unpublished jobs reached 0 47 s after the last answer
+PASSED
+packages/loadgen/tests/e2e/test_exit_test.py::test_step_5_a_held_admission_leaves_2000_accepted_and_a_cancel_stops_them PASSED
+packages/loadgen/tests/e2e/test_exit_test.py::test_step_6_mixed_ends_with_the_faulty_calls_failed_and_nothing_lost FAILED
+packages/loadgen/tests/e2e/test_exit_test.py::test_step_7_a_paused_job_shows_paused_and_ends_succeeded PASSED
+packages/loadgen/tests/e2e/test_exit_test.py::test_step_8_an_aggregate_only_job_over_the_smoke_results_succeeds read 10 jobs in 0.14 s with at most 16 in flight: 72.0 reads/s, so 100000 results take about 23.1 min
+aggregate job fc7ddc5c-447a-5749-b7ca-c3c7e25a7d24 accepted: 10 jobs, index 32fe5ab33668276004d17be3f8756225a34272ed26e0d1898001e799a5e16ea4
+summary matches the expected one
+
+PASSED
+packages/loadgen/tests/e2e/test_exit_test.py::test_step_9_calibrate_prints_the_ceiling_and_leaves_a_clean_ledger host: AMD Ryzen 5 7500F 6-Core Processor, 8 cpus
+null: entries_per_s=18287.5 calls_per_s=19.07 samples=18
+cluster: entries_per_s=104.3 calls_per_s=0.52 samples=12
+cluster: depth_read_s=0.0232
+wrote STATE/state/e2e-calibrate-5afd75/calibrate.json
+
+PASSED
+packages/loadgen/tests/e2e/test_exit_test.py::test_step_10_max_load_holds_the_depth_for_two_minutes_and_loses_nothing PASSED
+packages/loadgen/tests/e2e/test_exit_test.py::test_step_11_the_smoke_run_left_a_start_and_an_end_annotation PASSED
+packages/loadgen/tests/e2e/test_exit_test.py::test_step_12_one_call_of_100000_entries_is_accepted_and_cancelled_clean accepted 100000 in 1238.086643 s
+PASSED
+packages/loadgen/tests/e2e/test_exit_test.py::test_step_13_a_killed_client_leaves_unknown_entries_that_a_resume_resolves PASSED
+
+=================================== FAILURES ===================================
+_____ test_step_6_mixed_ends_with_the_faulty_calls_failed_and_nothing_lost _____
+
+api = Api(dispatch='127.0.0.1:18081', control='127.0.0.1:18080')
+dsy = <function dsy.<locals>.run at 0x7fffe361f7e0>
+
+    @pytest.mark.timeout(9000)
+    def test_step_6_mixed_ends_with_the_faulty_calls_failed_and_nothing_lost(api, dsy):
+        scenario = preset("mixed")
+        run_id = new_run_id("mixed")
+        done = dsy("run", PRESETS / "mixed.yaml", "--run-id", run_id, "--endpoint", api.dispatch)
+        assert done.returncode == 0, shown(done)
+>       done = dsy("reconcile", run_id, "--control-endpoint", api.control, "--wait")
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+packages/loadgen/tests/e2e/test_exit_test.py:178:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+packages/loadgen/tests/e2e/conftest.py:83: in run
+    return subprocess.run(
+/nix/store/jy00n3jp5xj8s40n1fbldmkcr5n7avxc-python3-3.13.15/lib/python3.13/subprocess.py:556: in run
+    stdout, stderr = process.communicate(input, timeout=timeout)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/nix/store/jy00n3jp5xj8s40n1fbldmkcr5n7avxc-python3-3.13.15/lib/python3.13/subprocess.py:1222: in communicate
+    stdout, stderr = self._communicate(input, endtime, timeout)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/nix/store/jy00n3jp5xj8s40n1fbldmkcr5n7avxc-python3-3.13.15/lib/python3.13/subprocess.py:2155: in _communicate
+    self._check_timeout(endtime, orig_timeout, stdout, stderr)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <Popen: returncode: -9 args: ['/home/ando/.treehouse/wasm-dag-forge-6bf8df/2...>
+endtime = 276026.32067069, orig_timeout = 3600, stdout_seq = [], stderr_seq = []
+skip_check_and_raise = False
+
+    def _check_timeout(self, endtime, orig_timeout, stdout_seq, stderr_seq,
+                       skip_check_and_raise=False):
+        """Convenience for checking if a timeout has expired."""
+        if endtime is None:
+            return
+        if skip_check_and_raise or _time() > endtime:
+>           raise TimeoutExpired(
+                    self.args, orig_timeout,
+                    output=b''.join(stdout_seq) if stdout_seq else None,
+                    stderr=b''.join(stderr_seq) if stderr_seq else None)
+E           subprocess.TimeoutExpired: Command '['/home/ando/.treehouse/wasm-dag-forge-6bf8df/2/wasm-dag-forge/.venv/bin/python', '-m', 'dsy_loadgen', 'reconcile', 'e2e-mixed-4e764b', '--control-endpoint', '127.0.0.1:18080', '--wait']' timed out after 3600 seconds
+
+/nix/store/jy00n3jp5xj8s40n1fbldmkcr5n7avxc-python3-3.13.15/lib/python3.13/subprocess.py:1269: TimeoutExpired
+==================================== PASSES ====================================
+============================== slowest durations ===============================
+3661.46s call     packages/loadgen/tests/e2e/test_exit_test.py::test_step_6_mixed_ends_with_the_faulty_calls_failed_and_nothing_lost
+3315.84s call     packages/loadgen/tests/e2e/test_exit_test.py::test_step_12_one_call_of_100000_entries_is_accepted_and_cancelled_clean
+1178.11s call     packages/loadgen/tests/e2e/test_exit_test.py::test_step_7_a_paused_job_shows_paused_and_ends_succeeded
+507.30s call     packages/loadgen/tests/e2e/test_exit_test.py::test_step_13_a_killed_client_leaves_unknown_entries_that_a_resume_resolves
+415.84s call     packages/loadgen/tests/e2e/test_exit_test.py::test_step_10_max_load_holds_the_depth_for_two_minutes_and_loses_nothing
+397.74s call     packages/loadgen/tests/e2e/test_exit_test.py::test_step_2_smoke_completes_with_every_summary_equal_to_its_expected_one
+197.99s call     packages/loadgen/tests/e2e/test_exit_test.py::test_step_4_a_resent_call_answers_duplicate_and_the_publish_time_is_printed
+133.73s call     packages/loadgen/tests/e2e/test_exit_test.py::test_step_9_calibrate_prints_the_ceiling_and_leaves_a_clean_ledger
+44.35s call     packages/loadgen/tests/e2e/test_exit_test.py::test_step_5_a_held_admission_leaves_2000_accepted_and_a_cancel_stops_them
+11.08s call     packages/loadgen/tests/e2e/test_exit_test.py::test_step_8_an_aggregate_only_job_over_the_smoke_results_succeeds
+3.83s call     packages/loadgen/tests/e2e/test_exit_test.py::test_step_3_the_plan_is_stable_and_a_resume_sends_nothing
+1.82s setup    packages/loadgen/tests/e2e/test_exit_test.py::test_step_2_smoke_completes_with_every_summary_equal_to_its_expected_one
+1.15s call     packages/loadgen/tests/e2e/test_exit_test.py::test_step_1_validate_accepts_a_preset_and_names_an_unknown_tenant
+0.50s setup    packages/loadgen/tests/e2e/test_exit_test.py::test_step_1_validate_accepts_a_preset_and_names_an_unknown_tenant
+0.18s call     packages/loadgen/tests/e2e/test_exit_test.py::test_step_11_the_smoke_run_left_a_start_and_an_end_annotation
+0.01s teardown packages/loadgen/tests/e2e/test_exit_test.py::test_step_13_a_killed_client_leaves_unknown_entries_that_a_resume_resolves
+
+(23 durations < 0.005s hidden.  Use -vv to show these durations.)
+=========================== short test summary info ============================
+PASSED packages/loadgen/tests/e2e/test_exit_test.py::test_step_1_validate_accepts_a_preset_and_names_an_unknown_tenant
+PASSED packages/loadgen/tests/e2e/test_exit_test.py::test_step_2_smoke_completes_with_every_summary_equal_to_its_expected_one
+PASSED packages/loadgen/tests/e2e/test_exit_test.py::test_step_3_the_plan_is_stable_and_a_resume_sends_nothing
+PASSED packages/loadgen/tests/e2e/test_exit_test.py::test_step_4_a_resent_call_answers_duplicate_and_the_publish_time_is_printed
+PASSED packages/loadgen/tests/e2e/test_exit_test.py::test_step_5_a_held_admission_leaves_2000_accepted_and_a_cancel_stops_them
+PASSED packages/loadgen/tests/e2e/test_exit_test.py::test_step_7_a_paused_job_shows_paused_and_ends_succeeded
+PASSED packages/loadgen/tests/e2e/test_exit_test.py::test_step_8_an_aggregate_only_job_over_the_smoke_results_succeeds
+PASSED packages/loadgen/tests/e2e/test_exit_test.py::test_step_9_calibrate_prints_the_ceiling_and_leaves_a_clean_ledger
+PASSED packages/loadgen/tests/e2e/test_exit_test.py::test_step_10_max_load_holds_the_depth_for_two_minutes_and_loses_nothing
+PASSED packages/loadgen/tests/e2e/test_exit_test.py::test_step_11_the_smoke_run_left_a_start_and_an_end_annotation
+PASSED packages/loadgen/tests/e2e/test_exit_test.py::test_step_12_one_call_of_100000_entries_is_accepted_and_cancelled_clean
+PASSED packages/loadgen/tests/e2e/test_exit_test.py::test_step_13_a_killed_client_leaves_unknown_entries_that_a_resume_resolves
+FAILED packages/loadgen/tests/e2e/test_exit_test.py::test_step_6_mixed_ends_with_the_faulty_calls_failed_and_nothing_lost
+================== 1 failed, 12 passed in 9871.49s (2:44:31) ===================
