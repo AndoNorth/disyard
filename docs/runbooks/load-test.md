@@ -180,9 +180,9 @@ flock /tmp/dsy-cluster.lock env DSY_CLUSTER_LOCK_HELD=1 DSY_OBS=on \
 ```
 
 It needs a `ci` cluster with the observability stack on, and leaves the run directories as the evidence.
-The second measured run took about 3 h 30 min of cluster time over three pytest sessions, see [the evidence](../delivery/epics/21-load-cli-evidence/README.md).
-`mixed` alone takes about 100 minutes on `ci`, because the simulate pool of `ci` finished about one job every 35 to 70 s for its 75 short and 25 long jobs, so step 6 has a 9,000 s limit of its own.
-Step 12 took 55 minutes: the call of 100,000 entries was accepted in 1,219 s, and the cancel and `reconcile --wait` of 100,000 jobs took the rest.
+The third measured session passed all 13 steps in one pytest run of 2 h 35 min, see [the evidence](../delivery/epics/21-load-cli-evidence/README.md).
+`mixed` alone takes about 75 minutes on `ci`, because the simulate pool of `ci` finished about one task every 62 s on average for its 75 short and 25 long jobs, so step 6 has a 9,000 s limit of its own, and the `run` and the `reconcile --wait` of that step pass the same limit to the subprocess, which has 3,600 s otherwise.
+Step 12 took 51 minutes: the call of 100,000 entries was accepted in 1,158 s, and the cancel and `reconcile --wait` of 100,000 jobs took the rest.
 A step that fails can leave jobs behind, and the next steps then wait behind them, so after a failure cancel the runs it left (`control RUN cancel --group acme`) before running the rest again.
 Steps 2 and 8 go together: step 8 aggregates the smoke run that step 2 waits on, so run `-k 'step_2 or step_8'` and not step 8 alone.
 `DSY_LOAD_SKIP_100K=<reason>` skips step 12 when the database volume cannot hold 100,000 rows, and `DSY_LOAD_STORE` names another object store.

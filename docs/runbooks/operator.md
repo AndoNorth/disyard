@@ -66,37 +66,38 @@ Every figure below is a measurement from that one session, and the host-wide one
 
 ### Measured cost of the load exit test
 
-One session on 2026-12-01 on the same host class (AMD Ryzen 5 7500F, 8 logical CPUs in WSL2, MemTotal 20,002 MiB, shared with other agent sessions): `DSY_OBS=on just up`, `scripts/tilt/run.sh ci`, the cluster tests of `packages/loadgen/tests/e2e` in four pytest sessions, every command of the load runbook, a 2,000-job aggregate read, three browser screenshots and `just nuke`.
-Samples are every 15 to 19 s from before `just up` to after `just nuke` (998 samples), in [the evidence](../delivery/epics/21-load-cli-evidence/logs/samples.tsv), and the phase times are in [phases.txt](../delivery/epics/21-load-cli-evidence/logs/phases.txt).
+One session on 2026-12-01 on the same host class (AMD Ryzen 5 7500F, 8 logical CPUs in WSL2, MemTotal 20,002 MiB, shared with other agent sessions): `DSY_OBS=on just up`, `scripts/tilt/run.sh ci`, two runs of the whole cluster module of `packages/loadgen/tests/e2e` in one pytest session each (the first ended on a fixture limit at step 6, the second passed all 13 steps), the observability export and `just nuke`.
+Samples are every 15 to 20 s from before `just up` to after `just nuke` (1,128 samples), in [the evidence](../delivery/epics/21-load-cli-evidence/logs/samples.tsv), and the phase times are in [phases.txt](../delivery/epics/21-load-cli-evidence/logs/phases.txt).
 
 | Phase | Time |
 | --- | --- |
-| `just up` | 49 s |
-| `scripts/tilt/run.sh ci`, first deploy, images cached | 222 s |
-| `just cluster-verify` and `just smoke` | 18 s and 76 s |
-| Cluster tests, first session, steps 1 to 5 and the start of step 6, stopped by hand after step 5 failed and left a backlog behind it | 3,707 s |
-| Step 5 alone | 45 s |
-| Cluster tests, second session, steps 1 to 5 pass, ended by the 3,600 s limit of step 6 | 3,978 s |
-| Step 6 (`mixed`) to the end of its `reconcile --wait`, run by the second session | about 100 min (12:20 to 14:03 UTC) |
-| Cluster tests, third session, steps 7 to 13 (step 12 took 3,310 s, step 13 508 s, step 10 458 s, step 7 343 s, step 9 140 s) | 4,763 s (79 min) |
-| Steps 2 and 8 together | 38 s |
-| Runbook commands, with the no-checkpoint pause | 166 s |
-| `burst-2k`: the call, then `reconcile --wait` of its 2,000 jobs | 27 s, then 2,333 s |
-| `just nuke` | 23 s |
-| Cluster lock held, `flock` taken to released | 5 h 15 min |
+| `just up` | 57 s |
+| `scripts/tilt/run.sh ci`, first deploy, images cached | 235 s |
+| `just cluster-verify` and `just smoke` | 18 s and 77 s |
+| Cluster tests, first run, steps 1 to 13, step 6 failed on the 3,600 s limit of the fixture | 9,871 s (2 h 44 min) |
+| Cluster tests, the single full run, 13 passed | 9,277 s (2 h 35 min) |
+| Step 6 (`mixed`) in that run | 4,502 s (75 min) |
+| Step 12 (the 100,000-entry call, its cancel and the reconcile) | 3,085 s, of which the call was 1,158 s |
+| Steps 13, 10, 7, 4 and 9 | 478 s, 435 s, 355 s, 193 s and 145 s |
+| Steps 1, 2, 3, 5, 8 and 11 together | 77 s |
+| `just nuke` | 14 s |
+| Cluster lock held, `flock` taken to released | 5 h 53 min |
+
+A full pass of the cluster module on a fresh cluster is about 2 h 35 min, plus 6 min to bring the cluster up.
 
 | Resource | Figure |
 | --- | --- |
-| `MemAvailable` before `just up` | 17,170,060 kB |
-| `MemAvailable` minimum over the samples | 11,036,224 kB, so the cluster and the tool took at most 6.1 GB beyond the start |
-| Node container memory (`docker stats`, sum of the `dsy-*` containers), peak | 8,037 MiB at 14:55 UTC, during the cancel of 100,000 jobs at step 12 |
-| Node container CPU, sum, peak | 413 percent of one core (4.1 of the 8 logical CPUs) at 15:30 UTC, during the runbook `calibrate --api` |
-| Load average over one minute | maximum 9.24, mean 2.86 |
-| Local Docker volumes, `docker system df` | 6.00 GB at the start, 21.54 GB at the peak, 21.04 GB before `just nuke`, so the 100,000-entry call, the 20,000-entry kill test and the 2,000-job runs cost 15.5 GB of volume |
-| Images and build cache | images 93.92 GB to 95.80 GB, build cache 79.95 GB to 79.19 GB |
-| Host disk used (`df /`) | 362.35 GB before, 380.44 GB at the peak, 361.74 GB after `just nuke` |
+| `MemAvailable` before `just up` | 16,645,124 kB |
+| `MemAvailable` minimum over the samples | 7,212,320 kB at 22:13 UTC, so the cluster, the tool and the other sessions of the host took at most 9.4 GB beyond the start |
+| Node container memory (`docker stats`, sum of the `dsy-*` containers), peak | 8,207 MiB at 21:29 UTC |
+| Node container CPU, sum, peak | 378 percent of one core (3.8 of the 8 logical CPUs) at 21:12 UTC; Prometheus (cAdvisor) puts the busiest node, `dsy-worker`, at 2.79 cores and 3.08 GiB |
+| Load average over one minute | maximum 10.77, mean 2.67 |
+| Local Docker volumes, `docker system df` | 6.00 GB at the start, 21.01 GB at the peak, back to 6.00 GB after `just nuke` |
+| Images and build cache | images 95.80 GB to 97.69 GB, build cache 79.19 GB to 80.83 GB |
+| Host disk used (`df /`) | 361.94 GB before, 387.37 GB at the peak, 368.05 GB after `just nuke`, which is 6.1 GB more than before, from the images and build cache that stay |
 
-The 100,000-entry call was accepted in 1,219 s, against about 175 s that spike S7 expected at T1, which is 82 entries per second and agrees with the 93.6 entries per second of `calibrate --api`.
+The 100,000-entry call was accepted in 1,158 s, against about 175 s that spike S7 expected at T1, which is 86 entries per second.
+During it the dispatch pod used 0.46 cores and was throttled on 86 percent of its periods, see [the observability export](../delivery/epics/21-load-cli-evidence/obs/README.md).
 `kubectl top` is not available, because the cluster has no metrics API.
 The first sample was taken before `just up`, so the volume figure starts from the host's own volumes.
 

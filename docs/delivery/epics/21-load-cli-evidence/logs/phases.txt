@@ -1,17 +1,13 @@
-T_start 1796122926
-just_up_s 49 end 1796122994
-tilt_ci_s 222 end 1796123218
+T_start 1796149424
+lock_taken 1796149424
+just_up_s 57 end 1796149504
+tilt_ci_s 235 end 1796149742
 cluster_verify_s 18
-smoke_s 76
-tests_start 1796123320
-tests_end 1796127027 first run killed during step 6 (cascade from step 5 failure)
-step5_alone_s 45
-tests2_start 1796127243
-tests2_end 1796131221 exit=0
-mixed_total: run e2e-mixed-ad0e9c first call 12:19:xx, reconcile done ~14:03Z
-tests3_start 1796133819
-tests3_end 1796138582 exit=0
-tests4_start 1796138758
-tests4_end 1796138796 exit=0
-nuke_s 23 end 1796141668
-df_used_kb_after_nuke 361739908
+smoke_s 77
+tests_start 1796149846
+tests_end 1796159722 exit=1 (1 failed 12 passed)
+run2_start 1796160146
+run2_end 1796169442 exit=0 13 passed in 2:34:36
+nuke_s 14 end 1796170537
+df_used_kb_after_nuke 368047700
+lock_released 1796170579
