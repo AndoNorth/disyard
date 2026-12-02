@@ -54,6 +54,38 @@ def test_cache_hit_skips(temporal, rig, plan, fan):
     assert this.control.calls.count("cache_record") == 1
 
 
+def test_lost_race_compile_takes_the_winners_component(temporal, rig, plan):
+    race = {
+        "build-a": ("compile", []),
+        "build-b": ("compile", []),
+        "sim-a": ("simulate", ["build-a"]),
+        "sim-b": ("simulate", ["build-b"]),
+        "agg": ("aggregate", ["sim-a", "sim-b"]),
+    }
+
+    async def body():
+        client = await connect(temporal)
+        async with rig(client, idle=frozenset({"compile"})) as this:
+            handle = await this.start(plan(race))
+            # Both compiles miss the cache before either builds, as two jobs of one bundle do.
+            while this.control.calls.count("cache_lookup") < 2:
+                await asyncio.sleep(0.05)
+            await this.serve("compile")
+            return this, await handle.result()
+
+    this, status = asyncio.run(asyncio.wait_for(body(), LIMIT_S))
+    assert status == "succeeded"
+    built = {r.sha256 for c in this.control.commits for r in c.references if r.kind == "component"}
+    assert len(built) == 2
+    [(winner, _)] = this.control.cache.values()
+    assert winner.sha256 in built
+    # Each simulate task reads the one recorded component, so the pods warm it once.
+    sims = this.pools["simulate"].calls
+    assert len(sims) == 2
+    for task in sims:
+        assert task.request.data["inputs"] == [winner.model_dump(mode="json")]
+
+
 def test_place_answer_recorded(temporal, rig, plan, fan):
     async def body():
         client = await connect(temporal)

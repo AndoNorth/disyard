@@ -109,8 +109,19 @@ def test_cache_miss_record_then_hit_links_job(cache, source, built, uses):
     assert uses(second) == sorted(reference.uri for reference in outputs)
 
     # The first writer of a key wins, so a second record leaves the entry as it was.
-    record(cache, miss.key, built(miss.key, "late", first), first)
+    late = str(uuid.uuid4())
+    answer = cache.cache_record(
+        CacheRecord(
+            key=miss.key,
+            component=(own := built(miss.key, "late", late))[0],
+            build_info=own[1],
+            job_id=late,
+        )
+    )
     assert lookup(cache, src, second).component == outputs[0]
+    # The lost compile is given the entry, linked to its job.
+    assert (answer.key, answer.component, answer.build_info) == (miss.key, *outputs)
+    assert set(uses(late)) >= {reference.uri for reference in outputs}
 
 
 def test_cache_key_memoised_per_source_and_entry(cache, source, dead_store):

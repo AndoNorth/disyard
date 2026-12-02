@@ -410,7 +410,14 @@ async def _attempt(job, task, attempt: int, after: Next) -> None:
                 build_info=outputs["build-info"],
                 job_id=job.job_id,
             )
-            await control("cache_record", record, None)
+            if winner := await control("cache_record", record, CacheAnswer | None):
+                # The compile lost the race for the key, so its consumers take the winner's
+                # component, which the pods have already warmed.
+                job.cache_hits.add(task.id)
+                job.outputs[task.id] = {
+                    "component": winner.component,
+                    "build-info": winner.build_info,
+                }
     except TaskFailed as failure:
         failure.started_at = failure.started_at or result.started_at
         raise

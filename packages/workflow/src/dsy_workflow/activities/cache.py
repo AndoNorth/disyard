@@ -95,8 +95,12 @@ class CompileCache:
         return CacheAnswer(key=key, component=found.wasm, build_info=found.build_info)
 
     @activity.defn(name="cache_record")
-    def cache_record(self, request: CacheRecord) -> None:
+    def cache_record(self, request: CacheRecord) -> CacheAnswer | None:
         """Records the entry of a committed compile, the first writer of a key winning.
+
+        A compile that lost the race to another job's entry gets that entry's component and
+        build-info, linked to its job, so its consumers run the component that the pods already
+        warmed. The answer is null otherwise.
 
         A build-info that is not of the key computed for the source is refused, since its
         component was built from other inputs than the key names.
@@ -127,6 +131,13 @@ class CompileCache:
             recorded = cache.record(
                 conn, request.component, request.build_info, request.key, VERSIONS
             )
+            if isinstance(recorded, cache.Lost):
+                found = cache.lookup(conn, self.store, request.key)
+                if isinstance(found, cache.Hit):
+                    cache.use(conn, found, request.job_id)
+                    return CacheAnswer(
+                        key=request.key, component=found.wasm, build_info=found.build_info
+                    )
         if isinstance(recorded, WasmGone):
             # The job holds its own links to the component, so only later jobs lose the hit.
             activity.logger.warning(
@@ -134,6 +145,7 @@ class CompileCache:
                 request.key,
                 request.job_id,
             )
+        return None
 
     @activity.defn(name="cache_invalidate")
     def cache_invalidate(self, request: CacheInvalidate) -> bool:
