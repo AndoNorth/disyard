@@ -19,7 +19,7 @@ from datetime import UTC, datetime
 import psycopg
 from dsy_artifactclient.client import ArtifactClient
 from dsy_artifactclient.errors import ArtifactError, ArtifactNotFound
-from dsy_artifactindex import RowPurged, index_reference, link_use
+from dsy_artifactindex import RowPurged, index_reference, link_uses
 from dsy_broker.models import TenancyProfile
 from dsy_events import Event, build_event
 from dsy_events.models import ContentReference
@@ -311,13 +311,13 @@ class _Call:
     def _link(self, jobs) -> None:
         """Links every object of the call to each job, renewing a link a resend made before."""
         at = datetime.now(UTC)
+        job_ids = [job.row.job_id for job in jobs]
         with self.artifacts.transaction():
-            for job in jobs:
-                for uri in self.uris:
-                    if isinstance(link_use(self.artifacts, job.row.job_id, uri, at), RowPurged):
-                        self._relink(job.row.job_id, uri, at)
+            for uri in self.uris:
+                if isinstance(link_uses(self.artifacts, job_ids, uri, at), RowPurged):
+                    self._relink(job_ids, uri, at)
 
-    def _relink(self, job_id: str, uri: str, at: datetime) -> None:
+    def _relink(self, job_ids: list[str], uri: str, at: datetime) -> None:
         """Stores the manifest again once per call when the reaper purged it, and stops the call
         when another object was purged, because only its uploader holds its bytes."""
         if uri != self.manifest["uri"] or self.manifest_retried:
@@ -325,7 +325,7 @@ class _Call:
         self.manifest_retried = True
         index_reference(self.artifacts, self.manifest)
         self._put_manifest()
-        if isinstance(link_use(self.artifacts, job_id, uri, at), RowPurged):
+        if isinstance(link_uses(self.artifacts, job_ids, uri, at), RowPurged):
             raise _Ended("OBJECT_MISSING", f"{uri} was purged again while it was stored")
 
     def _insert(self, jobs: list[_Job]) -> list[EntryAnswer]:

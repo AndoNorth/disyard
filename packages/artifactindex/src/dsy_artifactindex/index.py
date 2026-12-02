@@ -290,6 +290,13 @@ def link_use(conn: Any, job_id: str, uri: str, at: datetime) -> Linked | Revived
     A tombstoned row is made live again, a purged row is refused with `RowPurged` and a missing one
     raises LookupError. A retried submission reuses its job id, so it renews the protection.
     """
+    return link_uses(conn, [job_id], uri, at)
+
+
+def link_uses(
+    conn: Any, job_ids: list[str], uri: str, at: datetime
+) -> Linked | Revived | RowPurged:
+    """`link_use` for every job of the list, with one lookup and one insert for the whole list."""
     row = _one(
         conn,
         "SELECT row_id, deleted_at, purged_at FROM artifact WHERE uri = %s FOR NO KEY UPDATE",
@@ -302,9 +309,10 @@ def link_use(conn: Any, job_id: str, uri: str, at: datetime) -> Linked | Revived
         return RowPurged()
     conn.execute(
         "INSERT INTO artifact_use (job_id, artifact_row_id, created_at, last_linked_at)"
-        " VALUES (%(job)s, %(row)s, %(at)s, %(at)s) ON CONFLICT (job_id, artifact_row_id)"
+        " SELECT job, %(row)s, %(at)s, %(at)s FROM unnest(%(jobs)s::uuid[]) AS job"
+        " ON CONFLICT (job_id, artifact_row_id)"
         " DO UPDATE SET last_linked_at = GREATEST(artifact_use.last_linked_at, %(at)s)",
-        {"job": job_id, "row": row_id, "at": at},
+        {"jobs": list(dict.fromkeys(job_ids)), "row": row_id, "at": at},
     )
     if deleted_at is None:
         return Linked(row_id)
