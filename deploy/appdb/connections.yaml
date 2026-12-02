@@ -1,0 +1,15 @@
+# The connection slots of appdb, and the most each client holds at once.
+# The dispatch API's own count comes from its limits and replicas, so it is not listed here.
+max_connections: 100
+# Postgres keeps these for superuser logins, whatever else is connected (superuser_reserved_connections).
+superuser_reserved: 3
+# Slots left free for a psql session, the load CLI and a rollout that overlaps two pods.
+headroom: 10
+clients:
+  # One connection held by the loop, and one more while it reconnects.
+  admission: 2
+  # The control worker runs 8 activities and 8 local activities, each over its own connection.
+  workflow-control: 16
+  artifact-reaper: 2
+  obs-exporter: 2
+  migrate: 1

@@ -4,6 +4,7 @@ pin = read_yaml("../versions.yaml")["images"][module["artifact"]["pin"]]
 name = module["name"]
 namespace = module["namespace"]
 res = module["resources"][name]
+connections = read_yaml("connections.yaml")
 labels = {"app": name}
 topology = read_yaml("../../contracts/topology/topology.yaml")
 pool = {"key": topology["pool_label"], "value": "infra"}
@@ -39,7 +40,7 @@ k8s_yaml(encode_yaml({
                     "args": [
                         "-c", "timescaledb.telemetry_level=off",
                         "-c", "shared_buffers=256MB",
-                        "-c", "max_connections=25",
+                        "-c", "max_connections=%d" % connections["max_connections"],
                     ],
                     "env": [
                         {"name": "PGDATA", "value": data + "/pgdata"},
