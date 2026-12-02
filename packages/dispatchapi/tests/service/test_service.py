@@ -91,3 +91,23 @@ def test_metrics_names_and_no_id_labels(start, logins, tmp_path, kit):
         for labels, v in samples["dsy_control_requests_total"]
     }
     assert (requests["cancel", "applied"], requests["pause", "refused"]) == ("1", "1")
+
+
+def test_reads_reuse_one_database_connection_and_survive_its_loss(start, logins, tmp_path, kit, db):
+    service = start(logins, FakeGateway())
+    dispatch, control = service.url("dispatch-api"), service.url("control-api")
+    source = kit.upload_bundle(dispatch, tmp_path)
+    answers = list(kit.Call(dispatch, kit.batch(source, "pooled", 1)).answers())
+    job = f"{control}/v1/tenants/acme/jobs/{answers[0]['job_id']}"
+    user = conninfo_to_dict(logins["reader"])["user"]
+    backends = (
+        "SELECT pid FROM pg_stat_activity WHERE usename = %s AND backend_type = 'client backend'"
+    )
+
+    assert [kit.status(job) for _ in range(20)] == [200] * 20
+    (pid,) = db.execute(backends, (user,)).fetchall()
+
+    db.execute("SELECT pg_terminate_backend(%s)", pid)
+    assert kit.status(job) == 200
+    assert db.execute(backends, (user,)).fetchall() != [pid]
+    assert len(db.execute(backends, (user,)).fetchall()) == 1

@@ -48,6 +48,7 @@ from ..objects import Uploads
 from ..patch import Resume
 from ..ports import TemporalUnavailable, WorkflowGateway
 from ..publish import Publisher
+from ..readerpool import ReaderPool
 from ..reconciler import Reconciler
 from ..resolver import StoreSourceResolver
 from ..retrier import Retrier
@@ -199,6 +200,7 @@ class Service:
         self.resume = Resume(store, resolver, profile)
         self.reconciler = Reconciler(self.publisher)
         self.retrier = Retrier(config.control_dsn, config.reader_dsn, gateway)
+        self.readers = ReaderPool(lambda: self.connect("reader"), self.limits.requests)
         self.servers = {
             listener: _Server(address, _handler(self, listener))
             for listener, address in config.listen.items()
@@ -283,6 +285,7 @@ class Service:
             server.server_close()
         for thread in self._threads:
             thread.join(max(0.0, deadline - time.monotonic()))
+        self.readers.close()
         log.info("stopped")
 
     def _gauges(self) -> None:
