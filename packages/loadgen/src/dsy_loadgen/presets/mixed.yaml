@@ -1,7 +1,8 @@
 # A short tenant and a long tenant, so both job classes run. A quarter of the calls of the short
 # tenant use the bundle that has no Run class and end failed. The scheduled pause, resume and cancel
-# select only job numbers of the long tenant, which carries no fault: with 40 jobs split 3 to 1 the
-# short tenant holds jobs 0 to 29 and the long tenant jobs 30 to 39, and the two selectors are disjoint.
+# select only job numbers of the long tenant, which carries no fault: with 20 jobs split 3 to 1 the
+# short tenant holds jobs 0 to 14 and the long tenant jobs 15 to 19, and the two selectors are disjoint.
+# The size is 20 jobs because 40 jobs took 2,806 s on a fresh `ci` cluster, 70 s per job.
 schema: urn:dsy:schema:load:1.0
 name: mixed
 seed: 14
@@ -25,9 +26,9 @@ shapes:
     nominal_duration_s: 180
     checkpoint: true
 arrival: {kind: burst}
-jobs: 40
+jobs: 20
 controls:
-  - {at_s: 20, action: pause, selector: {start: 30, stop: 35}}
-  - {at_s: 30, action: cancel, selector: {start: 35, stop: 40}}
+  - {at_s: 20, action: pause, selector: {start: 15, stop: 17}}
+  - {at_s: 30, action: cancel, selector: {start: 17, stop: 20}}
   - {at_s: 60, action: resume}
 verify: 0

@@ -52,15 +52,17 @@ The same file and seed print the same hash, and the hash of each preset is recor
 
 ## The presets
 
-Sizes follow the throughput of the `ci` simulate pool, which does 1 s of task per second, see [the profile](../delivery/epics/21-load-cli-evidence/profile/README.md#2-the-simulate-pool-945), and not capacity figures.
+Sizes follow the throughput of the `ci` simulate pool, which does 1 s of task per second when warm, see [the profile](../delivery/epics/21-load-cli-evidence/profile/README.md#2-the-simulate-pool-945), and not capacity figures.
+`burst-2k` and `mixed` are sized to the wall time per job of the [re-measurement](../delivery/epics/21-load-cli-evidence/rerun/README.md) on a fresh cluster with the pool at 250m, which holds cold module caches and warm-ups, with a margin of a quarter.
+A later cluster run, for instance after the fix of the simulate pool's module cache, may allow larger sizes, and then the job counts and the stated times change together.
 
 | Preset | What it sends | `verify` | Use it to |
 | --- | --- | --- | --- |
 | `smoke` | 10 level 0 jobs in one call, with a `digest_list` aggregate | 1.0 | prove the tool and the path after a deploy, about a minute |
-| `burst-2k` | one call of 2,000 level 0 jobs, with a `digest_list` aggregate | 0.01 | send the size of the admission burst of the broker memory test, about 190 s of admission and about 32 min for the simulate pool to drain it when its module cache is warm; the first run on a fresh cluster took 110 min, see [the re-measurement](../delivery/epics/21-load-cli-evidence/rerun/README.md) |
+| `burst-2k` | one call of 500 level 0 jobs, with a `digest_list` aggregate | 0.01 | send a burst in one call and drain it, about 35 min on a fresh `ci` cluster: 3.3 s per job as measured, 2,000 jobs took 6,577 s, plus a margin of a quarter; the name is the size of the admission burst of the broker memory test, which the preset no longer sends |
 | `short` | 5 jobs of about 10 minutes of level 1 work, one call of 1 every 20 s, about 52 min of simulate work | 0 | watch a steady stream of long-class jobs |
 | `long` | 1 job of 2 hours of level 1 work that saves a checkpoint, about 2 h 3 min of simulate work | 0 | exercise pause and resume on jobs that run for hours |
-| `mixed` | 40 jobs for a `short` and a `long` tenant, about 30 min of simulate work by the arithmetic of the pool, a quarter of the short calls on a bundle that fails to compile, one scheduled pause and resume and one scheduled cancel | 0 | see every outcome class in one run, which took 47 min on a fresh `ci` cluster, see [the re-measurement](../delivery/epics/21-load-cli-evidence/rerun/README.md) |
+| `mixed` | 20 jobs for a `short` and a `long` tenant, a quarter of the short calls on a bundle that fails to compile, one scheduled pause and resume and one scheduled cancel | 0 | see every outcome class in one run, about 30 min on a fresh `ci` cluster: 70 s per job as measured, 40 jobs took 2,806 s, plus a margin of a quarter |
 | `max-load` | `hold-depth` at 1,500 accepted entries, above the global cap of 1,000 | 0 | keep admission's backlog full |
 
 A run takes a name with `--run-id` and then the run directory is `<state>/<name>`; without one the name is the UTC time and six hex digits:
@@ -182,7 +184,7 @@ flock /tmp/dsy-cluster.lock env DSY_CLUSTER_LOCK_HELD=1 DSY_OBS=on \
 It needs a `ci` cluster with the observability stack on, and leaves the run directories as the evidence.
 The third measured session passed all 13 steps in one pytest run of 2 h 35 min, see [the evidence](../delivery/epics/21-load-cli-evidence/README.md).
 The run after the fixes of #951 to #956 took 1 h 19 min and passed 10 steps: steps 4, 10 and 13 failed on a full application database, see [the re-measurement](../delivery/epics/21-load-cli-evidence/rerun/README.md).
-`mixed` is about 30 minutes of simulate work on `ci` by the arithmetic of the pool, for its 40 jobs, and took 47 minutes on a fresh cluster (the earlier 100-job preset took 75 minutes), so step 6 has a 3,600 s limit of its own, and the `run` and the `reconcile --wait` of that step pass the same limit to the subprocess, which has 3,600 s otherwise.
+`mixed` is 20 jobs and is stated at about 30 minutes on a fresh `ci` cluster, from the 70 s per job measured for its 40-job form (2,806 s; the 100-job preset took 75 minutes), so step 6 has a 3,600 s limit of its own, and the `run` and the `reconcile --wait` of that step pass the same limit to the subprocess, which has 3,600 s otherwise.
 The simulate pool of `ci` is one pod of 250m that runs one task at a time, so it passes about 1.1 level 0 jobs per second and a job of 30 s of work takes about 31 s: the arithmetic and the measurements are in [the profile](../delivery/epics/21-load-cli-evidence/profile/README.md).
 Step 12 took 51 minutes before the fixes (the call of 100,000 entries was accepted in 1,158 s, and the cancel and `reconcile --wait` of 100,000 jobs took the rest) and 22 minutes after them (the call took 267 s).
 A step that fails can leave jobs behind, and the next steps then wait behind them, so after a failure cancel the runs it left (`control RUN cancel --group acme`) before running the rest again.
@@ -195,7 +197,7 @@ Steps 2 and 8 go together: step 8 aggregates the smoke run that step 2 waits on,
 | 2 | `smoke` ends with 10 `completed`, all summaries as expected | `test_step_2_smoke_completes_with_every_summary_equal_to_its_expected_one` |
 | 3 | the plan hash is stable, and a resume sends nothing | `test_step_3_the_plan_is_stable_and_a_resume_sends_nothing` |
 | 4 | a resent call answers `duplicate`, and the publish time is printed | `test_step_4_a_resent_call_answers_duplicate_and_the_publish_time_is_printed` |
-| 5 | held admission leaves 2,000 at `accepted`, a cancel stops them | `test_step_5_a_held_admission_leaves_2000_accepted_and_a_cancel_stops_them` |
+| 5 | held admission leaves the 500 jobs of `burst-2k` at `accepted`, a cancel stops them | `test_step_5_a_held_admission_leaves_2000_accepted_and_a_cancel_stops_them` |
 | 6 | `mixed` ends with every outcome class accounted for | `test_step_6_mixed_ends_with_the_faulty_calls_failed_and_nothing_lost` |
 | 7 | a paused job shows `paused` and ends `succeeded` | `test_step_7_a_paused_job_shows_paused_and_ends_succeeded` |
 | 8 | an aggregate-only job over the smoke results succeeds | `test_step_8_an_aggregate_only_job_over_the_smoke_results_succeeds` |
