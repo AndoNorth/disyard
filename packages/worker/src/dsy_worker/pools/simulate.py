@@ -39,6 +39,10 @@ MIN_TIMEOUT_S = 0.001
 TASK = "task"
 WARM_UP = "warm-up"
 MODULES = "modules"
+# The size of the module cache past which the next warm-up starts from an empty one. A component
+# leaves an entry of about 12 MiB, and a pod meets a new component per job that compiled instead of
+# hitting the compile cache, so the cache would otherwise outgrow the pod's scratch volume.
+MODULES_BUDGET_MIB = 512
 
 
 async def run(task: TaskInput, context: Context) -> TaskResult:
@@ -128,6 +132,7 @@ async def _guest(
     cache = context.scratch / MODULES
     try:
         if not warmed(component, cache):
+            _trim(cache)
             await _warm(component, context.scratch / WARM_UP, cache)
         timeout_s = max(_left(deadline), MIN_TIMEOUT_S)
         digest = copy_input(input_file, work)
@@ -145,6 +150,14 @@ async def _guest(
     code = -exit.signal if exit.code is None else exit.code
     text = tail.decode(errors="replace")
     return classify(code, text, read_error_file(work), facts), tail
+
+
+def _trim(cache: Path) -> None:
+    """Empties the module cache, its warm markers with it, once it holds more than its budget. A
+    marker kept without its entry would send the guest to compile in its own process."""
+    held = sum(path.stat().st_size for path in cache.rglob("*") if path.is_file())
+    if held > MODULES_BUDGET_MIB * 1024 * 1024:
+        shutil.rmtree(cache, ignore_errors=True)
 
 
 async def _warm(component: Path, scratch: Path, cache: Path) -> None:
