@@ -5,6 +5,7 @@ from importlib.resources import files
 
 import pytest
 from dsy_broker.tenancy import load as load_tenancy
+from dsy_loadgen.arrival import apportion
 from dsy_loadgen.cli import main
 from dsy_loadgen.control import faulty_call, selected
 from dsy_loadgen.models import ENTRIES_MAX, Scenario
@@ -15,9 +16,9 @@ PRESETS = files("dsy_loadgen") / "presets"
 # name: (the sha256 `plan` prints, verify)
 EXPECTED = {
     "smoke": ("6bea1560b473739ac8f34ad63126a54fbcc763003596da15d8f2dcffdf70cc0b", 1.0),
-    "short": ("a12d0ff70f2ce4e975010e0678bfac2be37cbce3a15da4b8aa42abc71bf69c0b", 0),
-    "long": ("79c33f65a4c29bc6ef9eb9b278822ff7ed10c9cebf82faec5c512e64e9c94173", 0),
-    "mixed": ("1919a6292382d1fc310e8033b26a648b691bb61cb0f805f63b5f799fd9b73224", 0),
+    "short": ("bd2d7658511039f27a8cd93ffc0b20db9371e35cd3272711c33064123df9ade2", 0),
+    "long": ("aa42fc74848e45deb11dfc9711c680a992a3d185a85087b629ac8a94354b1586", 0),
+    "mixed": ("dc72b75cd9c56625e826ddfa7ba98341e3356b5ec62cc9bc60707185ebc9ba2b", 0),
     "max-load": ("d0080a6cb540e0f985339122abd22f8f3bd1becbd6c2762e46b66048efc723e9", 0),
     "burst-2k": ("3cf166f67f1a48046fbcde6d7c2be737d0c5e0e028bf885b4e579c581ed5056e", 0.01),
 }
@@ -143,3 +144,40 @@ def test_max_load_holds_the_depth_above_the_global_cap_of_ci():
     scenario = load("max-load")
     assert scenario.arrival.kind == "hold-depth"
     assert scenario.arrival.k > load_tenancy("ci").caps.global_.value
+
+
+# The `ci` simulate pool is one 250m pod that runs one task at a time: a level 0 task takes 0.87 s
+# and a level 1 task takes 1.03 times its nominal duration, so the pool does 1 s of task per second.
+LEVEL_0_TASK_S = 0.87
+LEVEL_1_STRETCH = 31 / 30
+
+# name: the most seconds of simulate work the preset may hold, which `max-load` leaves out because
+# it keeps sending until it is stopped
+DRAIN_MAX_S = {"smoke": 60, "burst-2k": 2000, "short": 3600, "long": 8000, "mixed": 2400}
+
+
+def pool_work_s(scenario: Scenario) -> float:
+    """Seconds the simulate pool needs for the jobs of a preset, less the jobs its cancel stops."""
+    shapes = {s.name: s for s in scenario.shapes}
+    counts = apportion(scenario.jobs, [t.weight for t in scenario.tenants])
+    cancel = [c.selector for c in scenario.controls if c.action == "cancel"]
+    first = 0
+    work = 0.0
+    for tenant, count in zip(scenario.tenants, counts, strict=True):
+        shape = shapes[tenant.shape]
+        task = LEVEL_0_TASK_S if shape.level == 0 else shape.nominal_duration_s * LEVEL_1_STRETCH
+        for n in range(first, first + count):
+            if not any(selected(sel, n) for sel in cancel):
+                work += task
+        first += count
+    return work
+
+
+@pytest.mark.parametrize("name", DRAIN_MAX_S)
+def test_a_preset_holds_no_more_work_than_the_simulate_pool_drains_in_its_estimate(name):
+    assert 0 < pool_work_s(load(name)) <= DRAIN_MAX_S[name]
+
+
+def test_the_pool_work_of_a_preset_is_the_jobs_times_the_task_time():
+    assert pool_work_s(load("burst-2k")) == pytest.approx(2000 * LEVEL_0_TASK_S)
+    assert pool_work_s(load("short")) == pytest.approx(5 * 600 * LEVEL_1_STRETCH)

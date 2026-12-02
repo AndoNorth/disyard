@@ -52,15 +52,15 @@ The same file and seed print the same hash, and the hash of each preset is recor
 
 ## The presets
 
-Sizes are estimates from the `ci` caps, and not capacity figures.
+Sizes follow the throughput of the `ci` simulate pool, which does 1 s of task per second, see [the profile](../delivery/epics/21-load-cli-evidence/profile/README.md#2-the-simulate-pool-945), and not capacity figures.
 
 | Preset | What it sends | `verify` | Use it to |
 | --- | --- | --- | --- |
 | `smoke` | 10 level 0 jobs in one call, with a `digest_list` aggregate | 1.0 | prove the tool and the path after a deploy, about a minute |
-| `burst-2k` | one call of 2,000 level 0 jobs, with a `digest_list` aggregate | 0.01 | send the size of the admission burst of the broker memory test, about 190 s of admission |
-| `short` | 50 jobs of about 10 minutes of level 1 work, one call of 5 every 20 s | 0 | watch a steady stream of long-class jobs |
-| `long` | 3 jobs of 2 hours of level 1 work that save a checkpoint | 0 | exercise pause and resume on jobs that run for hours |
-| `mixed` | a `short` and a `long` tenant, a quarter of the short calls on a bundle that fails to compile, one scheduled pause and resume and one scheduled cancel | 0 | see every outcome class in one run |
+| `burst-2k` | one call of 2,000 level 0 jobs, with a `digest_list` aggregate | 0.01 | send the size of the admission burst of the broker memory test, about 190 s of admission and about 32 min for the simulate pool to drain it |
+| `short` | 5 jobs of about 10 minutes of level 1 work, one call of 1 every 20 s, about 52 min of simulate work | 0 | watch a steady stream of long-class jobs |
+| `long` | 1 job of 2 hours of level 1 work that saves a checkpoint, about 2 h 3 min of simulate work | 0 | exercise pause and resume on jobs that run for hours |
+| `mixed` | 40 jobs for a `short` and a `long` tenant, about 30 min of simulate work, a quarter of the short calls on a bundle that fails to compile, one scheduled pause and resume and one scheduled cancel | 0 | see every outcome class in one run |
 | `max-load` | `hold-depth` at 1,500 accepted entries, above the global cap of 1,000 | 0 | keep admission's backlog full |
 
 A run takes a name with `--run-id` and then the run directory is `<state>/<name>`; without one the name is the UTC time and six hex digits:
@@ -73,7 +73,7 @@ nix develop -c just load-test reconcile demo --wait --verify 1.0
 `run` prints `run <id>: <n> calls sent` and exits 0 when every call was answered.
 `reconcile --wait` polls until no entry is `in_progress`, then prints one line for each class and exits 0 when the run is clean.
 
-`max-load` keeps sending for as long as the cluster takes to drain 4,000 one-minute jobs, so end it as in [Stop a run](#stop-a-run).
+`max-load` keeps sending for as long as the cluster takes to drain 4,000 one-minute jobs, which is about 69 hours of simulate work, so end it as in [Stop a run](#stop-a-run).
 `max-load` refuses to start when the tenant already has entries at `accepted`, because it holds a depth and not an increment.
 Cancel what is there, or pass `--allow-backlog`.
 
@@ -181,7 +181,7 @@ flock /tmp/dsy-cluster.lock env DSY_CLUSTER_LOCK_HELD=1 DSY_OBS=on \
 
 It needs a `ci` cluster with the observability stack on, and leaves the run directories as the evidence.
 The third measured session passed all 13 steps in one pytest run of 2 h 35 min, see [the evidence](../delivery/epics/21-load-cli-evidence/README.md).
-`mixed` alone takes about 75 minutes on `ci`, because the simulate pool of `ci` finished about one task every 62 s on average for its 75 short and 25 long jobs, so step 6 has a 9,000 s limit of its own, and the `run` and the `reconcile --wait` of that step pass the same limit to the subprocess, which has 3,600 s otherwise.
+`mixed` takes about 30 minutes of simulate work on `ci`, for its 40 jobs (the earlier 100-job preset took 75 minutes), so step 6 has a 3,600 s limit of its own, and the `run` and the `reconcile --wait` of that step pass the same limit to the subprocess, which has 3,600 s otherwise.
 The simulate pool of `ci` is one pod of 250m that runs one task at a time, so it passes about 1.1 level 0 jobs per second and a job of 30 s of work takes about 31 s: the arithmetic and the measurements are in [the profile](../delivery/epics/21-load-cli-evidence/profile/README.md).
 Step 12 took 51 minutes: the call of 100,000 entries was accepted in 1,158 s, and the cancel and `reconcile --wait` of 100,000 jobs took the rest.
 A step that fails can leave jobs behind, and the next steps then wait behind them, so after a failure cancel the runs it left (`control RUN cancel --group acme`) before running the rest again.

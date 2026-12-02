@@ -1,4 +1,4 @@
-# A few jobs of hours of level 1 work that save a checkpoint, so a pause and a resume can reach them.
+# One job of hours of level 1 work that save a checkpoint, so a pause and a resume can reach them.
 schema: urn:dsy:schema:load:1.0
 name: long
 seed: 14
@@ -14,5 +14,5 @@ shapes:
     nominal_duration_s: 7200
     checkpoint: true
 arrival: {kind: burst}
-jobs: 3
+jobs: 1
 verify: 0
