@@ -1,8 +1,9 @@
 """An aggregate-only job over the results of a run: the results of each finished job are read
 back, listed in one index object, and a single aggregate task is submitted that reads the index.
 
-The reads of the jobs are the limit of a large batch, so they run with a fixed number in flight and
-their achieved rate is reported.
+The reads of the jobs are the limit of a large batch, so they run with a fixed number in flight,
+below the API's cap per process, and their achieved rate is reported. A read the API refuses for
+too many calls is read again after a backoff.
 """
 
 import hashlib
@@ -20,12 +21,14 @@ from dsy_artifactclient.keys import content_key, uri_of
 from pydantic import ValidationError
 
 from . import shapes, verify
+from .client import BACKOFF_S
 from .http import request, stream
 from .models import RequestLine, Scenario
 from .ports import Clock
 from .reconcile import Reads
+from .status import ApiError
 
-READ_IN_FLIGHT = 16
+READ_IN_FLIGHT = 12
 AGG_TASK = "agg"
 BATCH_SUFFIX = "agg"
 PROJECTED_RESULTS = 100_000
@@ -79,7 +82,14 @@ def read_jobs(reads: Reads, tenant: str, job_ids: Sequence[str], clock: Clock) -
     """The job id, status and result references of each job, read `READ_IN_FLIGHT` at a time."""
 
     def one(job_id: str) -> tuple[str, str, list[dict]]:
-        job = reads.job(tenant, job_id)
+        for pause in (*BACKOFF_S, None):
+            try:
+                job = reads.job(tenant, job_id)
+                break
+            except ApiError as error:
+                if error.code != "TOO_MANY_CALLS" or pause is None:
+                    raise
+                clock.sleep(pause)
         if job is None:
             raise AggregateError(f"job {job_id} is not found")
         results = [r for r in job.get("results") or [] if r["kind"] == "result"]

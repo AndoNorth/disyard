@@ -55,7 +55,7 @@ class Reads:
             return body
         if body.get("code") == missing:
             return None
-        raise ApiError(f"GET {path} answered {status}: {body.get('code', body)}")
+        raise ApiError(f"GET {path} answered {status}: {body.get('code', body)}", body.get("code"))
 
     def batch(self, tenant: str, batch_key: str) -> dict | None:
         return self._get(self.dispatch, _root(tenant, batch_key), "BATCH_NOT_FOUND")

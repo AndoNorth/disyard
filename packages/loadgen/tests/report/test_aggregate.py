@@ -7,13 +7,16 @@ import threading
 import time
 
 import pytest
+from dsy_dispatchapi.limits import Limits
 from dsy_jobcheck import validate
 from dsy_loadgen import aggregate_only as agg
 from dsy_loadgen import verify
 from dsy_loadgen.cli import main
+from dsy_loadgen.client import BACKOFF_S
 from dsy_loadgen.ledger import read
 from dsy_loadgen.models import Scenario
 from dsy_loadgen.reconcile import Reads, SystemClock
+from dsy_loadgen.status import ApiError
 from dsy_loadgen.validate import limits_profile
 
 from .conftest import SCENARIO
@@ -138,7 +141,7 @@ def test_a_shape_that_is_itself_aggregate_only_can_be_aggregated(api, submit):
     assert aggregate("a5", api=api) == 0
 
 
-def test_the_job_reads_run_sixteen_in_flight_and_the_rate_is_reported(api, monkeypatch):
+def test_the_job_reads_run_at_the_in_flight_cap_and_the_rate_is_reported(api, monkeypatch):
     in_flight, peak, lock = 0, 0, threading.Lock()
 
     def job(self, tenant, job_id):
@@ -163,3 +166,50 @@ def test_the_job_reads_run_sixteen_in_flight_and_the_rate_is_reported(api, monke
 def test_a_slow_rate_names_the_revisit_issue():
     assert "revisit" in agg.Rate(reads=10, seconds=10).line()
     assert "revisit" not in agg.Rate(reads=1_000, seconds=1).line()
+
+
+class StepClock:
+    def __init__(self):
+        self.slept: list[float] = []
+
+    def now(self) -> float:
+        return float(len(self.slept))
+
+    def sleep(self, seconds: float) -> None:
+        self.slept.append(seconds)
+
+
+def test_a_job_read_refused_for_too_many_calls_is_read_again_after_a_backoff(api, submit, capsys):
+    submit("a6", per_call=4, scenario=SCENARIO)
+    finish_jobs(api, "a6", 4)
+    api.fail("job", "TOO_MANY_CALLS", times=3)
+    clock = StepClock()
+    reads = Reads(f"http://{api.dispatch_endpoint}", f"http://{api.control_endpoint}")
+    ids = [job.job_id for job in api.jobs_of("acme", "s-a6-0")]
+    jobs, _ = agg.read_jobs(reads, "acme", ids, clock)
+    assert len(jobs) == 4
+    assert sorted(clock.slept) and set(clock.slept) <= set(BACKOFF_S)
+
+
+def test_aggregate_exits_0_when_a_job_read_is_refused_for_too_many_calls(api, submit, capsys):
+    submit("a7", per_call=4, scenario=SCENARIO)
+    finish_jobs(api, "a7", 4)
+    api.fail("job", "TOO_MANY_CALLS", times=2)
+    assert aggregate("a7", api=api) == 0
+    assert "4 jobs" in capsys.readouterr().out
+
+
+def test_a_job_read_that_stays_refused_fails_with_the_api_answer(api, submit, capsys):
+    submit("a8", per_call=1, scenario=SCENARIO)
+    finish_jobs(api, "a8", 1)
+    api.fail("job", "TOO_MANY_CALLS", times=None)
+    reads = Reads(f"http://{api.dispatch_endpoint}", f"http://{api.control_endpoint}")
+    clock = StepClock()
+    ids = [job.job_id for job in api.jobs_of("acme", "s-a8-0")]
+    with pytest.raises(ApiError, match="TOO_MANY_CALLS"):
+        agg.read_jobs(reads, "acme", ids, clock)
+    assert clock.slept == list(BACKOFF_S)
+
+
+def test_the_reads_in_flight_stay_below_the_api_cap_per_process():
+    assert agg.READ_IN_FLIGHT < Limits().requests
