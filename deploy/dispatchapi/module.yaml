@@ -10,7 +10,7 @@ resources:
       cpu: 100m
       memory: 256Mi
     limits:
-      cpu: 500m
+      cpu: "2"
       memory: 256Mi
   dispatch-logins:
     requests:

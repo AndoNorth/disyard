@@ -48,8 +48,9 @@ def test_ci_infra_node_figures():
     assert "rabbitmq (reserve)" not in run.stdout
     assert "item dsy-control admission (admission): cpu 50m/250m, memory 128Mi/128Mi" in run.stdout
     assert "admission (reserve)" not in run.stdout
-    assert "item dsy-control dispatch (dispatch): cpu 100m/500m, memory 256Mi/256Mi" in run.stdout
+    assert "item dsy-control dispatch (dispatch): cpu 100m/2000m, memory 256Mi/256Mi" in run.stdout
     assert "dispatch (reserve)" not in run.stdout
+    assert "item dsy-infra appdb (appdb): cpu 250m/2000m, memory 832Mi/832Mi" in run.stdout
 
 
 def test_infra_node_of_5120_mib_is_over(tree_copy):

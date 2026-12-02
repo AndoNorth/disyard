@@ -8,7 +8,7 @@ Module: `dispatch`, the name of the reserve row that the cluster budget held for
 
 | File | Holds |
 | --- | --- |
-| `module.yaml` | the module manifest: the pod at 100m and 500m of CPU and 256 MiB of memory, requests equal to limits in memory, and the nominal entry of the login resource |
+| `module.yaml` | the module manifest: the pod at 100m and 2 cores of CPU and 256 MiB of memory, requests equal to limits in memory, and the nominal entry of the login resource |
 | `Tiltfile.module` | the image build, the three Secrets, the login resource, the Deployment and the two NodePort Services |
 | `image.sh`, `Dockerfile` | the image: wheels of the workspace packages built on the host, over the third-party packages that `uv.lock` pins by hash, on the pinned `python` image of `deploy/versions.yaml` |
 | `logins.sh`, `logins.py` | the service logins in the app database, whose passwords reach the server as SCRAM verifiers, and the render of the Secrets of the logins and the store identity |
