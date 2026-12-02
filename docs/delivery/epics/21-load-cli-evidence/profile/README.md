@@ -124,6 +124,10 @@ A read of the dispatch API opens a connection of the `reader` login for each req
 The 100,000 reads of the largest aggregate-only job therefore take 30 to 32 minutes, above the line of 30 minutes of the #911 criterion, and it is a property of one database core.
 This agrees with the 50 to 53 reads per second of the earlier session.
 
+## After the fixes
+
+[The re-measurement](../rerun/README.md) ran the same measurements on `main` with the fixes for #944, #945, #939, #946 and #947.
+
 ## Cost of the session
 
 Phase timings, peak memory, CPU and disk are in [the operator runbook](../../../../runbooks/operator.md#measured-cost-of-the-profiling-session).

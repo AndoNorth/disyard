@@ -1,0 +1,2 @@
+scripts/load-test.sh run packages/loadgen/src/dsy_loadgen/presets/burst-2k.yaml --run-id r2k
+run r2k: 1 calls sent

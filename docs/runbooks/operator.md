@@ -133,6 +133,37 @@ Samples are every 20 s, 268 of them, in [the data](../delivery/epics/21-load-cli
 The dispatch and simulate-worker pods of this session ran as copies with timers and at their stock limits, and the stock deployments were scaled to 0 while a copy ran, so the figures above include a second copy of each of them and no more.
 
 
+### Measured cost of the re-measurement session
+
+One session on 2026-12-02 on the same host class (AMD Ryzen 5 7500F, 8 logical CPUs in WSL2, MemTotal 20,002 MiB, shared with other agent sessions) on `main` with the fixes of #951 to #956: `DSY_OBS=on just up`, `scripts/tilt/run.sh ci`, `just smoke`, `burst-2k` with its `reconcile --wait` and the reads of its 2,000 jobs, the whole cluster module of `packages/loadgen/tests/e2e` in one pytest session (3 failed, 10 passed), 100,000 reads of the job pages, a browser check of the dashboards and `just nuke`, see [the re-measurement](../delivery/epics/21-load-cli-evidence/rerun/README.md).
+Samples are every 20 s, 570 of them, in [the data](../delivery/epics/21-load-cli-evidence/rerun/data/samples.tsv), and the phase times are in [phases.txt](../delivery/epics/21-load-cli-evidence/rerun/data/phases.txt).
+
+| Phase | Time |
+| --- | --- |
+| `just up` | 54 s |
+| `scripts/tilt/run.sh ci`, images cached | 237 s |
+| `just cluster-verify` and `just smoke` | 19 s and 75 s |
+| `burst-2k`, the call and `reconcile --wait` | 20 s and 6,577 s |
+| Cluster tests, steps 1 to 13, 3 failed | 4,738 s (1 h 19 min) |
+| Step 6 (`mixed`, 40 jobs) | 2,806 s (47 min) |
+| Step 12 (the 100,000-entry call, its cancel and the reconcile) | 1,292 s, of which the call was 267 s |
+| 100,000 reads of the job pages | 184 s |
+| `just nuke` | 12 s |
+| Cluster lock held, `flock` taken to released | 12,741 s (3 h 32 min), of which 13 min waited on the screenshots and checks |
+
+| Resource | Figure |
+| --- | --- |
+| `MemAvailable` before `just up` | 17,725,208 kB |
+| `MemAvailable` minimum over the samples | 11,720,192 kB, so the cluster and the other sessions of the host took at most 6.0 GB beyond the start |
+| Node container memory (`docker stats`, sum of the `dsy-*` containers), peak | 7,563 MiB |
+| Node container CPU, sum, peak | 466 percent of one core |
+| Load average over one minute | maximum 12.95, mean 2.46 |
+| Local Docker volumes, `docker system df` | 6.00 GB at the start, 21.12 GB at the peak, back to 6.00 GB after `just nuke` |
+| Images and build cache | images 101.4 GB to 103.3 GB, build cache 85.66 GB to 84.77 GB |
+| Host disk used (`df /`) | 375.08 GB before, 392.91 GB at the peak, 374.29 GB after `just nuke`, which is 0.8 GB less than before |
+
+The stock deployments ran with no timers and no copy, so the figures include nothing beyond the cluster itself.
+
 ## Bring up
 
 1. Check the host.

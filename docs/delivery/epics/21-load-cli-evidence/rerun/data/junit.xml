@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="3" skipped="0" tests="13" time="4737.542" timestamp="2026-12-02T13:48:39.766412+00:00" hostname="DESKTOP-J3BG49E"><testcase classname="packages.loadgen.tests.e2e.test_exit_test" name="test_step_1_validate_accepts_a_preset_and_names_an_unknown_tenant" time="1.587" /><testcase classname="packages.loadgen.tests.e2e.test_exit_test" name="test_step_2_smoke_completes_with_every_summary_equal_to_its_expected_one" time="22.594" /><testcase classname="packages.loadgen.tests.e2e.test_exit_test" name="test_step_3_the_plan_is_stable_and_a_resume_sends_nothing" time="3.541" /><testcase classname="packages.loadgen.tests.e2e.test_exit_test" name="test_step_4_a_resent_call_answers_duplicate_and_the_publish_time_is_printed" time="85.907"><failure message="AssertionError: exit 4&#10;  stdout:&#10;  &#10;  stderr:&#10;  refused: 127.0.0.1:18081 is not ready&#10;  &#10;assert 4 == 0&#10; +  where 4 = CompletedProcess(args=['/home/ando/.treehouse/wasm-dag-forge-6bf8df/1/wasm-dag-forge/.venv/bin/python', '-m', 'dsy_loadgen', 'reconcile', 'e2e-resend-cbf293', '--control-endpoint', '127.0.0.1:18080', '--wait'], returncode=4, stdout='', stderr='refused: 127.0.0.1:18081 is not ready\n').returncode">api = Api(dispatch='127.0.0.1:18081', control='127.0.0.1:18080')
+dsy = &lt;function dsy.&lt;locals&gt;.run at 0x7fffe3995b20&gt;
+
+    @OBS_ON
+    def test_step_4_a_resent_call_answers_duplicate_and_the_publish_time_is_printed(api, dsy):
+        run_id = new_run_id("resend")
+        done = dsy("run", SCENARIOS / "resend-2k.yaml", "--run-id", run_id, "--endpoint", api.dispatch)
+        assert done.returncode == 0, shown(done)
+        assert entries_by_outcome(run_id) == {"accepted": 2000, "duplicate": 2000}
+        keys = {r.batch_key for r in requests_of(run_id)}
+        assert len(keys) == 1
+        batch = Reads(api.base, api.control_base).batch(TENANT, keys.pop())
+        assert batch is not None and batch["total"] == 2000
+        assert "unpublished jobs reached 0" in done.stderr, shown(done)
+        print(done.stderr.strip().splitlines()[-1])
+        # The 2,000 jobs would otherwise drain behind step 5, which counts the tenant's depth.
+        cancel_all(api, dsy, run_id)
+        settled = dsy("reconcile", run_id, "--control-endpoint", api.control, "--wait")
+&gt;       assert settled.returncode == 0, shown(settled)
+E       AssertionError: exit 4
+E         stdout:
+E
+E         stderr:
+E         refused: 127.0.0.1:18081 is not ready
+E
+E       assert 4 == 0
+E        +  where 4 = CompletedProcess(args=['/home/ando/.treehouse/wasm-dag-forge-6bf8df/1/wasm-dag-forge/.venv/bin/python', '-m', 'dsy_loadgen', 'reconcile', 'e2e-resend-cbf293', '--control-endpoint', '127.0.0.1:18080', '--wait'], returncode=4, stdout='', stderr='refused: 127.0.0.1:18081 is not ready\n').returncode
+
+packages/loadgen/tests/e2e/test_exit_test.py:138: AssertionError</failure></testcase><testcase classname="packages.loadgen.tests.e2e.test_exit_test" name="test_step_5_a_held_admission_leaves_2000_accepted_and_a_cancel_stops_them" time="33.551" /><testcase classname="packages.loadgen.tests.e2e.test_exit_test" name="test_step_6_mixed_ends_with_the_faulty_calls_failed_and_nothing_lost" time="2805.996" /><testcase classname="packages.loadgen.tests.e2e.test_exit_test" name="test_step_7_a_paused_job_shows_paused_and_ends_succeeded" time="342.849" /><testcase classname="packages.loadgen.tests.e2e.test_exit_test" name="test_step_8_an_aggregate_only_job_over_the_smoke_results_succeeds" time="10.866" /><testcase classname="packages.loadgen.tests.e2e.test_exit_test" name="test_step_9_calibrate_prints_the_ceiling_and_leaves_a_clean_ledger" time="115.972" /><testcase classname="packages.loadgen.tests.e2e.test_exit_test" name="test_step_10_max_load_holds_the_depth_for_two_minutes_and_loses_nothing" time="16.028"><failure message="AssertionError: the depth never reached 1500: [(6.013437327987049, 940), (8.016453622025438, 885), (10.01920307497494, 833), (12.022263776976615, 782), (14.02554646099452, 741)]&#10;assert None is not None">api = Api(dispatch='127.0.0.1:18081', control='127.0.0.1:18080')
+dsy = &lt;function dsy.&lt;locals&gt;.run at 0x7fffe3995b20&gt;
+
+    @pytest.mark.timeout(1800)
+    def test_step_10_max_load_holds_the_depth_for_two_minutes_and_loses_nothing(api, dsy):
+        scenario = preset("max-load")
+        k, window_s, run_s = scenario.arrival.k, 120.0, 300.0
+        run_id = new_run_id("maxload")
+        process = start(
+            "run", PRESETS / "max-load.yaml", "--run-id", run_id, "--endpoint", api.dispatch
+        )
+        samples: list[tuple[float, int]] = []
+        began = time.monotonic()
+        while time.monotonic() - began &lt; run_s and process.poll() in (None, 0):
+            try:
+                depth = read_depth(lambda path: request(api.base + path), TENANT, ["standard"])
+            except Exception:
+                depth = -1
+            samples.append((time.monotonic() - began, depth))
+            time.sleep(POLL_S)
+        if process.poll() is None:
+            process.terminate()
+        process.wait(timeout=60)
+        reached = next((t for t, depth in samples if depth &gt;= k), None)
+&gt;       assert reached is not None, f"the depth never reached {k}: {samples[-5:]}"
+E       AssertionError: the depth never reached 1500: [(6.013437327987049, 940), (8.016453622025438, 885), (10.01920307497494, 833), (12.022263776976615, 782), (14.02554646099452, 741)]
+E       assert None is not None
+
+packages/loadgen/tests/e2e/test_exit_test.py:285: AssertionError</failure></testcase><testcase classname="packages.loadgen.tests.e2e.test_exit_test" name="test_step_11_the_smoke_run_left_a_start_and_an_end_annotation" time="0.202" /><testcase classname="packages.loadgen.tests.e2e.test_exit_test" name="test_step_12_one_call_of_100000_entries_is_accepted_and_cancelled_clean" time="1292.349" /><testcase classname="packages.loadgen.tests.e2e.test_exit_test" name="test_step_13_a_killed_client_leaves_unknown_entries_that_a_resume_resolves" time="5.351"><failure message="AssertionError: exit 4&#10;  stdout:&#10;  &#10;  stderr:&#10;  refused: 127.0.0.1:18081 is not ready&#10;  &#10;assert 4 == 1&#10; +  where 4 = CompletedProcess(args=['/home/ando/.treehouse/wasm-dag-forge-6bf8df/1/wasm-dag-forge/.venv/bin/python', '-m', 'dsy_loadgen', 'reconcile', 'e2e-kill-8059ef', '--control-endpoint', '127.0.0.1:18080'], returncode=4, stdout='', stderr='refused: 127.0.0.1:18081 is not ready\n').returncode">api = Api(dispatch='127.0.0.1:18081', control='127.0.0.1:18080')
+dsy = &lt;function dsy.&lt;locals&gt;.run at 0x7fffe3995b20&gt;
+
+    @pytest.mark.timeout(1800)
+    def test_step_13_a_killed_client_leaves_unknown_entries_that_a_resume_resolves(api, dsy):
+        run_id = new_run_id("kill")
+        scenario = SCENARIOS / "kill-resume-20k.yaml"
+        run_args = ("run", scenario, "--endpoint", api.dispatch)
+        process = start(*run_args, "--run-id", run_id)
+        deadline = time.monotonic() + 120
+        while not (RunDir(run_id).ledger.exists() and requests_of(run_id)):
+            assert time.monotonic() &lt; deadline and process.poll() is None, "the call never started"
+            time.sleep(0.2)
+        while entries_by_outcome(run_id).get("accepted", 0) &lt; 1000:
+            assert time.monotonic() &lt; deadline and process.poll() is None, "no entry was answered"
+            time.sleep(0.2)
+        process.send_signal(signal.SIGKILL)
+        process.wait(timeout=30)
+        done = dsy("reconcile", run_id, "--control-endpoint", api.control)
+&gt;       assert done.returncode == 1, shown(done)
+E       AssertionError: exit 4
+E         stdout:
+E
+E         stderr:
+E         refused: 127.0.0.1:18081 is not ready
+E
+E       assert 4 == 1
+E        +  where 4 = CompletedProcess(args=['/home/ando/.treehouse/wasm-dag-forge-6bf8df/1/wasm-dag-forge/.venv/bin/python', '-m', 'dsy_loadgen', 'reconcile', 'e2e-kill-8059ef', '--control-endpoint', '127.0.0.1:18080'], returncode=4, stdout='', stderr='refused: 127.0.0.1:18081 is not ready\n').returncode
+
+packages/loadgen/tests/e2e/test_exit_test.py:359: AssertionError</failure></testcase></testsuite></testsuites>

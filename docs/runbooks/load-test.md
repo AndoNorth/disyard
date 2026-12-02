@@ -57,10 +57,10 @@ Sizes follow the throughput of the `ci` simulate pool, which does 1 s of task pe
 | Preset | What it sends | `verify` | Use it to |
 | --- | --- | --- | --- |
 | `smoke` | 10 level 0 jobs in one call, with a `digest_list` aggregate | 1.0 | prove the tool and the path after a deploy, about a minute |
-| `burst-2k` | one call of 2,000 level 0 jobs, with a `digest_list` aggregate | 0.01 | send the size of the admission burst of the broker memory test, about 190 s of admission and about 32 min for the simulate pool to drain it |
+| `burst-2k` | one call of 2,000 level 0 jobs, with a `digest_list` aggregate | 0.01 | send the size of the admission burst of the broker memory test, about 190 s of admission and about 32 min for the simulate pool to drain it when its module cache is warm; the first run on a fresh cluster took 110 min, see [the re-measurement](../delivery/epics/21-load-cli-evidence/rerun/README.md) |
 | `short` | 5 jobs of about 10 minutes of level 1 work, one call of 1 every 20 s, about 52 min of simulate work | 0 | watch a steady stream of long-class jobs |
 | `long` | 1 job of 2 hours of level 1 work that saves a checkpoint, about 2 h 3 min of simulate work | 0 | exercise pause and resume on jobs that run for hours |
-| `mixed` | 40 jobs for a `short` and a `long` tenant, about 30 min of simulate work, a quarter of the short calls on a bundle that fails to compile, one scheduled pause and resume and one scheduled cancel | 0 | see every outcome class in one run |
+| `mixed` | 40 jobs for a `short` and a `long` tenant, about 30 min of simulate work by the arithmetic of the pool, a quarter of the short calls on a bundle that fails to compile, one scheduled pause and resume and one scheduled cancel | 0 | see every outcome class in one run, which took 47 min on a fresh `ci` cluster, see [the re-measurement](../delivery/epics/21-load-cli-evidence/rerun/README.md) |
 | `max-load` | `hold-depth` at 1,500 accepted entries, above the global cap of 1,000 | 0 | keep admission's backlog full |
 
 A run takes a name with `--run-id` and then the run directory is `<state>/<name>`; without one the name is the UTC time and six hex digits:
@@ -181,9 +181,10 @@ flock /tmp/dsy-cluster.lock env DSY_CLUSTER_LOCK_HELD=1 DSY_OBS=on \
 
 It needs a `ci` cluster with the observability stack on, and leaves the run directories as the evidence.
 The third measured session passed all 13 steps in one pytest run of 2 h 35 min, see [the evidence](../delivery/epics/21-load-cli-evidence/README.md).
-`mixed` takes about 30 minutes of simulate work on `ci`, for its 40 jobs (the earlier 100-job preset took 75 minutes), so step 6 has a 3,600 s limit of its own, and the `run` and the `reconcile --wait` of that step pass the same limit to the subprocess, which has 3,600 s otherwise.
+The run after the fixes of #951 to #956 took 1 h 19 min and passed 10 steps: steps 4, 10 and 13 failed on a full application database, see [the re-measurement](../delivery/epics/21-load-cli-evidence/rerun/README.md).
+`mixed` is about 30 minutes of simulate work on `ci` by the arithmetic of the pool, for its 40 jobs, and took 47 minutes on a fresh cluster (the earlier 100-job preset took 75 minutes), so step 6 has a 3,600 s limit of its own, and the `run` and the `reconcile --wait` of that step pass the same limit to the subprocess, which has 3,600 s otherwise.
 The simulate pool of `ci` is one pod of 250m that runs one task at a time, so it passes about 1.1 level 0 jobs per second and a job of 30 s of work takes about 31 s: the arithmetic and the measurements are in [the profile](../delivery/epics/21-load-cli-evidence/profile/README.md).
-Step 12 took 51 minutes: the call of 100,000 entries was accepted in 1,158 s, and the cancel and `reconcile --wait` of 100,000 jobs took the rest.
+Step 12 took 51 minutes before the fixes (the call of 100,000 entries was accepted in 1,158 s, and the cancel and `reconcile --wait` of 100,000 jobs took the rest) and 22 minutes after them (the call took 267 s).
 A step that fails can leave jobs behind, and the next steps then wait behind them, so after a failure cancel the runs it left (`control RUN cancel --group acme`) before running the rest again.
 Steps 2 and 8 go together: step 8 aggregates the smoke run that step 2 waits on, so run `-k 'step_2 or step_8'` and not step 8 alone.
 `DSY_LOAD_SKIP_100K=<reason>` skips step 12 when the database volume cannot hold 100,000 rows, and `DSY_LOAD_STORE` names another object store.

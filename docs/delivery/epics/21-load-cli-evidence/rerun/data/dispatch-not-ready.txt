@@ -1,0 +1,2 @@
+13322:{"ts": "2026-12-02T15:07:37.182Z", "level": "INFO", "component": "dispatch", "msg": "not ready: connection failed: connection to server at \"10.96.73.174\", port 5432 failed: FATAL:  remaining connection slots are reserved for roles with the SUPERUSER attribute"}
+13323:{"ts": "2026-12-02T15:07:37.183Z", "level": "INFO", "component": "dispatch", "msg": "172.22.0.7 \"GET /readyz HTTP/1.1\" 503 -"}
