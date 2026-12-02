@@ -90,12 +90,21 @@ def test_the_pool_of_the_limits_leaves_the_slots_to_the_next_calls(logins):
 def test_the_idle_connections_are_gone_after_the_limit(logins, db):
     pool = pool_after_a_read_burst(logins, {"idle_max": 4, "idle_s": 0.5})
     try:
-        assert reader_backends(db) == 4
+        assert backends_settle_at(db, 4)
         time.sleep(0.6)
         pool.reap()
-        assert reader_backends(db) == 0
+        assert backends_settle_at(db, 0)
     finally:
         pool.close()
+
+
+def backends_settle_at(db, expected: int, timeout_s: float = 10.0) -> bool:
+    """Whether the reader backends of the database come to `expected` within `timeout_s`, since a
+    backend ends a moment after its client closes the connection."""
+    deadline = time.monotonic() + timeout_s
+    while (count := reader_backends(db)) != expected and time.monotonic() < deadline:
+        time.sleep(0.05)
+    return count == expected
 
 
 def reader_backends(db) -> int:
