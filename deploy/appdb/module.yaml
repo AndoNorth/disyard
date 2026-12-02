@@ -10,7 +10,7 @@ resources:
       cpu: 250m
       memory: 832Mi
     limits:
-      cpu: "1"
+      cpu: "2"
       memory: 832Mi
 readiness:
   resource: statefulset/appdb

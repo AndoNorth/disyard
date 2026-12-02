@@ -134,7 +134,7 @@ def test_resources_of_the_module(rendered):
     _, objects, _ = rendered
     resources = {
         "requests": {"cpu": "100m", "memory": "256Mi"},
-        "limits": {"cpu": "500m", "memory": "256Mi"},
+        "limits": {"cpu": "2", "memory": "256Mi"},
     }
     assert container_of(objects)["resources"] == resources
     module = yaml.safe_load((HERE / "module.yaml").read_text())
