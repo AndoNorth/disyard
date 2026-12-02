@@ -102,6 +102,37 @@ During it the dispatch pod used 0.46 cores and was throttled on 86 percent of it
 The first sample was taken before `just up`, so the volume figure starts from the host's own volumes.
 
 
+### Measured cost of the profiling session
+
+One session on 2026-12-02 on the same host class (AMD Ryzen 5 7500F, 8 logical CPUs in WSL2, MemTotal 20,002 MiB, shared with other agent sessions): `DSY_OBS=on just up`, `scripts/tilt/run.sh ci`, the profiling of the submit call and of the simulate pool described in [the profile](../delivery/epics/21-load-cli-evidence/profile/README.md), a `just nuke` and a second `just up` and deploy, then the rest of the session, and a last `just nuke`.
+Samples are every 20 s, 268 of them, in [the data](../delivery/epics/21-load-cli-evidence/profile/data/samples.tsv), and the phase times are in [phases.txt](../delivery/epics/21-load-cli-evidence/profile/data/phases.txt).
+
+| Phase | Time |
+| --- | --- |
+| `just up`, first and second | 51 s and 43 s |
+| `scripts/tilt/run.sh ci`, first and second deploy, images cached | 227 s and 200 s |
+| `just smoke` | 72 s |
+| Submit stages at 900 to 10,000 entries, the variants, and the 100,000-entry call | 1,125 s for the 100,000-entry call, about 25 min in all |
+| 400-job burst, the stage timings of the simulate pod and the 8 jobs of 30 s | about 18 min |
+| `burst-2k`, 2,000 jobs to the end of `reconcile --wait` | 1,890 s (31 min 30 s) |
+| Reads of 2,000 jobs, five runs, and two runs of 600 | 37 s for each of 2,000 |
+| `just nuke`, first and second | 15 s and 12 s |
+| Cluster lock held, `flock` taken to released | 5,944 s (1 h 39 min) |
+
+| Resource | Figure |
+| --- | --- |
+| `MemAvailable` before `just up` | 17,018,248 kB |
+| `MemAvailable` minimum over the samples | 12,684,708 kB, so the cluster and the other sessions of the host took at most 4.3 GB beyond the start |
+| Node container memory (`docker stats`, sum of the `dsy-*` containers), peak | 6,484 MiB |
+| Node container CPU, sum, peak | 459 percent of one core |
+| Load average over one minute | maximum 7.56, mean 2.88 |
+| Local Docker volumes, `docker system df` | 6.00 GB at the start, 20.02 GB before the last nuke, back to 6.00 GB after it |
+| Images and build cache | images 97.69 GB to 101.4 GB, build cache 80.83 GB to 85.66 GB |
+| Host disk used (`df /`) | 368.28 GB before, 389.54 GB before the last nuke, 373.54 GB after it, which is 5.3 GB more than before, from the images and build cache that stay |
+
+The dispatch and simulate-worker pods of this session ran as copies with timers and at their stock limits, and the stock deployments were scaled to 0 while a copy ran, so the figures above include a second copy of each of them and no more.
+
+
 ## Bring up
 
 1. Check the host.

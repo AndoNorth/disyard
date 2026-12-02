@@ -1,0 +1,19 @@
+lock_taken 1796172263
+exit=0 just_up_s=51
+exit=0 tilt_s=227
+100k start 1796173214
+100k start 1796173228
+100k end 1796174375
+nuke1 exit=0 s=15
+up2 exit=0 s=43
+tilt2 exit=0 s=200
+sim400 start 1796174909
+sim400 submitted 1796174916
+start sim30 prep 1796175638
+sim30 start 1796175666
+sim30 end 1796175960
+burst start 1796175982
+burst submitted 1796176006
+burst end 1796177896
+nuke2 exit=0 s=12
+lock_released 1796178207

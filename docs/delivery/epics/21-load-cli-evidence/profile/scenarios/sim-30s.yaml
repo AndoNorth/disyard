@@ -1,0 +1,16 @@
+schema: urn:dsy:schema:load:1.0
+name: sim-30s
+seed: 14
+platform: ci
+tenants:
+  - {name: acme, shape: half-minute, job_class: short}
+shapes:
+  - name: half-minute
+    level: 1
+    workload: cpu_burn
+    chains: 1
+    aggregate: digest_list
+    nominal_duration_s: 30
+arrival: {kind: burst}
+jobs: 8
+verify: 0

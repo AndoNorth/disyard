@@ -1,0 +1,23 @@
+scripts/load-test.sh run /home/ando/workspace/firstmate/data/dsy-profile-api/scn/sub-2000.yaml --run-id sub2000b
+run sub2000b: 1 calls sent
+sub2000b client_wall_s=17.5 cpu_s=8.1 periods 177 throttled 142 throttled_s=2.8
+scripts/load-test.sh run /home/ando/workspace/firstmate/data/dsy-profile-api/scn/sub-10000.yaml --run-id sub10000a
+run sub10000a: 1 calls sent
+sub10000a client_wall_s=108.6 cpu_s=53.2 periods 1087 throttled 985 throttled_s=35.7
+scripts/load-test.sh run /home/ando/workspace/firstmate/data/dsy-profile-api/scn/sub-5000.yaml --run-id sub5000a
+run sub5000a: 1 calls sent
+sub5000a client_wall_s=55.8 cpu_s=27.1 periods 560 throttled 503 throttled_s=20.3
+scripts/load-test.sh run /home/ando/workspace/firstmate/data/dsy-profile-api/scn/sub-e2e-900.yaml --run-id sube2e900a
+run sube2e900a: 1 calls sent
+sube2e900a client_wall_s=19.2 cpu_s=6.9 periods 193 throttled 80 throttled_s=3.2
+scripts/load-test.sh run /home/ando/workspace/firstmate/data/dsy-profile-api/scn/sub-5000.yaml --run-id sub5000skip
+run sub5000skip: 1 calls sent
+sub5000skip client_wall_s=25.8 cpu_s=12.0 periods 260 throttled 199 throttled_s=8.0
+== cpu limit 2, skip-full on
+scripts/load-test.sh run /home/ando/workspace/firstmate/data/dsy-profile-api/scn/sub-5000.yaml --run-id sub5000skip2cpu
+run sub5000skip2cpu: 1 calls sent
+sub5000skip2cpu client_wall_s=13.2 cpu_s=9.3 periods 134 throttled 0 throttled_s=0.0
+== cpu limit 2, skip-full off (as shipped)
+scripts/load-test.sh run /home/ando/workspace/firstmate/data/dsy-profile-api/scn/sub-5000.yaml --run-id sub5000asis2cpu
+run sub5000asis2cpu: 1 calls sent
+sub5000asis2cpu client_wall_s=21.7 cpu_s=18.9 periods 218 throttled 0 throttled_s=0.0

@@ -89,6 +89,10 @@ None of them was fixed here.
 | #946: `aggregate` over 2,000 jobs exits 4 on `TOO_MANY_CALLS` | not run again | [logs/read-rate-2000-aggregate.txt](logs/read-rate-2000-aggregate.txt) |
 | #947: the observation after a scheduled pause reads `running` | yes: step 7 of both runs | [logs/step-7-pause-resume-ledger-excerpt.txt](logs/step-7-pause-resume-ledger-excerpt.txt) |
 
+## Profile of the slow findings
+
+[profile/](profile/README.md) holds the measured cause of #944, #945 and #939 from a fourth cluster session: the stages of the submit call at 2,000 to 100,000 entries, the stages of a simulate task, and the read rate of 2,000 jobs, with the raw timings.
+
 ## Observability export
 
 [obs/](obs/README.md) holds the Grafana Characterization, Throughput, Saturation and cluster-health screenshots over the session, the raw Prometheus range queries as JSON, and a Pyroscope flame graph of the dispatch API during the 100,000-entry call, with the time ranges and what they show.
