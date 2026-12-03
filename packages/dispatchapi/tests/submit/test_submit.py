@@ -152,6 +152,21 @@ def test_links_cost_statements_per_chunk_not_per_entry(make_submit, call, templa
     assert spent[0] == spent[1]
 
 
+def test_rows_and_events_cost_statements_per_chunk_not_per_entry(
+    make_submit, call, template, dispatch
+):
+    dispatch.cursor_factory = CountingCursor
+    submit = make_submit()
+    call(submit, [header(template, "warm"), entry(0)])
+    spent = []
+    for batch_key, count in (("few", 3), ("many", 90)):
+        CountingCursor.statements = 0
+        answers = call(submit, [header(template, batch_key), *map(entry, range(count))])
+        assert answers[-1]["summary"]["accepted"] == count
+        spent.append(CountingCursor.statements)
+    assert spent[0] == spent[1]
+
+
 def test_job_class_written_once(make_submit, call, template, db):
     answers = call(make_submit(), [header(template), entry(0), entry(1, job_class="long")])
     assert [a["outcome"] for a in answers[:-1]] == ["accepted", "accepted"]

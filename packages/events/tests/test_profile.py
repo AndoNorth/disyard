@@ -10,7 +10,7 @@ import yaml
 from dsy_events import EventTooLarge, SchemaInvalid, UnsupportedMajor, from_bytes, to_bytes
 from dsy_events.errors import EventError
 from dsy_events.models import ManifestReference
-from dsy_events.profile import CONTRACT_DIR
+from dsy_events.profile import CONTRACT_DIR, _contract_validator
 from jsonschema import Draft7Validator, validate
 
 ROOT = CONTRACT_DIR.parents[1]
@@ -150,3 +150,17 @@ def test_to_bytes_rejects_an_event_that_fails_the_profile():
     with pytest.raises(SchemaInvalid) as raised:
         to_bytes(event.model_copy(update={"time": "2026-10-30T12:00:00Z"}))
     assert raised.value.reason == "bad-time"
+
+
+def test_the_shipped_data_schema_is_built_once_and_still_checks_every_event():
+    event = from_bytes((CONTRACT_DIR / "vectors/accepted/valid/accepted.json").read_bytes())
+    to_bytes(event)
+    before = _contract_validator.cache_info()
+    for _ in range(3):
+        to_bytes(event)
+    after = _contract_validator.cache_info()
+    assert (after.misses, after.hits - before.hits) == (before.misses, 3)
+    bad = event.model_copy(update={"data": {**event.data, "batch_id": "not-a-uuid"}})
+    with pytest.raises(SchemaInvalid) as raised:
+        to_bytes(bad)
+    assert raised.value.reason == "bad-data"

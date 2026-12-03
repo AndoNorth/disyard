@@ -9,6 +9,7 @@ import pytest
 from dsy_jobstate import (
     ControlRequest,
     IllegalTransition,
+    InsertResult,
     JobNotFound,
     JobRow,
     Lost,
@@ -129,6 +130,66 @@ def test_a_duplicate_inside_one_batch_is_reported(conn):
     second = make_row(tenant=first.tenant, submission_key=first.submission_key)
     result = insert_accepted(conn, [first, second])
     assert result.inserted == [first.job_id] and result.duplicates[0].job_id == first.job_id
+
+
+class CountingCursor(psycopg.Cursor):
+    statements = 0
+
+    def execute(self, *args, **kwargs):
+        CountingCursor.statements += 1
+        return super().execute(*args, **kwargs)
+
+
+def test_insert_accepted_costs_statements_per_call_not_per_row(appdb):
+    spent = []
+    with psycopg.connect(appdb, autocommit=True, cursor_factory=CountingCursor) as counted:
+        for size in (3, 60):
+            CountingCursor.statements = 0
+            rows = [make_row() for _ in range(size)]
+            assert insert_accepted(counted, rows).inserted == [r.job_id for r in rows]
+            spent.append(CountingCursor.statements)
+            CountingCursor.statements = 0
+            assert len(insert_accepted(counted, rows).duplicates) == size
+            spent.append(CountingCursor.statements)
+    assert spent == [1, 2, 1, 2]
+
+
+def test_insert_accepted_keeps_the_order_of_a_mixed_batch(conn):
+    held = [make_row(fingerprint=str(n) * 64) for n in range(3)]
+    insert_accepted(conn, held)
+    fresh = [make_row() for _ in range(3)]
+    again = [
+        make_row(tenant=row.tenant, submission_key=row.submission_key, fingerprint="f" * 64)
+        for row in held
+    ]
+    batch = [again[2], fresh[0], again[0], fresh[1], again[1], fresh[2]]
+    result = insert_accepted(conn, batch)
+    assert result.inserted == [row.job_id for row in fresh]
+    assert [d.job_id for d in result.duplicates] == [held[2].job_id, held[0].job_id, held[1].job_id]
+    assert [d.fingerprint for d in result.duplicates] == ["2" * 64, "0" * 64, "1" * 64]
+
+
+def test_insert_accepted_of_no_rows_writes_nothing(conn):
+    assert insert_accepted(conn, []) == InsertResult([], [])
+
+
+def test_insert_accepted_round_trips_every_column_of_a_batch(conn):
+    rows = [
+        make_row(seed=n, parameters={"n": n, "nested": {"x": [n]}}, tracestate=f"v={n}")
+        for n in (0, 2**53 - 1)
+    ]
+    insert_accepted(conn, rows)
+    for row in rows:
+        stored = get_job(conn, row.job_id)
+        for name in (
+            "tenant",
+            "submission_key",
+            "seed",
+            "parameters",
+            "tracestate",
+            "manifest_ref",
+        ):
+            assert getattr(stored, name) == getattr(row, name)
 
 
 def test_nothing_is_committed_by_the_library(appdb):

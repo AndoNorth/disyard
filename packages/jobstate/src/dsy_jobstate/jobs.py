@@ -4,6 +4,7 @@ Every function takes an open connection and never commits, so the caller compose
 and its events in one transaction.
 """
 
+import json
 from dataclasses import dataclass
 from datetime import datetime
 from functools import cache
@@ -101,34 +102,56 @@ def status_vocabulary() -> Vocabulary:
     )
 
 
-def _params(row: JobRow) -> dict:
-    values = row.model_dump(include=set(INSERT_COLUMNS))
-    return {k: Jsonb(v) if k in JSON_COLUMNS else v for k, v in values.items()}
+# The array type that carries each insert column, and the type it is read back as in the select.
+ARRAY_TYPES = {"job_id": "uuid", "batch_id": "uuid", "seed": "bigint"}
+INSERT_ACCEPTED = (
+    f"INSERT INTO accepted_job ({', '.join(INSERT_COLUMNS)})"
+    f" SELECT {', '.join(f'{c}::jsonb' if c in JSON_COLUMNS else c for c in INSERT_COLUMNS)}"
+    f" FROM unnest({', '.join(f'%s::{ARRAY_TYPES.get(c, "text")}[]' for c in INSERT_COLUMNS)})"
+    f" AS rows({', '.join(INSERT_COLUMNS)})"
+    " ON CONFLICT (tenant, submission_key) DO NOTHING RETURNING job_id::text"
+)
+SELECT_EXISTING = (
+    "SELECT tenant, submission_key, job_id::text, status, fingerprint FROM accepted_job"
+    " WHERE (tenant, submission_key) IN (SELECT * FROM unnest(%s::text[], %s::text[]))"
+)
+
+
+def _column(rows: list[JobRow], name: str) -> list:
+    values = [row.model_dump(include={name})[name] for row in rows]
+    return [json.dumps(v) for v in values] if name in JSON_COLUMNS else values
 
 
 def insert_accepted(conn: Connection, rows: list[JobRow]) -> InsertResult:
-    """Inserts each row at `accepted` and reports each key that already exists."""
-    columns = ", ".join(INSERT_COLUMNS)
-    marks = ", ".join(f"%({name})s" for name in INSERT_COLUMNS)
-    sql = (
-        f"INSERT INTO accepted_job ({columns}) VALUES ({marks})"
-        " ON CONFLICT (tenant, submission_key) DO NOTHING RETURNING job_id::text"
-    )
+    """Inserts each row at `accepted` and reports each key that already exists.
+
+    The rows go in one statement and the rows that lost to an existing key are read in a second
+    one, so a call costs two round trips whatever its size. Both lists follow the order of `rows`,
+    and a row whose key an earlier row of the same call holds is a duplicate of that row.
+    """
+    if not rows:
+        return InsertResult([], [])
+    won = {
+        job_id
+        for (job_id,) in conn.execute(
+            INSERT_ACCEPTED, [_column(rows, name) for name in INSERT_COLUMNS]
+        ).fetchall()
+    }
     inserted: list[str] = []
-    duplicates: list[Duplicate] = []
-    with conn.cursor(row_factory=dict_row) as cur:
-        for row in rows:
-            cur.execute(sql, _params(row))
-            if won := cur.fetchone():
-                inserted.append(won["job_id"])
-                continue
-            cur.execute(
-                "SELECT job_id::text AS job_id, status, fingerprint FROM accepted_job"
-                " WHERE tenant = %s AND submission_key = %s",
-                (row.tenant, row.submission_key),
-            )
-            duplicates.append(Duplicate(**cur.fetchone()))
-    return InsertResult(inserted, duplicates)
+    lost: list[JobRow] = []
+    for row in rows:
+        if row.job_id in won:
+            won.discard(row.job_id)
+            inserted.append(row.job_id)
+        else:
+            lost.append(row)
+    if not lost:
+        return InsertResult(inserted, [])
+    found = conn.execute(
+        SELECT_EXISTING, [[r.tenant for r in lost], [r.submission_key for r in lost]]
+    ).fetchall()
+    held = {(tenant, key): Duplicate(*rest) for tenant, key, *rest in found}
+    return InsertResult(inserted, [held[(r.tenant, r.submission_key)] for r in lost])
 
 
 def _read(conn: Connection, job_id: str, lock: str) -> JobRow | None:
