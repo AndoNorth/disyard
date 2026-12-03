@@ -1,6 +1,7 @@
 """A read burst over the 25 connection slots the `ci` appdb started with: the pool as it was before
 this limit (as many idle connections as requests, kept for good) takes the slots that the next
-calls need, and the pool of the limits does not."""
+calls need, and the pool of the limits does not, nor does it open a connection for a read that finds
+its connections busy."""
 
 import math
 import threading
@@ -20,9 +21,9 @@ REFUSED = "remaining connection slots are reserved for roles with the SUPERUSER 
 SUBMIT_CALLS = Limits().calls_per_process
 
 
-def read_burst(pool: ReaderPool, readers: int) -> None:
-    """`readers` reads that are all in flight together, so each holds a connection of its own."""
-    together = threading.Barrier(readers)
+def read_burst(pool: ReaderPool, readers: int, together: int) -> None:
+    """`readers` reads, `together` of them in flight at a time, each holding a connection."""
+    together = threading.Barrier(together)
 
     def read(conn: psycopg.Connection) -> None:
         conn.execute("SELECT 1")
@@ -56,9 +57,16 @@ def refusals_of_a_submit_burst(logins: dict[str, str]) -> list[str]:
     return refused
 
 
-def pool_after_a_read_burst(logins: dict[str, str], pool_limits: dict) -> ReaderPool:
-    pool = ReaderPool(lambda: psycopg.connect(logins["reader"], autocommit=True), **pool_limits)
-    read_burst(pool, Limits().requests)
+def pool_after_a_read_burst(
+    logins: dict[str, str], pool_limits: dict, opened: list | None = None
+) -> ReaderPool:
+    def connect() -> psycopg.Connection:
+        if opened is not None:
+            opened.append(1)
+        return psycopg.connect(logins["reader"], autocommit=True)
+
+    pool = ReaderPool(connect, **pool_limits)
+    read_burst(pool, Limits().requests, pool_limits["size"])
     return pool
 
 
@@ -67,7 +75,7 @@ def test_the_database_has_the_slots_of_the_module(db):
 
 
 def test_a_pool_that_keeps_every_connection_for_good_starves_the_next_calls(logins):
-    pool = pool_after_a_read_burst(logins, {"idle_max": Limits().requests, "idle_s": math.inf})
+    pool = pool_after_a_read_burst(logins, {"size": Limits().requests, "idle_s": math.inf})
     try:
         refused = refusals_of_a_submit_burst(logins)
     finally:
@@ -79,7 +87,7 @@ def test_a_pool_that_keeps_every_connection_for_good_starves_the_next_calls(logi
 def test_the_pool_of_the_limits_leaves_the_slots_to_the_next_calls(logins):
     limits = Limits()
     pool = pool_after_a_read_burst(
-        logins, {"idle_max": limits.reader_idle_max, "idle_s": limits.reader_idle_s}
+        logins, {"size": limits.reader_connections, "idle_s": limits.reader_idle_s}
     )
     try:
         assert refusals_of_a_submit_burst(logins) == []
@@ -87,8 +95,17 @@ def test_the_pool_of_the_limits_leaves_the_slots_to_the_next_calls(logins):
         pool.close()
 
 
+def test_a_burst_over_the_size_opens_no_more_connections_than_the_size(logins):
+    opened: list = []
+    pool = pool_after_a_read_burst(logins, {"size": 4, "idle_s": math.inf}, opened)
+    try:
+        assert len(opened) == 4
+    finally:
+        pool.close()
+
+
 def test_the_idle_connections_are_gone_after_the_limit(logins, db):
-    pool = pool_after_a_read_burst(logins, {"idle_max": 4, "idle_s": 0.5})
+    pool = pool_after_a_read_burst(logins, {"size": 4, "idle_s": 0.5})
     try:
         assert backends_settle_at(db, 4)
         time.sleep(0.6)

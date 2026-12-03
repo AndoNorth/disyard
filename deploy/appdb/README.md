@@ -14,7 +14,7 @@ The proof of concept accepts that license, and telemetry is off by setting (`tim
 Requests and limits and the 4,096 MiB volume claim come from `docs/delivery/spikes/S8/state-footprint.md`, except the CPU limit of 2 cores: one core throttled the pod in 99 percent of its periods under 53 job reads per second (`docs/delivery/epics/21-load-cli-evidence/profile/README.md`).
 `shared_buffers` and `max_connections` are set explicitly, because the image tunes itself to the container limit only on the first start of an empty volume.
 `connections.yaml` holds `max_connections` with the slots each client of the database takes at its peak, and the dispatch API's test checks that they fit with headroom.
-The dispatch API holds its idle reader connections to a few and closes them after a few seconds (`reader_idle_max` and `reader_idle_s` of its limits), so a read burst does not leave the slots to the pool.
+The dispatch API holds a few reader connections at most, a read above that count waits for one, and it closes an idle one after a few seconds (`reader_connections` and `reader_idle_s` of its limits), so a read burst neither leaves the slots to the pool nor opens a connection for each read.
 The volume lives on the host data directory of the preset, so it survives `just down` and is removed by `just nuke`.
 
 ## Credential

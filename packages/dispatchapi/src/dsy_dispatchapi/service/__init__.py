@@ -201,7 +201,9 @@ class Service:
         self.reconciler = Reconciler(self.publisher)
         self.retrier = Retrier(config.control_dsn, config.reader_dsn, gateway)
         self.readers = ReaderPool(
-            lambda: self.connect("reader"), self.limits.reader_idle_max, self.limits.reader_idle_s
+            lambda: self.connect("reader"),
+            self.limits.reader_connections,
+            self.limits.reader_idle_s,
         )
         self.servers = {
             listener: _Server(address, _handler(self, listener))

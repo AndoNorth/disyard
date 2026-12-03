@@ -1,5 +1,6 @@
 """The reader pool over stand-in connections: those it opens, keeps and drops."""
 
+import threading
 from types import SimpleNamespace
 
 import psycopg
@@ -44,7 +45,7 @@ def pool(opened, clock):
         opened.append(Conn())
         return opened[-1]
 
-    return ReaderPool(connect, idle_max=2, idle_s=IDLE_S, clock=clock)
+    return ReaderPool(connect, size=2, idle_s=IDLE_S, clock=clock)
 
 
 def test_sequential_reads_share_one_connection(pool, opened):
@@ -52,13 +53,42 @@ def test_sequential_reads_share_one_connection(pool, opened):
     assert len(opened) == 1
 
 
-def test_reads_in_flight_each_hold_a_connection_and_the_idle_ones_are_capped(pool, opened):
-    def nested(depth):
-        return pool.run(lambda conn: (conn, nested(depth - 1) if depth else None))
+def test_a_read_above_the_size_waits_for_a_connection_instead_of_opening_one(pool, opened):
+    holding, release, third_started = threading.Barrier(3), threading.Event(), threading.Event()
 
-    nested(3)
-    assert len(opened) == 4
-    assert [conn.closed for conn in opened].count(False) == 2
+    def hold(conn):
+        holding.wait(timeout=5)
+        release.wait(timeout=5)
+
+    def third(conn):
+        third_started.set()
+
+    held = [threading.Thread(target=pool.run, args=(hold,)) for _ in range(2)]
+    for thread in held:
+        thread.start()
+    holding.wait(timeout=5)
+    waiting = threading.Thread(target=pool.run, args=(third,))
+    waiting.start()
+    assert not third_started.wait(timeout=0.2)
+    assert len(opened) == 2
+    release.set()
+    for thread in (*held, waiting):
+        thread.join(timeout=5)
+    assert third_started.is_set()
+    assert len(opened) == 2 and not any(conn.closed for conn in opened)
+
+
+def test_many_reads_in_flight_share_the_connections_of_the_size(pool, opened):
+    def read(conn):
+        threading.Event().wait(0.005)
+
+    threads = [threading.Thread(target=pool.run, args=(read,)) for _ in range(12 * 5)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=10)
+    assert 0 < len(opened) <= 2
+    assert not any(conn.closed for conn in opened)
 
 
 def test_a_read_that_raises_keeps_a_healthy_connection(pool, opened):

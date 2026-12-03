@@ -13,7 +13,7 @@ def test_defaults_are_the_contract_limits():
         calls_per_tenant=2,
         calls_per_process=4,
         requests=16,
-        reader_idle_max=4,
+        reader_connections=4,
         reader_idle_s=10.0,
         idle_timeout_s=60.0,
         write_timeout_s=60.0,
