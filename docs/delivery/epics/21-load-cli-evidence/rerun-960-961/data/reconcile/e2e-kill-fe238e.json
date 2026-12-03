@@ -1,0 +1,18 @@
+{
+  "run_id": "e2e-kill-fe238e",
+  "counts": {
+    "completed": 66,
+    "failed_expected": 0,
+    "stopped_expected": 0,
+    "paused_expected": 0,
+    "rejected_expected": 0,
+    "in_progress": 19934,
+    "stuck": 0,
+    "unexpected": 0,
+    "lost": 0,
+    "duplicated": 0,
+    "unknown": 0
+  },
+  "oldest_in_progress_s": 94.67552971839905,
+  "non_clean": []
+}

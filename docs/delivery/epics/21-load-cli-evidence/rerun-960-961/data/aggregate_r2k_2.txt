@@ -1,0 +1,3 @@
+scripts/load-test.sh aggregate r2k
+read 2000 jobs in 3.44 s with at most 12 in flight: 581.0 reads/s, so 100000 results take about 2.9 min
+aggregate job 6e6040ba-2b22-5fd9-a79f-97e71aee2574 duplicate: 2000 jobs, index f331ba622fef70162ae93faffde8ae7125b9c0cfbc25ba42668950a10b113417

@@ -1,0 +1,28 @@
+"""usage: pgchart.py SESSION_DIR OUT_SVG - appdb client connections over time, from pg-connections.tsv."""
+import collections, sys
+S, OUT = sys.argv[1], sys.argv[2]
+tot, rd, by = collections.defaultdict(int), collections.defaultdict(int), collections.defaultdict(lambda: collections.defaultdict(int))
+for l in list(open(S + "/pg-connections.tsv"))[1:]:
+    e, u, st, c = l.rstrip("\n").split("\t"); e = int(e); c = int(c)
+    tot[e] += c; by[e][u] += c
+    if u == "dispatch_reader": rd[e] += c
+es = sorted(tot)
+t0, t1 = es[0], es[-1]
+W, H, L, B, T = 1000, 360, 60, 40, 30
+def x(e): return L + (e - t0) / (t1 - t0) * (W - L - 10)
+def y(v): return H - B - v / 100 * (H - B - T)
+def path(d): return "M" + " L".join(f"{x(e):.1f},{y(d.get(e, 0)):.1f}" for e in es)
+phases = {"burst-2k": (1796247928, 1796254399), "module": (1796254426, 1796260211), "100k reads": (1796260213, 1796260408)}
+o = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" font-family="sans-serif" font-size="12">',
+     f'<rect width="{W}" height="{H}" fill="#fff"/>']
+for g in (0, 25, 50, 75, 100):
+    o.append(f'<line x1="{L}" x2="{W-10}" y1="{y(g):.1f}" y2="{y(g):.1f}" stroke="#ddd"/><text x="{L-6}" y="{y(g)+4:.1f}" text-anchor="end">{g}</text>')
+o.append(f'<line x1="{L}" x2="{W-10}" y1="{y(100):.1f}" y2="{y(100):.1f}" stroke="#c0392b" stroke-width="2"/><text x="{L+4}" y="{y(100)-5:.1f}" fill="#c0392b">max_connections 100 (25 before)</text>')
+o.append(f'<line x1="{L}" x2="{W-10}" y1="{y(25):.1f}" y2="{y(25):.1f}" stroke="#e67e22" stroke-dasharray="6 4"/>')
+for n, (a, b) in phases.items():
+    o.append(f'<rect x="{x(a):.1f}" y="{T}" width="{x(b)-x(a):.1f}" height="{H-B-T}" fill="#3498db" opacity="0.06"/><text x="{x(a)+4:.1f}" y="{T+14}" fill="#2c3e50">{n}</text>')
+o.append(f'<path d="{path(tot)}" fill="none" stroke="#2c3e50" stroke-width="1.5"/><path d="{path(rd)}" fill="none" stroke="#27ae60" stroke-width="1.5"/>')
+o.append(f'<text x="{L}" y="{H-8}" fill="#2c3e50">total client connections (dark), dispatch_reader (green); {len(es)} samples every 10 s, {(t1-t0)/3600:.1f} h; peak total {max(tot.values())}, peak dispatch_reader {max(rd.values())}</text>')
+o.append("</svg>")
+open(OUT, "w").write("\n".join(o))
+print("peak total", max(tot.values()), "peak reader", max(rd.values()), "samples", len(es))

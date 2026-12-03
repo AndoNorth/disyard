@@ -1,0 +1,17 @@
+{
+  "run_id": "e2e-maxload-4bd184",
+  "counts": {
+    "completed": 4,
+    "failed_expected": 0,
+    "stopped_expected": 2614,
+    "paused_expected": 0,
+    "rejected_expected": 0,
+    "in_progress": 0,
+    "stuck": 0,
+    "unexpected": 0,
+    "lost": 0,
+    "duplicated": 0,
+    "unknown": 0
+  },
+  "non_clean": []
+}

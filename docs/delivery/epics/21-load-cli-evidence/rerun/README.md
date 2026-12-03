@@ -1,5 +1,7 @@
 # Re-measurement after the six speed fixes
 
+The three failed steps and the evicted simulate pod of this session were measured again after #960 and #961 in [rerun-960-961/](../rerun-960-961/README.md): all 13 steps pass and no pod is evicted.
+
 One cluster session on 2026-12-02 (`DSY_OBS=on`, preset `ci`, commit `197b51cb` of `main`, which holds the six changes #951 to #956) measured again what [the profile](../profile/README.md) measured before: the 100,000-entry call (#944), the drain of the simulate pool and the `mixed` preset (#945) and the reads of an aggregate-only job (#939), and it added the aggregate over 2,000 jobs (#946) and the observation after a pause (#947).
 The session changed no product code and ran no instrumented copy of a pod, so it has the wall times and the pod counters of the stock deployments, and not the per-stage split of the profile.
 The host is the same class as before (AMD Ryzen 5 7500F, 8 logical CPUs in WSL2, MemTotal 20,002 MiB) and is shared with other agent sessions.
