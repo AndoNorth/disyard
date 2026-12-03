@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Fails on a relative link in tracked Markdown whose target file or heading anchor does not exist. Links in code spans and fences are ignored.
+# The glossary is also held to its code spans: one that names a file path (a slash or a known extension, no placeholder) must exist from the repository root.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -18,6 +19,8 @@ markdown | python3 -c '
 import os, re, sys
 
 link = re.compile(r"\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
+span = re.compile(r"`([^`]+)`")
+repo_path = re.compile(r"[\w.-]+(?:/[\w.-]*)+|[\w-]+(?:\.[\w-]+)*\.(?:md|yaml|yml|json|sh|py|just|drawio|toml|svg)")
 dead = 0
 
 def slugs(path):
@@ -40,6 +43,11 @@ for path in sys.stdin.read().split("\0"):
             continue
         if fenced:
             continue
+        if path == "docs/glossary.md":
+            for token in span.findall(line):
+                if repo_path.fullmatch(token) and not os.path.exists(token):
+                    print(f"{path}:{n}: dead path {token}")
+                    dead += 1
         for target in link.findall(re.sub(r"`[^`]*`", "", line)):
             if re.match(r"[a-z][a-z0-9+.-]*:", target):
                 continue

@@ -11,6 +11,7 @@ Detail: docs/architecture/.
 ## Where to look
 | Need | Go to |
 |------|-------|
+| What a project term means, and which source owns it | [docs/glossary.md](docs/glossary.md) |
 | Why the system has this shape | docs/architecture/ (draw.io diagrams today, a note per area is added as each domain executes) |
 | How to run and test | docs/dev-setup.md |
 | What a domain must deliver, and how delivery is run | the Delivery section below |
