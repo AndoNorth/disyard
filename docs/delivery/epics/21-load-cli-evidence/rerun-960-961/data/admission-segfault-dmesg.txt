@@ -1,0 +1,2 @@
+[380478.595531] python[3587234]: segfault at 278 ip 00007ab5768795d4 sp 00007ffc3503dc60 error 4 in cproton_ffi.abi3.so[7ab576867000+71000] likely on CPU 4 (core 2, socket 0)
+[380478.598941] WSL (4087661 - CaptureCrash): Capturing crash for pid: 1, executable: !usr!local!bin!python3.13, signal: 11, port: 50005

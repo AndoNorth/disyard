@@ -1,0 +1,13 @@
+scripts/smoke.sh
+ok cluster-verify ci: 10 ok, 0 failed, 17 s
+ok api dispatch and control /readyz ready
+ok broker 0 dead letters before the job
+ok temporal namespace dsy, build 6de77d43 current (made current), deployed 6de77d43
+ok placement 3 pools
+ok job-submit accepted 0b36b88f-54ca-5f0c-9661-76dcf4a1752c
+ok job-run succeeded, build ran (attempt 1)
+ok job-result echo result matches, digest: dcd1c83a029e0547
+ok job-aggregate summary present and matching
+ok dead-letters 0, no rise
+ok telemetry: 4 scrape jobs up, logs of 6 services, trace of 3 services, 8 profiles
+smoke ci: 11 ok, 0 failed, 0 skipped, 74 s

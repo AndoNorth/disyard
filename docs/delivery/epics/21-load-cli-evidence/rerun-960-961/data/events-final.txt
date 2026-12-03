@@ -1,0 +1,6 @@
+NAMESPACE     LAST SEEN   TYPE      REASON             OBJECT                              MESSAGE
+dsy-control   30m         Normal    Pulled             pod/admission-779d67dd6d-bvt8v      Container image "localhost:5001/dsy-admission:tilt-6f6d05590a732ed0" already present on machine and can be accessed by the pod
+dsy-control   30m         Normal    Created            pod/admission-779d67dd6d-bvt8v      Container created
+dsy-control   30m         Normal    Started            pod/admission-779d67dd6d-bvt8v      Container started
+dsy-obs       92s         Warning   Unhealthy          pod/state-inputs-58b4c46854-tx4gp   Readiness probe failed: command timed out: "test -e /tmp/dsy-ready" timed out after 1s
+kube-system   7s          Warning   FailedScheduling   pod/coredns-7d764666f9-w72x9        0/6 nodes are available: 1 Insufficient cpu, 5 node(s) had untolerated taint(s). no new claims to deallocate, preemption: 0/6 nodes are available: 1 Insufficient cpu, 5 Preemption is not helpful for scheduling.
