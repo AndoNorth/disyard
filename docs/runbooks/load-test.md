@@ -55,6 +55,7 @@ The same file and seed print the same hash, and the hash of each preset is recor
 Sizes follow the throughput of the `ci` simulate pool, which does 1 s of task per second when warm, see [the profile](../delivery/epics/21-load-cli-evidence/profile/README.md#2-the-simulate-pool-945), and not capacity figures.
 `burst-2k` and `mixed` are sized to the wall time per job of the [re-measurement](../delivery/epics/21-load-cli-evidence/rerun/README.md) on a fresh cluster with the pool at 250m, which holds cold module caches and warm-ups, with a margin of a quarter.
 A later cluster run, for instance after the fix of the simulate pool's module cache, may allow larger sizes, and then the job counts and the stated times change together.
+The [re-measurement at `8ea4e18a`](../delivery/epics/21-load-cli-evidence/rerun-962-970/README.md#sizes-that-the-measured-time-per-job-suggests) measured 1.17 s per `burst-2k` job and 52 s per `mixed` job, and lists the sizes that follow from them.
 
 | Preset | What it sends | `verify` | Use it to |
 | --- | --- | --- | --- |

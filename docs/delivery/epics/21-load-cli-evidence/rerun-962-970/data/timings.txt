@@ -1,0 +1,10 @@
+just_up exit=0 wall_s=54.0 start=1796305843 end=1796305897
+tilt exit=0 wall_s=224.0 start=1796305897 end=1796306121
+cluster_verify exit=0 wall_s=18.0 start=1796306121 end=1796306139
+smoke exit=0 wall_s=77.2 start=1796306139 end=1796306217
+burst_run exit=0 wall_s=16.4 start=1796306217 end=1796306233
+burst_reconcile exit=0 wall_s=2337.2 start=1796306233 end=1796308571
+aggregate_r2k_1 exit=0 wall_s=6.0 start=1796308572 end=1796308578
+aggregate_r2k_2 exit=0 wall_s=5.4 start=1796308578 end=1796308583
+pytest exit=0
+nuke exit=0 wall_s=16.2 start=1796313878 end=1796313894

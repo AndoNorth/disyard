@@ -1,0 +1,2 @@
+scripts/load-test.sh run <session>/burst-2k-2000.yaml --run-id r2k
+run r2k: 1 calls sent

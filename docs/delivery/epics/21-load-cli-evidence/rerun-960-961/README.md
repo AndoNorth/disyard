@@ -7,6 +7,7 @@ It is the same host class as before (AMD Ryzen 5 7500F, 8 logical CPUs in WSL2, 
 Every figure is one measurement of that one session.
 Three later changes on `main` are not in the measurement: #962 (a compile that lost the cache race takes the winner's component), #963 (the `burst-2k` and `mixed` presets resized) and #964 (one statement per object when a chunk links its objects).
 The figures here are therefore the baseline for them.
+They were measured in [rerun-962-970/](../rerun-962-970/README.md).
 
 ## Result in short
 

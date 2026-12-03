@@ -103,6 +103,10 @@ The fixes came later, and [the re-measurement](rerun/README.md) records what eac
 [rerun-960-961/](rerun-960-961/README.md) holds a sixth cluster session on `main` with #960 and #961: all 13 steps of the cluster module pass (1 h 36 min), with no refusal of a connection slot and a peak of 15 of 100 connections; no pod was evicted and the scratch volume peaked at 541 MiB; `burst-2k` still drains in 6,470 s, `mixed` in 2,279 s, the 100,000-entry call is accepted in 307 s and the 100,000 reads take 194 s.
 It also records an admission pod crash (#965) and a higher database CPU per read (#966).
 
+## Re-measurement after the lost-race compile, the batched submit and the reader pool queue
+
+[rerun-962-970/](rerun-962-970/README.md) holds a seventh cluster session on `main` at `8ea4e18a` with #962, #964, #968, #969 and #970: all 13 steps of the cluster module pass (1 h 14 min), `burst-2k` at its original 2,000 jobs drains in 2,337 s with one warm-up and one component run by the simulate pod, the 100,000-entry call is accepted in 162 s, the 100,000 reads take 170 s with 0.43 ms of database CPU per read on a quiet cluster, and no pod restarted in the module and the reads.
+
 ## Observability export
 
 [obs/](obs/README.md) holds the Grafana Characterization, Throughput, Saturation and cluster-health screenshots over the session, the raw Prometheus range queries as JSON, and a Pyroscope flame graph of the dispatch API during the 100,000-entry call, with the time ranges and what they show.

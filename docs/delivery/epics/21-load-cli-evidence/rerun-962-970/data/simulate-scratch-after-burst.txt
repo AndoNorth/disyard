@@ -1,0 +1,15 @@
+24	/var/dsy
+/var/dsy
+/var/dsy/home
+/var/dsy/tmp
+/var/dsy/cache
+/var/dsy/cache/uv
+/var/dsy/modules
+/var/dsy/modules/warm
+/var/dsy/modules/warm/3362c47ba180dd3d3b819d1ed5d35fcc462284f087849ab511b84ac42557e80c
+/var/dsy/modules/warm/b4c6a498c2de9592d3b271806fb7893badb87822087e265aa566e3676c8be91d
+/var/dsy/modules/wasmtime
+/var/dsy/modules/wasmtime/.cleanup.wip-118
+/var/dsy/modules/wasmtime/modules
+/var/dsy/modules/cache.toml
+/var/dsy/ready
