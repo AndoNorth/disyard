@@ -47,6 +47,21 @@ def known_versions(name: str, schemas_dir: Traversable | None = None) -> list[tu
     return sorted(pairs)
 
 
+@cache
+def _contract_versions(name: str) -> list[tuple[int, int]]:
+    return known_versions(name)
+
+
+@cache
+def _contract_validator(name: str, major: int, minor: int, loosen: bool):
+    """The validator of a data schema of the shipped contract, read and built once, because the
+    files do not change while the process runs."""
+    schema = json.loads((CONTRACT / "schemas" / name / f"{major}.{minor}.json").read_text())
+    if loosen:
+        schema = _loosen(schema)
+    return validator_for(schema)(schema)
+
+
 def _reason(error) -> str:
     if error.validator == "required":
         missing = [key for key in error.validator_value if key not in error.instance]
@@ -102,8 +117,9 @@ def check_event(event: Any, schemas_dir: Traversable | None = None) -> tuple[str
         raise SchemaInvalid("bad-dataschema", event["dataschema"])
     name, major = kind["name"], int(kind["major"])
 
+    shipped = schemas_dir is None
     schemas_dir = schemas_dir or CONTRACT / "schemas"
-    versions = known_versions(name, schemas_dir)
+    versions = _contract_versions(name) if shipped else known_versions(name, schemas_dir)
     if not versions:
         raise SchemaInvalid("unknown-type", event["type"])
     if major not in {m for m, _ in versions}:
@@ -127,12 +143,17 @@ def check_event(event: Any, schemas_dir: Traversable | None = None) -> tuple[str
     known = (major, minor) in versions
     if not known:
         minor = max(m for ma, m in versions if ma == major)
-    schema = json.loads((schemas_dir / name / f"{major}.{minor}.json").read_text())
-    if not known:
-        schema = _loosen(schema)
-    cls = validator_for(schema)
+    if shipped:
+        data_validator = _contract_validator(name, major, minor, not known)
+    else:
+        schema = json.loads((schemas_dir / name / f"{major}.{minor}.json").read_text())
+        if not known:
+            schema = _loosen(schema)
+        data_validator = validator_for(schema)(schema)
     error = next(
-        iter(sorted(cls(schema).iter_errors(event["data"]), key=lambda e: list(map(str, e.path)))),
+        iter(
+            sorted(data_validator.iter_errors(event["data"]), key=lambda e: list(map(str, e.path)))
+        ),
         None,
     )
     if error:
