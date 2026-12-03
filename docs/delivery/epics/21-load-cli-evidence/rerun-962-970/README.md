@@ -87,7 +87,7 @@ The simulate log holds 15 task ends in the window, with a median of 34.2 s and a
 ### Sizes that the measured time per job suggests
 
 The presets were not changed by this session.
-The times below are the measured time per job plus the margin of a quarter that [the runbook](../../../runbooks/load-test.md#the-presets) uses.
+The times below are the measured time per job plus the margin of a quarter that [the runbook](../../../../runbooks/load-test.md#the-presets) uses.
 
 | Preset | Measured | Now | Size for about 30 min | Size for the original 2,000 jobs |
 | --- | --- | --- | --- | --- |
