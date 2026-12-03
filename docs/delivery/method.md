@@ -2,6 +2,7 @@
 
 How Disyard epics are delivered one at a time.
 Every epic goes through four steps: prepare, build, verify, close.
+The terms used here and in the epic specs are defined in the [glossary](../glossary.md).
 Prepare produces one file, the epic breakdown spec (`docs/delivery/epics/NN-<slug>.md`).
 The captain reviews that file once, and that review is the alignment step for the domain.
 Lane issues are filed on GitHub only after approval, and the other lanes start only after lane 0 is merged.
