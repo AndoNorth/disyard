@@ -1,0 +1,32 @@
+NS                   NAME                       REPL   CPU_REQ   CPU_LIM   MEM_LIM
+dsy-control          admission                  1      50m       250m      128Mi
+dsy-control          dispatch                   1      100m      2         256Mi
+dsy-control          dummy-control              1      10m       50m       16Mi
+dsy-control          placement                  1      50m       250m      128Mi
+dsy-control          workflow-worker-8ea4e18a   1      250m      500m      256Mi
+dsy-infra            dummy-infra                1      10m       50m       16Mi
+dsy-infra            mirror                     1      10m       50m       32Mi
+dsy-infra            temporal-frontend          1      200m      200m      192Mi
+dsy-infra            temporal-history           1      450m      450m      576Mi
+dsy-infra            temporal-matching          1      200m      200m      128Mi
+dsy-infra            temporal-web               1      50m       50m       64Mi
+dsy-infra            temporal-worker            1      150m      150m      128Mi
+dsy-obs              collector                  1      50m       50m       160Mi
+dsy-obs              grafana                    1      100m      100m      512Mi
+dsy-obs              kube-state-metrics         1      20m       20m       64Mi
+dsy-obs              loki                       1      100m      100m      256Mi
+dsy-obs              prometheus                 1      100m      100m      640Mi
+dsy-obs              pyroscope                  1      100m      100m      256Mi
+dsy-obs              state-inputs               1      20m       20m       96Mi
+dsy-obs              tempo                      1      200m      200m      1Gi
+dsy-workers          aggregate-worker           1      1         1         1Gi
+dsy-workers          compile-worker             1      1         1         1Gi
+dsy-workers          dummy-workers              1      10m       50m       16Mi
+dsy-workers          simulate-worker            1      250m      250m      512Mi
+kube-system          coredns                    2      100m      <none>    170Mi
+local-path-storage   local-path-provisioner     1      <none>    <none>    <none>
+NS          NAME          CPU_LIM
+dsy-infra   appdb         2
+dsy-infra   objectstore   300m
+dsy-infra   rabbitmq      500m
+dsy-infra   temporaldb    450m

@@ -1,0 +1,2 @@
+Filesystem      1K-blocks      Used Available Use% Mounted on
+/dev/sdd       1055762868 401611448 600447948  41% /

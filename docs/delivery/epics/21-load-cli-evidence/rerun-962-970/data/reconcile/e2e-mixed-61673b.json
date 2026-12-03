@@ -1,0 +1,17 @@
+{
+  "run_id": "e2e-mixed-61673b",
+  "counts": {
+    "completed": 14,
+    "failed_expected": 3,
+    "stopped_expected": 3,
+    "paused_expected": 0,
+    "rejected_expected": 0,
+    "in_progress": 0,
+    "stuck": 0,
+    "unexpected": 0,
+    "lost": 0,
+    "duplicated": 0,
+    "unknown": 0
+  },
+  "non_clean": []
+}

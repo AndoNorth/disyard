@@ -1,0 +1,3 @@
+burst2k tasks 2000 tasks>=34.6s 1 sum slow s 45 max 45.0 median 1.1
+mixed(step6) tasks 15 tasks>=34.6s 7 sum slow s 656 max 197.5 median 34.2
+all tasks 3134 tasks>=34.6s 18 sum slow s 1494 max 273.4 median 1.1

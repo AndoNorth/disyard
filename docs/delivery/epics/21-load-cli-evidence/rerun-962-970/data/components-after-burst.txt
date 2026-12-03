@@ -1,0 +1,18 @@
+-- artifacts by kind (live)
+build-info|135|135
+compile-cache|2|0
+component|135|135
+index|2001|2001
+log-tail|4137|25
+manifest|2|2
+result|2001|2001
+source|2|2
+summary|2001|2001
+-- compile-cache entries, distinct wasm
+2|2
+-- components used by jobs (artifact_use), distinct components / jobs
+135|2001
+-- components linked by compile-cache wasm_uri
+2
+-- distinct sources
+2
