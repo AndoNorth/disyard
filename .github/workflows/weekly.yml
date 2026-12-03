@@ -196,6 +196,33 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+  # Atheris on the validator of job documents, the one parser of untrusted input.
+  # A crash fails the job and uploads its input.
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa  # v23
+      - name: Restore the uv cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6
+        with:
+          path: ~/.cache/uv
+          key: uv-test-${{ hashFiles('uv.lock') }}
+          restore-keys: uv-test-
+      - name: Fuzz the job document validator
+        env:
+          FUZZ_WORK: ${{ runner.temp }}/fuzz
+        run: nix develop -c scripts/fuzz.sh 900
+      - name: Upload the crashing inputs
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
+        with:
+          name: fuzz-findings
+          path: ${{ runner.temp }}/fuzz/findings
+          if-no-files-found: warn
+          retention-days: 30
+
   shards:
     runs-on: ubuntu-latest
     timeout-minutes: 5
