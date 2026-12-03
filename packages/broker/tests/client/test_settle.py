@@ -29,9 +29,9 @@ class Recorded:
 
 
 def settle_with(kind: type[client.Delivery], call: str) -> Recorded:
-    connection = SimpleNamespace(_call=lambda fn: fn())
-    consumer = SimpleNamespace(_connection=connection, queue=INTAKE)
     recorded = Recorded()
+    connection = SimpleNamespace(_call=lambda fn: fn(), _held={0: recorded}, _hold=lambda _: 0)
+    consumer = SimpleNamespace(_connection=connection, queue=INTAKE)
     delivery = kind(consumer, recorded, Message(body=b"{}", inferred=True).encode())
     getattr(delivery, call)(*ARGS.get(call, ()))
     assert recorded.settled, f"{call} did not settle"

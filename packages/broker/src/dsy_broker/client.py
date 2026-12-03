@@ -1,12 +1,16 @@
 """The broker client: a blocking API over one proton Container thread per connection, for the
 publisher and the consumer of the intake queues and for the browse of the dead-letter queue.
 
-Calls from other threads are injected into the container thread and wait on a future. A receiver
+Calls from other threads are injected into the container thread and wait on a future. proton counts
+references without atomics, and a Python wrapper releases its object in whichever thread drops the
+last reference, so a wrapper is held by the connection and released in the container thread, and a
+caller holds only a token. A receiver
 starts at credit 0 and gets credit only from a pull or a drain, and a connection never reconnects
 by itself: after a lost connection every call raises BrokerUnavailable, and the caller connects
 again.
 """
 
+import itertools
 import re
 import threading
 import uuid
@@ -68,7 +72,7 @@ class Delivery:
 
     def __init__(self, consumer: "Consumer", disposition: Disposition, raw: bytes):
         self._connection = consumer._connection
-        self._disposition = disposition
+        self._token = self._connection._hold(disposition)
         self._settled = False
         message = Message()
         message.decode(raw)
@@ -120,14 +124,15 @@ class Delivery:
             raise RuntimeError("the delivery is already settled")
 
         def settle():
-            local = self._disposition.local
+            disposition = self._connection._held.pop(self._token)
+            local = disposition.local
             if outcome == Disposition.MODIFIED:
                 local.failed = failed
                 local.undeliverable = undeliverable
                 if annotations:
                     local.annotations = {symbol(k): v for k, v in annotations.items()}
-            self._disposition.update(outcome)
-            self._disposition.settle()
+            disposition.update(outcome)
+            disposition.settle()
 
         self._connection._call(settle)
         self._settled = True
@@ -245,6 +250,10 @@ class Connection(Handler):
         self._outcomes: dict[object, Future] = {}
         self._sender_errors: dict[object, Future] = {}
         self._consumers: dict[object, Consumer] = {}
+        # The proton deliveries that consumers got and have not settled, by token, touched only in
+        # the container thread.
+        self._held: dict[int, Disposition] = {}
+        self._tokens = itertools.count()
         self._opened: Future = Future()
         self._container = Container(self)
         self._container.selectable(self._injector)
@@ -336,6 +345,11 @@ class Connection(Handler):
             allow_insecure_mechs=True,
             reconnect=False,
         )
+
+    def _hold(self, disposition: Disposition) -> int:
+        token = next(self._tokens)
+        self._held[token] = disposition
+        return token
 
     def _create_receiver(self, consumer: Consumer, address: str):
         link = self._container.create_receiver(self._connection, address, name=str(uuid.uuid4()))

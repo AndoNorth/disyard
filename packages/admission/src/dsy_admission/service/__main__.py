@@ -3,6 +3,7 @@ Exit 2 when a variable is missing or refused, and 1 when the tenancy profile is 
 the ready file exists."""
 
 import asyncio
+import faulthandler
 import os
 import sys
 from pathlib import Path
@@ -16,6 +17,9 @@ from . import READY_ENV, Config, leave, serve
 
 
 def main() -> int:
+    # A crash in a native extension leaves no Python traceback, so this puts every thread's stack
+    # in the log.
+    faulthandler.enable()
     setup("admission")
     path = os.environ.get(READY_ENV)
     ready_path = Path(path) if path else None
