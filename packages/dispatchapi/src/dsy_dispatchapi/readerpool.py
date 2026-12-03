@@ -1,11 +1,12 @@
-"""The idle connections of the reader login, kept between the read routes.
+"""The connections of the reader login, kept between the read routes.
 
-A connection costs the database a process start, which at the rate of an aggregate-only job's reads
-is most of the CPU of a read. Reads set no session state and run in autocommit, so a connection
-that answered one is as good for the next.
+A connection costs the database a process start, which is worth many reads of CPU. Reads set no
+session state and run in autocommit, so a connection that answered one is as good for the next.
 
-The database has a fixed count of connection slots that every service shares, so the pool keeps few
-idle connections and closes each after `idle_s` without a read.
+The database has a fixed count of connection slots that every service shares, so the pool holds at
+most `size` connections, busy and idle together, and a read that finds all of them busy waits for
+one instead of opening one that its release would close. It closes each idle connection after
+`idle_s` without a read.
 """
 
 import threading
@@ -23,21 +24,25 @@ class ReaderPool:
     def __init__(
         self,
         connect: Callable[[], psycopg.Connection],
-        idle_max: int,
+        size: int,
         idle_s: float,
         clock: Callable[[], float] = time.monotonic,
     ):
         self._connect = connect
-        self._idle_max = idle_max
+        self._slots = threading.BoundedSemaphore(size)
         self._idle_s = idle_s
         self._clock = clock
         self._idle: list[tuple[psycopg.Connection, float]] = []
         self._lock = threading.Lock()
 
     def run(self, read: Callable[[psycopg.Connection], T]) -> T:
-        """The result of `read` over an idle connection, or over a new one when none is idle. A read
-        that finds its idle connection gone, as after a restart of the database, runs once more on
-        a new connection."""
+        """The result of `read` over an idle connection, or over a new one when none is idle, once
+        fewer than `size` reads are in flight. A read that finds its idle connection gone, as after
+        a restart of the database, runs once more on a new connection."""
+        with self._slots:
+            return self._run(read)
+
+    def _run(self, read: Callable[[psycopg.Connection], T]) -> T:
         if (conn := self._take()) is not None:
             try:
                 return read(conn)
@@ -83,8 +88,7 @@ class ReaderPool:
     def _give(self, conn: psycopg.Connection) -> None:
         with self._lock:
             if (
-                len(self._idle) < self._idle_max
-                and not conn.closed
+                not conn.closed
                 and not conn.broken
                 and conn.info.transaction_status == TransactionStatus.IDLE
             ):

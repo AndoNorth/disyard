@@ -34,8 +34,8 @@ def test_every_client_at_its_peak_fits_with_headroom(budget, replicas):
 def test_the_budget_follows_the_replicas_and_the_limits(budget):
     assert wanted(budget, 1) < wanted(budget, 2)
     assert wanted(budget, 1, Limits(requests=32)) > wanted(budget, 1)
-    assert wanted(budget, 1, Limits(reader_idle_max=16)) > wanted(budget, 1)
+    assert wanted(budget, 1, Limits(reader_connections=16)) > wanted(budget, 1)
 
 
-def test_the_pool_keeps_fewer_idle_connections_than_requests_in_flight():
-    assert Limits().reader_idle_max < Limits().requests
+def test_the_pool_holds_fewer_connections_than_requests_in_flight():
+    assert Limits().reader_connections < Limits().requests

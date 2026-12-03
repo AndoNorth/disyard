@@ -32,8 +32,9 @@ class Limits:
     calls_per_tenant: int = 2
     calls_per_process: int = 4
     requests: int = 16
-    # The idle connections of the reader login that the process keeps, and for how long each stays.
-    reader_idle_max: int = 4
+    # The connections of the reader login that the process holds at most, and for how long an idle
+    # one stays.
+    reader_connections: int = 4
     reader_idle_s: float = 10.0
     # No byte read for this long ends a call, as does an answer write that takes this long.
     idle_timeout_s: float = 60.0
@@ -42,10 +43,10 @@ class Limits:
 
     @property
     def connection_peak(self) -> int:
-        """The most database connections one process holds at once: the idle reader connections,
+        """The most database connections one process holds at once: the reader connections,
         up to two for each request in flight (a submit holds a dispatch and an artifacts login, a
         resume a control and an artifacts login), and the loops that hold their own."""
-        return self.reader_idle_max + 2 * self.requests + BACKGROUND_CONNECTIONS
+        return self.reader_connections + 2 * self.requests + BACKGROUND_CONNECTIONS
 
     def __post_init__(self):
         if bad := [f.name for f in fields(self) if not getattr(self, f.name) > 0]:
