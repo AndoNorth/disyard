@@ -1,7 +1,7 @@
 # Temporal contract
 
 Owner epic: #6 (workflow engine on Temporal).
-Version: 6, in [VERSION](VERSION).
+Version: 5, in [VERSION](VERSION).
 The [Consumers](#consumers) section names who reads each part.
 
 Temporal owns the state of every job.
@@ -20,7 +20,7 @@ The payload of each signal and query is canonical JSON, as `dsy_temporal.convert
 | `control_queue` | `dsy-control-<build id>`, with the build id of `DSY_BUILD_ID` | one control queue per build, unversioned, served only by that build's worker service |
 | `pools` | `compile: dsy-compile`, `simulate: dsy-simulate`, `aggregate: dsy-aggregate` | the keys equal the pools of `contracts/job/registry.json`, and every pool queue is unversioned |
 | `activities.pool` | `run_task`, a single attempt, cancellation type `WAIT_CANCELLATION_COMPLETED` | the workflow runs the retry loop, and a task leaves `running` only when its activity returns |
-| `activities.control` | `load_plan`, `cache_lookup`, `cache_record`, `cache_invalidate`, `cache_claim`, `cache_release`, `commit`, `index_checkpoint`, `build_index`, each with at most 5 attempts and backoff from 1 s doubling to 60 s | regular activities on the control queue; `cache_claim` answers a hit, a claim, a held key or a failed key for a compile, and `cache_release` frees a claim |
+| `activities.control` | `load_plan`, `cache_lookup`, `cache_record`, `cache_invalidate`, `commit`, `index_checkpoint`, `build_index`, each with at most 5 attempts and backoff from 1 s doubling to 60 s | regular activities on the control queue |
 | `activities.local` | `place` and `emit`, each with no attempt limit and backoff from 1 s doubling to 600 s | local activities, so a database or scheduler outage stalls a job and fails nothing |
 | `signals` and `queries` | `cancel`, `terminate`, `pause`, `resume`; `status` | the signal and query shapes below |
 | `search_attributes` | `DsyTenant`, `DsyPriorityClass`, `DsyJobClass` and `DsyJobId` (keyword) and `DsySubmittedAt` (datetime) | set by admission at the start |
