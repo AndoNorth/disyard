@@ -1,0 +1,55 @@
+{
+  "$id": "urn:dsy:schema:checkpoint:line:1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The JSON after the word CHECKPOINT on one stderr line of a guest.",
+  "properties": {
+    "format_version": {
+      "description": "The format of the file, a number the module's build info lists in reads.",
+      "exclusiveMinimum": 0,
+      "title": "Format Version",
+      "type": "integer"
+    },
+    "path": {
+      "description": "The file written, relative to the mount /ckpt.",
+      "pattern": "^[A-Za-z0-9._-][A-Za-z0-9._/-]{0,127}$",
+      "title": "Path",
+      "type": "string"
+    },
+    "progress": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        }
+      ],
+      "description": "The share of the task done at this checkpoint.",
+      "ge": 0,
+      "le": 1,
+      "title": "Progress"
+    },
+    "sequence": {
+      "description": "The position of the checkpoint among those of one attempt, from 1.",
+      "minimum": 1,
+      "title": "Sequence",
+      "type": "integer"
+    },
+    "sha256": {
+      "description": "The hex digest of the file's bytes.",
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Sha256",
+      "type": "string"
+    }
+  },
+  "required": [
+    "sequence",
+    "progress",
+    "path",
+    "sha256",
+    "format_version"
+  ],
+  "title": "contracts/checkpoint line",
+  "type": "object"
+}

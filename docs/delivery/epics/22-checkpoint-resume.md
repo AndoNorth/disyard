@@ -1,6 +1,6 @@
 # Epic #18: Checkpoint and resume for long-running jobs - breakdown
 
-Status: draft, three of the captain's four plan questions are settled in section 0 (Q1, Q2, Q4) and one (Q3, the pause limit) is open with a proposed default; awaiting the captain's review of the spec
+Status: approved by the captain (Q3, the pause limit, follows the proposed default meanwhile); the lane issues are filed and lane 0 is in progress
 Epic: https://github.com/AndoNorth/disyard/issues/18
 Architecture note: `docs/architecture/07-pause-and-resume.drawio` is refined at close (section 9); lane 0 adds the checkpoint contract to `docs/contracts.md` and to `docs/architecture/15-contracts.drawio`
 Verifier: none, per `docs/delivery/method.md` (the verifier convention is retired).
@@ -188,7 +188,7 @@ Other gaps the lanes close: the activity vectors name a data object `state.bin` 
 | #24, #14, #15 | the api bump: a typed refusal reason for a resume whose patch cannot read the checkpoint format | `contracts/api/reasons.yaml`, `control.yaml` | `CHECKPOINT_FORMAT_UNREADABLE`, the job stays `paused` | 4 |
 | #6, #24, #13 | the temporal bump: the status query shows the pause reasons and the last refusal | `contracts/temporal/status-query.schema.json` | `pause_reason` (it exists, `status-query.schema.json:174`) takes the two new values, and a `last_refusal` field holds the refusal code [proposal] | 7 |
 | #13 | the instrumentation additions, pinned in lane 0 so K and W emit names the catalogue already holds | `contracts/instrumentation/metrics.yaml` | `dsy_worker_checkpoint_upload_seconds` (histogram), `dsy_worker_checkpoint_upload_failures_total`, `dsy_workflow_checkpoint_fallbacks_total{to}` and `dsy_workflow_pause_half_limit_total` | 10 |
-| #15, #16 | the workload `paced_sim` | `packages/workloads/src/dsy_workloads/paced_sim.py` and its catalogue entry | params `sim_seconds`, `pace`, `duty_cycle`, `seed`, with the interval from the input of the workload bump; duty cycle below 0.05 in real time [proposal]; one checkpoint of a few kilobytes per interval holding the progress and the state digest; exits with the same result a straight run gives | |
+| #15, #16 | the workload `paced_sim` | `packages/workloads/src/dsy_workloads/paced_sim.py` and its catalogue entry | params `sim_seconds`, `pace`, `duty_pct`, `seed`, with the interval from the input of the workload bump; duty below 5 percent in real time, an integer percent because an argument is never a float [proposal]; one checkpoint of a few kilobytes per interval holding the progress and the state digest; exits with the same result a straight run gives | |
 | #15, #16 | the evidence recipe | `just checkpoint-e2e *args` over `scripts/checkpoint-e2e.sh`, tests in `packages/acceptance/src/dsy_acceptance/checkpoint/` | exit 0 when every scenario passes, 3 for a stub, 4 when the cluster is not up | |
 | #15 | the scenarios, as named test ids | the `checkpoint` e2e module of lane E | the six scenario ids of section 5 | |
 
@@ -196,7 +196,7 @@ Other gaps the lanes close: the activity vectors name a data object `state.bin` 
 
 | Lane | Worker count | Owns (path globs, exclusive) | Issues | Needs |
 | --- | --- | --- | --- | --- |
-| 0 | 1 | `contracts/checkpoint/**`; for the bumps in 0.2, `contracts/{workload,activity,events,job,api,temporal,instrumentation}/**`, the model files that generate them (`packages/runtime/src/dsy_runtime/models.py`, `packages/workflow/src/dsy_workflow/models.py`, `packages/jobdoc/src/dsy_jobdoc/{models,profile,plan_models}.py`, `packages/plan/src/dsy_plan/stats.py`, `packages/jobcheck/src/dsy_jobcheck/limits.py`, the event models of `packages/events/`, `packages/dispatchapi/src/dsy_dispatchapi/models.py`) and their generated schemas and contract tests, for those PRs only; `packages/runtime/src/dsy_runtime/checkpoint_models.py`, `packages/runtime/tests/{test_checkpoint_contract,test_checkpointing_guest_conformance}.py`; the stubs `packages/runtime/src/dsy_runtime/testing/checkpointing_guest.py` and `packages/kernel/src/dsy_kernel/checkpoint.py` (stub); `scripts/checkpoint-e2e.sh` and the `checkpoint-e2e` lines of `just/acceptance.just`; the contract row of `docs/contracts.md`; `docs/architecture/15-contracts.drawio` and its svg; the vector fixes under `contracts/activity/vectors/**` | 0.1, 0.2, 0.3 | the spec merged |
+| 0 | 1 | `contracts/checkpoint/**`; for the bumps in 0.2, `contracts/{workload,activity,events,job,api,temporal,instrumentation}/**`, the model files that generate them (`packages/runtime/src/dsy_runtime/models.py`, `packages/workflow/src/dsy_workflow/models.py`, `packages/jobdoc/src/dsy_jobdoc/{models,profile,plan_models,loader}.py`, `packages/plan/src/dsy_plan/stats.py`, `packages/jobcheck/src/dsy_jobcheck/limits.py`, the event models of `packages/events/`, `packages/dispatchapi/src/dsy_dispatchapi/models.py`, `packages/plan/src/dsy_plan/compiler.py`, `packages/workflow/src/dsy_workflow/{contract,failures,result}.py`, `packages/compat/src/dsy_compat/vectors.py`) and their generated schemas, golden files and contract tests (including those of `packages/{jobexamples,jobpatch,plan,jobcheck,workflow,runtime,events}`), the histogram panels of the new upload metric in `deploy/obs/grafana/dashboards/characterization.json`, for that PR only; `packages/runtime/src/dsy_runtime/checkpoint_models.py`, `packages/runtime/tests/{test_checkpoint_contract,test_checkpointing_guest_conformance}.py`; the stubs `packages/runtime/src/dsy_runtime/testing/checkpointing_guest.py` and `packages/kernel/src/dsy_kernel/checkpoint.py` (stub); `scripts/checkpoint-e2e.sh` and the `checkpoint-e2e` lines of `just/acceptance.just`; the contract row of `docs/contracts.md`; `docs/architecture/15-contracts.drawio` and its svg; the vector fixes under `contracts/activity/vectors/**` and the two checkpoint vectors of `contracts/artifact/vectors/**` | 0.1, 0.2, 0.3 | the spec merged |
 | G | 1 | `packages/workloads/**`, `packages/kernel/**`, `packages/compile/src/dsy_compile/build.py` for G.3 only, and the `paced_sim` entry of `packages/runtime/src/dsy_runtime/catalogue.yaml` for G.2 only | G.1, G.3, G.2 | 0 |
 | K | 1 | `packages/worker/**`, `packages/runtime/**` except the lane 0 files above | K.1, K.2, K.3, K.4 | 0 |
 | W | 1 | `packages/workflow/**` except the lane 0 model files above, `packages/workflow/corpus/**` | W.1, W.2, W.3, W.4, W.5 | 0 |
@@ -208,7 +208,7 @@ Shared-file rules:
 - `justfile` is not touched. The `checkpoint-e2e` recipe lives in `just/acceptance.just`, which belongs to #17; lane 0 adds only its recipe lines and lane E changes only those lines afterwards, because a new module needs an `import` line in the root `justfile` (`method.md:83`).
 - `uv.lock` is rerun with `uv lock` after a rebase and never resolved by hand; `paced_sim` and the worker wrapper add no dependency, and a dependency lands in the PR that needs it.
 - `deploy/versions.yaml` is not touched.
-- Lane 0 edits the model files of lanes K and W for its bump PRs only; each bump is a `contract-change` PR that lists its consumer issues, and the owning lane rebases on it. After lane 0 merges the files belong to their lane.
+- Lane 0 edits the model files of lanes K and W for its bump PR (0.2) only; that `contract-change` PR lists the consumer issues of each of the seven bumps, and the owning lane rebases on it. After lane 0 merges the files belong to their lane.
 - `contracts/artifact/retention.yaml` and `contracts/state/retention.yaml` belong to #12 and #3; under the default of Q3 lane R changes neither number and only adds tests, and a change to them after the captain's answer is a `contract-change` PR that lane R opens.
 - `packages/workflow/corpus/**` is recorded once, by the last workflow issue that changes the workflow (W.5), and replayed by every other issue; a lane issue that changes workflow code before W.5 records its history under a branch name and does not merge it, and W.5 owns the merge.
 - `packages/runtime/src/dsy_runtime/catalogue.yaml` is written by `python -m dsy_runtime.calibrate --write` and never by hand (its header), so G.2 adds the `paced_sim` entry by that command and K does not edit the file.
@@ -217,309 +217,35 @@ Shared-file rules:
 
 ## 4. Issues
 
-One block per issue, in the [lane issue template](../../../.github/ISSUE_TEMPLATE/lane-issue.md).
-Replaced by `#NNN` links after filing.
+The 23 lane issues are filed from the approved spec, labelled `epic:18`, `lane:<x>` and `tier:T<n>`, and are sub-issues of [#18](https://github.com/AndoNorth/disyard/issues/18).
+Each issue holds its scope, owned paths, acceptance criteria and needs, in the [lane issue template](../../../.github/ISSUE_TEMPLATE/lane-issue.md), and the issue is the source of truth after filing.
 Done means, for every issue: `nix develop -c just pre-pr` green on the branch (or `just ci --checks` and the named shards when it asks for the full run), the output of the named tests pasted in the PR, the CI `check` job green, and nothing outside Owns and the shared files changed.
 
-### 0.1 Contract `contracts/checkpoint` v1
-
-- Scope: the mounts, the `CHECKPOINT` line, the atomic rename rule, the stop marker, the format version and the interval and segment fields, as pinned in section 2, with `dsy_runtime.checkpoint_models` generating `line.schema.json` and `meta.schema.json`, `contracts/checkpoint/{README.md,VERSION,check.sh}`, `layout.yaml` (the mount points and the marker name, so no lane retypes them), valid and invalid vectors, and a loader test that fails when a vector breaks.
-- Consumes: `contracts/artifact` v6 for the 64 MiB cap and the key layout, `contracts/workload` v3 for the guest rules.
-- Produces: `contracts/checkpoint` v1.
-- Owns: the lane 0 row.
-- Needs: the spec merged.
-- Tier: T0.
-- Acceptance criteria:
-  - [ ] `nix develop -c contracts/checkpoint/check.sh contracts/checkpoint/vectors/line/valid/<each>.json` exits 0 for every valid vector and 1 with a `reason:` line for every invalid one, among them a line with a `sequence` of 0, a `progress` above 1, an absolute `path`, a `sha256` of the wrong length and a missing `format_version` (`packages/runtime/tests/test_checkpoint_contract.py`).
-  - [ ] `nix develop -c uv run --frozen python -m dsy_runtime.gen --check` exits 0, and exits 1 naming the file when a model changes without a regenerated schema.
-  - [ ] `nix develop -c scripts/check-contracts-map.sh` passes with the new row and `scripts/export-diagrams.sh --check` is clean.
-
-### 0.2 The contract bumps: workload 4, activity 4, events 7, job 5, api 4, temporal 7, instrumentation 10
-
-- Scope: the seven bumps of section 2, one `contract-change` PR each and each touching `contracts/` and its generating model only, each with a comment that lists the consumer issues; the job bump includes the whole-task `run_timeout_s` rule of section 0.3 and the `limits` validator change, and the events bump lists `pause-expired` as an end reason that W.5 emits.
-  The metric names are pinned in section 2 so K.2, W.3 and W.5 emit names the catalogue already holds.
-- Consumes: the seven contracts at the versions of section 2.
-- Produces: the seven new versions.
-- Owns: the lane 0 row.
-- Needs: 0.1 for the format field names.
-- Tier: T0.
-- Acceptance criteria:
-  - [ ] for each of the seven bumps `nix develop -c contracts/<name>/check.sh` passes on every old vector except where the vector names a field the bump removes, and the new vectors cover each added field (the existing contract test of each owner package).
-  - [ ] `nix develop -c uv run --frozen python -m pytest packages/jobcheck packages/plan packages/workflow/tests/test_loader.py` shows a simulate task with `checkpoint: true`, `run_timeout_s` of 216,000 (60 hours) and `retries` of 3 accepted under profile `ci`, and the same task with `checkpoint: false` refused with the existing run-timeout error.
-  - [ ] every `VERSION` file reads the bumped number and `docs/contracts.md` lists the consumers, checked by `nix develop -c scripts/check-contracts-map.sh`.
-
-### 0.3 The vector fixes, the stubs and the recipe
-
-- Scope: rename the data object `state.bin` of the activity vectors to a name the checkpoint layout owns, and replace the `pi` workload (which the registry does not have) by `paced_sim`, so every vector parses against the registry; `FakeCheckpointingGuest` (a native process that follows the contract: writes `/ckpt` files by atomic rename, prints the line, polls the marker, reads `/resume`), `dsy_kernel.checkpoint` as a stub that raises `NotImplementedError` with the owner named in the exit message and not in a comment, and `scripts/checkpoint-e2e.sh` as a stub that exits 3 with `not implemented: owned by lane E`.
-- Consumes: 0.1 and 0.2.
-- Produces: the two stubs and the recipe stub, each with its conformance test.
-- Owns: the lane 0 row.
-- Needs: 0.2.
-- Tier: T0.
-- Acceptance criteria:
-  - [ ] `nix develop -c uv run --frozen python -m pytest packages/workflow/tests/test_activity_contract.py packages/workflow/tests/test_drift.py` passes, and a vector that names a workload the registry lacks fails the test (the test fails without the rename, run once against the old vectors).
-  - [ ] `nix develop -c uv run --frozen python -m pytest packages/runtime/tests/test_checkpointing_guest_conformance.py` shows the fake guest's output passing `contracts/checkpoint/check.sh` for every line and file it writes; lane G makes the same test pass against `paced_sim`, so the stub cannot drift (section 5).
-  - [ ] `nix develop -c just checkpoint-e2e` exits 3 with `not implemented: owned by lane E`.
-
-### G.1 Kernel helpers for the atomic write and the line
-
-- Scope: `dsy_kernel.checkpoint`: write a file to `<name>.tmp`, flush, rename it to `<name>` and print the `CHECKPOINT` line on stderr; read `/resume`; poll the stop marker; all pure and deterministic, with the digest from `dsy_kernel.digest`.
-- Consumes: `contracts/checkpoint` v1.
-- Produces: the real `dsy_kernel.checkpoint` (replaces the stub).
-- Owns: `packages/kernel/**`.
-- Needs: lane 0.
-- Tier: T0.
-- Acceptance criteria:
-  - [ ] `nix develop -c uv run --frozen python -m pytest packages/kernel/tests/test_checkpoint.py` shows every line the helper prints passing `check.sh`, and a `SIGKILL` between the write and the rename leaves no file that a `CHECKPOINT` line names (a subprocess test).
-  - [ ] the helper exposes no state of its own: two calls with the same inputs print the same line (asserted by the test).
-
-### G.2 `paced_sim`
-
-- Scope: the workload of section 2: a deterministic state machine over `sim_seconds` of simulated time at `pace`, a low duty cycle (it sleeps most of the interval, so many instances fit a 250m slot), a checkpoint each `checkpoint.interval_s` of real time read from its input, resume from `/resume` when present, the stop marker, and a result equal to a straight run's. It is the guest of the 60-hour soak (#16) and of the compressed run.
-- Consumes: G.1, G.3 for the formats it declares, `contracts/workload` v4.
-- Produces: the workload and its catalogue entry in `dsy_runtime`'s registry, written by `python -m dsy_runtime.calibrate --write`, which K and the validator read.
-- Owns: `packages/workloads/**`, `packages/kernel/**`, the `paced_sim` catalogue entry.
-- Needs: G.1, G.3.
-- Tier: T0 for the logic, T1 for the component.
-- Acceptance criteria:
-  - [ ] `nix develop -c uv run --frozen python -m pytest packages/workloads/tests/test_paced_sim.py` shows a run stopped at 40 percent and restarted from its checkpoint ending with the same digest as an uninterrupted run, for 5 seeds.
-  - [ ] the same test run with the marker set shows the exit class `stopped` and a final checkpoint whose `progress` equals the progress at the stop.
-  - [ ] `nix develop -c uv run --frozen python -m pytest packages/runtime/tests/test_checkpointing_guest_conformance.py` passes against the built component (T1), the second run of the conformance test of 0.3.
-  - [ ] the duty cycle measured over 60 s of `cpu` time is below the declared 0.05, recorded in the PR (an estimate that #16 characterizes).
-
-### G.3 The formats a module reads and writes
-
-- Scope: the compile path writes `checkpoint_formats` into `build-info.json` from a declaration in the source bundle, and the source bundle of a fixture module declares the formats; G.2 then makes `paced_sim` declare reads and writes of format 1.
-- Consumes: `contracts/workload` v4.
-- Produces: the field in every build info a checkpointing module compiles to.
-- Owns: `packages/workloads/**`, `packages/compile/src/dsy_compile/build.py` for this issue only.
-- Needs: lane 0.
-- Tier: T1.
-- Acceptance criteria:
-  - [ ] `nix develop -c uv run --frozen python -m pytest packages/compile/tests -k checkpoint_formats` shows a bundle declaring `reads: [1], writes: [1]` producing a build info that passes `contracts/workload/check.sh`, and a bundle with no declaration producing one without the field.
-  - [ ] a declaration of `reads: []` for a module that checkpoints is refused at compile with a typed error (the test names the code).
-
-### K.1 Mounts and the line parser
-
-- Scope: mount `/ckpt` read-write and `/resume` read-only into the wasmtime command (`command.py:75` adds `--dir` pairs), a scratch directory per attempt, and a parser of the guest's stderr that separates `HEARTBEAT` lines, `CHECKPOINT` lines and everything else, rejecting a malformed line as `checkpoint_line_malformed`.
-- Consumes: `contracts/checkpoint` v1, `contracts/activity` v4.
-- Produces: the parser and the mounts.
-- Owns: `packages/runtime/**`, `packages/worker/**`.
-- Needs: lane 0.
-- Tier: T0, with one T1.
-- Acceptance criteria:
-  - [ ] `nix develop -c uv run --frozen python -m pytest packages/runtime/tests/test_command.py -k ckpt` shows the argv holding `/ckpt` read-write and `/resume` read-only and a guest with no checkpoint flag getting neither.
-  - [ ] `nix develop -c uv run --frozen python -m pytest packages/runtime/tests/test_checkpoint_parser.py` shows each invalid vector of `contracts/checkpoint` classified, and a line split across two reads parsed once.
-  - [ ] the wasmtime version in use (`nix/wasm-tools.nix`) offers a read-only directory option, confirmed by a run that fails if the option is absent [unverified until K.1 runs it]; a guest that writes to `/resume` is refused by the mount (a T1 test with the fake guest in a container, expected error text recorded).
-
-### K.2 Upload first, then heartbeat; the reference in failure details; the guard; the metrics
-
-- Scope: on a parsed line the worker verifies the file against the line's digest, uploads it with `write_checkpoint` with an `if-none-match` guard, and only then heartbeats the reference, so a pointer never names a missing object (`activity.py:144,150`); failure details carry the latest uploaded reference instead of `checkpoint=None` (`activity.py:185`); a failed upload is `checkpoint_upload_failed`; upload time and failures are recorded under the metric names of R.2.
-- Consumes: K.1, `dsy_artifactclient.checkpoint`.
-- Produces: heartbeat and failure details that carry a reference.
-- Owns: `packages/worker/**`.
-- Needs: K.1.
-- Tier: T0, with T1 for the store.
-- Acceptance criteria:
-  - [ ] `nix develop -c uv run --frozen python -m pytest packages/worker/tests/test_checkpoint_wrapper.py` shows the order store write then heartbeat for each line, with a fake store that records the order and a store that fails the write producing no heartbeat reference and the class `checkpoint_upload_failed`.
-  - [ ] a second write of the same key is refused by the guard and the worker treats it as already uploaded when the digest matches and as `checkpoint_upload_failed` when it does not (T1 against the object store, the tested products' known behaviour of `contracts/store`).
-  - [ ] a guest failure after two checkpoints produces failure details whose reference is the second.
-  - [ ] a worker killed with `SIGKILL` 3 s after the second upload leaves a heartbeat reference that is the second or the first, and the PR records which, and the delay between an upload and the beat that carries it, as the lost-work bound of section 0.3 (T1).
-
-### K.3 Verify and restore the resume checkpoint
-
-- Scope: when the task request carries `resume_checkpoint`, download it, verify its digest and format version against the build info's `reads`, place it at `/resume`, and run the guest; a bad digest is `CHECKPOINT_CORRUPT` and a format it cannot read is `checkpoint_format_unreadable`, both before the guest starts (`resume_checkpoint` is read today and `pools/simulate.py` never uses it).
-- Consumes: K.1, `contracts/workload` v4.
-- Produces: restore on resume.
-- Owns: `packages/worker/**`, `packages/runtime/**`.
-- Needs: K.1.
-- Tier: T0 and T1.
-- Acceptance criteria:
-  - [ ] `nix develop -c uv run --frozen python -m pytest packages/worker/tests/test_resume.py` shows the guest starting with `/resume` present and holding the stored bytes, a tampered object giving `CHECKPOINT_CORRUPT` with the guest never started, and a format outside `reads` giving `checkpoint_format_unreadable` with the guest never started.
-  - [ ] the same test run against the component of G.2 (T1) shows a resumed run finishing with the straight run's digest.
-
-### K.4 The final checkpoint: a pause cancel, the stop marker and `SIGTERM`
-
-- Scope: on a cancel that is a pause, create the stop marker, wait for the guest's last checkpoint within a bounded time (`operator_interrupt` is raised once it is uploaded and the heartbeat has carried it), and the same marker ends a segment when `segment_s` of run time has passed, with the guest's `stopped` exit read as the segment's end; on `SIGTERM`, do the same inside the 75 s grace (`terminationGracePeriodSeconds`), leaving the marker's wait to the grace less the upload (estimate) and failing the attempt as `worker_shutdown` carrying the reference; add the interrupts case to `activity_contract` on `dsy-simulate` (`interrupts=None` today, decision D9 of the workers spec).
-- Consumes: K.2, `contracts/activity` v4.
-- Produces: `operator_interrupt` and the final checkpoint.
-- Owns: `packages/worker/**`.
-- Needs: K.2, K.3.
-- Tier: T0, T1 for the signal.
-- Acceptance criteria:
-  - [ ] `nix develop -c uv run --frozen python -m pytest packages/worker/tests/test_interrupt.py` shows a pause cancel ending with `operator_interrupt` and a reference whose `progress` equals the guest's last, and a guest that ignores the marker being stopped by the child-group kill after the bound with the previous reference kept.
-  - [ ] `nix develop -c uv run --frozen python -m pytest packages/worker/tests/test_shutdown.py` shows a `SIGTERM` to the worker process ending the attempt as `worker_shutdown` within 75 s with a final reference (a subprocess test with the fake guest).
-  - [ ] `nix develop -c uv run --frozen python -m pytest packages/worker/tests -k activity_contract` runs the interrupts case and passes.
-  - [ ] a run with `segment_s` of 2 s and a fake guest ends its attempt after about 2 s with the `stopped` class and a reference at the segment's progress, and a second attempt from that reference ends the task.
-
-### W.1 Segments, one activity each
-
-- Scope: a checkpointed simulate task runs as segments of `segment_s`, each its own `run_task` activity that starts from the previous segment's last reference and ends when the guest reaches the segment's progress or the task's end; the per-segment run timeout is `segment_s` plus a margin [proposal]; the history cost per segment and per checkpoint is added to the history budget (`history_events_per_task`, `history_events_per_retry`); continue-as-new is not built.
-- Consumes: the job and activity bumps (lane 0), K.2 for references.
-- Produces: the segment loop in `taskpath.py` under a `workflow.patched` marker.
-- Owns: `packages/workflow/**`.
-- Needs: lane 0.
-- Tier: T0 on the workflow harness.
-- Acceptance criteria:
-  - [ ] `nix develop -c uv run --frozen python -m pytest packages/workflow/tests/harness -k segments` shows a 60-hour task on the harness's simulated clock running as 10 segments, each starting from the previous reference.
-  - [ ] the same test asserts the history length of the 60-hour task stays under `max_history_events`, and prints the count (the estimate of 1,200 events at 1-hour segments in section 0.1 is checked for 1-hour and 6-hour segments).
-  - [ ] a job whose history would pass the budget with the planned segments is failed by the existing history check and not by a new rule.
-
-### W.2 Indexing per segment, real sequence numbers and the infrastructure cap
-
-- Scope: `task.checkpoint.committed` carries the contract's sequence of the indexed checkpoint and the segment (`taskpath.py:721` writes 0 today); the infrastructure budget counts only failures with no new checkpoint between them, its backoff (`infra_backoff_s`, doubling from 10 s) restarts when a new checkpoint arrives, and a resume resets only the guest budget (`budgets.py:57-59` resets all today), so a crash loop with no progress ends and a run with steady progress does not; each new failure class is charged as the activity bump says.
-- Consumes: W.1, `contracts/activity` v4.
-- Produces: the new budget rule.
-- Owns: `packages/workflow/**`.
-- Needs: W.1.
-- Tier: T0.
-- Acceptance criteria:
-  - [ ] `nix develop -c uv run --frozen python -m pytest packages/workflow/tests/test_budgets.py` shows 30 infrastructure failures, each followed by a new checkpoint, leaving the cap of 10 unspent, and 11 in a row with none ending the task as `infrastructure_exhausted` (the existing class name is kept).
-  - [ ] `nix develop -c uv run --frozen python -m pytest packages/workflow/tests/test_result.py -k checkpoint` shows each indexed checkpoint's event carrying the guest's sequence (7 for a seventh checkpoint, not 0) and its segment index.
-  - [ ] `nix develop -c uv run --frozen python -m pytest packages/workflow/tests/test_failures.py -k checkpoint_class` shows `checkpoint_upload_failed` charged to the infrastructure budget, `checkpoint_line_malformed` to the guest budget and `checkpoint_format_unreadable` pausing the job with no charge.
-  - [ ] the backoff after a failure that follows a new checkpoint is the first step (10 s) every time, shown for 5 failures in a row each preceded by a checkpoint.
-  - [ ] a resume resets the guest budget and not the infrastructure counter, shown by the same test.
-
-### W.3 Fallback: the previous checkpoint, then the start of the task, then a typed pause
-
-- Scope: `CHECKPOINT_CORRUPT` and `ARTIFACT_LOST` drop the head, then try the previous one, then run the task from its start, and only when that also fails (a start-of-task failure of the same task) pause with the reason `checkpoint-lost` (`failures.py:103-106` goes from the head to `ARTIFACT_LOST` today and ends the task); each fallback increments `dsy_workflow_checkpoint_fallbacks_total{to}`.
-- Consumes: W.2, K.3.
-- Produces: the fallback chain.
-- Owns: `packages/workflow/**`.
-- Needs: W.2.
-- Tier: T0.
-- Acceptance criteria:
-  - [ ] `nix develop -c uv run --frozen python -m pytest packages/workflow/tests/test_failures.py -k fallback` shows head corrupt resuming from the previous, both corrupt running from the start, and a start-of-task failure after that pausing with `checkpoint-lost`.
-  - [ ] a task that has never checkpointed and fails deterministically ends the job failed, as the epic's rule says (the existing test, unchanged).
-
-### W.4 The format refusal, the reason on `job.paused` and the withdrawn path
-
-- Scope: after the resume compile, read the new component's `checkpoint_formats.reads` and the stored checkpoint's format and, when the module cannot read it, keep the job paused with the reason `checkpoint-format-unreadable` and the `CHECKPOINT_FORMAT_UNREADABLE` refusal of the api bump, instead of logging and re-pausing (`job.py:271-274`, the log at `job.py:296`); `job.paused` carries its reason; a plain cancel of a checkpointed task during a pause lands as an interrupted attempt that keeps its reference and not as `withdrawn` (`taskpath.py:330-335`), so the task does not restart.
-- Consumes: W.3, K.3, the events and api bumps.
-- Produces: the refusal and the reason.
-- Owns: `packages/workflow/**`.
-- Needs: W.3.
-- Tier: T0.
-- Acceptance criteria:
-  - [ ] `nix develop -c uv run --frozen python -m pytest packages/workflow/tests/workflow/test_job.py -k format` shows a patched source whose build info reads only format 2, over a checkpoint of format 1, leaving the job `paused` with the reason, no task run, and the refusal readable through the status query.
-  - [ ] a patched source whose build info reads formats 1 and 2 resumes, and a manifest-only patch resumes with no format check.
-  - [ ] `job.paused` events carry `operator`, `retries-exhausted`, `resume-compile-failed`, `checkpoint-format-unreadable` and `checkpoint-lost` in the five cases (`test_result.py`).
-  - [ ] a pause during a checkpointed task leaves the task `ready` with its reference, and the next resume starts it from that reference (the case that restarts today).
-
-### W.5 The pause limit and corpus v4 (follows the default of Q3)
-
-- Scope: a paused job waits with timers set from its deadline of section 0.2 (the paused wait has no timer today, `job.py:192-196`): at half the deadline it increments `dsy_workflow_pause_half_limit_total`, and at the deadline it ends `failed` with `pause-expired`; a resume or end before then cancels them; then record corpus v4 over the workflow as changed by W.1 to W.5 and the rules of its `README.md`.
-  If the captain removes the automatic end, this issue shrinks to the corpus.
-- Consumes: W.4, `contracts/state/retention.yaml`.
-- Produces: the limit and the history corpus.
-- Owns: `packages/workflow/**`, `packages/workflow/corpus/**`.
-- Needs: W.4.
-- Tier: T0.
-- Acceptance criteria:
-  - [ ] `nix develop -c uv run --frozen python -m pytest packages/workflow/tests/workflow/test_job.py -k pause_limit` shows a job whose longest `run_timeout_s` is 6 hours paused for 1 day ending `failed` with `pause-expired`, a job of 20 days (under the `permissive` profile, which allows it) paused for 13 days, a task whose newest checkpoint is 6 days old at the pause ending its job 7 days later and not 13, the counter incremented once at half the deadline, and a resume at half the limit cancelling the timers.
-  - [ ] a derived test shows the ceiling (13 days) plus one day under the `dsy-checkpoints` expiry read from `contracts/state/retention.yaml`, and fails when either number moves alone (the number is not typed in the test).
-  - [ ] `nix develop -c uv run --frozen python -m pytest packages/workflow/tests/replay` replays the v1 to v3 histories unchanged and the new v4 histories, and a determinism break fails it (run once with a deliberately reordered step, see it fail, restore).
-
-### C.1 Patched resume in the load CLI
-
-- Scope: `dsy-load control <run> resume --patch <template>` posts a resume with a patched manifest as the api allows, the ledger records the patch and its answer, and a typed refusal is recorded as the outcome of the `control` line; no new command and no change to `contracts/load`.
-- Consumes: `contracts/api` v4, `contracts/load` v1.
-- Produces: the flag and a scenario action `resume_patched`.
-- Owns: `packages/loadgen/**`.
-- Needs: lane 0.
-- Tier: T0 on the fake API, T2 in the exit test.
-- Acceptance criteria:
-  - [ ] `nix develop -c uv run --frozen python -m pytest packages/loadgen/tests/control -k patch` shows the request body with the patched manifest reference and a `control` line holding its sha256.
-  - [ ] a scripted refusal (`CHECKPOINT_FORMAT_UNREADABLE`) is recorded as the outcome of the `control` line and the command exits 0, since a refused resume leaves the job paused as asked.
-  - [ ] the fake API of #14 passes its conformance test against the api bump (`packages/loadgen/tests/test_conformance.py`).
-
-### C.2 The `long` preset on `paced_sim`
-
-- Scope: the `long` preset runs `paced_sim` with `checkpoint: true` instead of a 2-hour `cpu_burn` with the flag set and nothing written; the soak presets of #16 stay #16's.
-- Consumes: G.2, `contracts/load` v1.
-- Produces: the changed preset.
-- Owns: `packages/loadgen/**`.
-- Needs: G.2.
-- Tier: T0 for validation, T2 in the exit test.
-- Acceptance criteria:
-  - [ ] `nix develop -c just load-test validate packages/loadgen/src/dsy_loadgen/presets/long.yaml` exits 0, and `plan` produces the same schedule hash twice (`packages/loadgen/tests/presets`).
-  - [ ] `nix develop -c uv run --frozen python -m pytest packages/loadgen/tests/presets` shows every task of the preset passing `dsy_jobcheck.validate` with the job bump.
-
-### C.3 Acceptance C1 finishes from a checkpoint and resumes a patched bundle
-
-- Scope: acceptance C1 (today a 35 s `cpu_burn` job that pauses with no checkpoint) uses `paced_sim`, pauses, resumes and ends `succeeded` from the stored checkpoint, and a second test patches the source bundle and resumes it; both read the checkpoint rows through the public API and the store, as the smoke gate does.
-- Consumes: G.2, C.1, W.4 for the patched resume.
-- Produces: the two tests at pass 2 of #17.
-- Owns: `packages/acceptance/**` named in section 3.
-- Needs: G.2, C.1, W.4, K.4.
-- Tier: T2.
-- Acceptance criteria:
-  - [ ] `flock /tmp/dsy-cluster.lock env DSY_CLUSTER_LOCK_HELD=1 nix develop -c just e2e -k c1` shows the job `paused` after the control pause with a checkpoint row, then `succeeded` after the resume with a result equal to `dsy_kernel.expected` and the resumed attempt's start `progress` equal to the checkpoint's (the real values are read, not recomputed by the code under test).
-  - [ ] the patched-bundle test ends `succeeded` after a resume with a bundle that changes the workload's code and not its format, and shows the compile cache miss then the checkpoint restore.
-
-### R.1 The retention rules proven, and the pause limit tied to them
-
-- Scope: tests, not new numbers, under the defaults of Q4 and Q3: the reaper keeps the newest 2 checkpoints of a running task and all of those of a paused job (a paused status has no entry in `contracts/artifact/retention.yaml`); the first terminal clock starts at `terminal_at`; the pause limit ceiling is derived from the bucket expiry.
-- Consumes: `contracts/artifact` v6, `contracts/state` v7.
-- Produces: the tests, and a `contract-change` PR only if the captain moves a number.
-- Owns: `packages/artifactreaper/**` and the two retention files after the pin.
-- Needs: lane 0.
-- Tier: T0, T1 for the store.
-- Acceptance criteria:
-  - [ ] `nix develop -c uv run --frozen python -m pytest packages/artifactreaper/tests -k checkpoint` shows 5 checkpoints of a running task pruned to 2 and 5 of a paused job kept whatever their age below the bucket expiry.
-  - [ ] the derived ceiling test of W.5 and this issue agree on one source, and the reaper window of each terminal status is at most the bucket expiry (the existing rule of `retention.yaml`, shown by its own test).
-
-### R.2 Alert rules and metrics
-
-- Scope: alert rules in `deploy/obs/prometheus/rules/checkpoint.yaml` on `dsy_state_checkpoint_age_seconds` (older than 3 intervals [proposal]), `dsy_worker_checkpoint_upload_failures_total`, `dsy_workflow_checkpoint_fallbacks_total` and `dsy_workflow_pause_half_limit_total`, tested with `promtool`, and the runbook lines; R.2 also checks how the stack loads rule files so the new file is picked up.
-- Consumes: the metric names of section 2, which lane 0 added to `contracts/instrumentation` v10.
-- Produces: the rules.
-- Owns: the R row.
-- Needs: lane 0.
-- Tier: T0.
-- Acceptance criteria:
-  - [ ] `nix develop -c promtool test rules deploy/obs/prometheus/rules/tests/checkpoint.yaml` passes with a series that crosses each threshold and one that does not.
-  - [ ] each rule has an entry in `docs/runbooks/alerts.md` with its anchor (`nix develop -c scripts/check-links.sh`).
-
-### E.1 The evidence harness and the worker kill
-
-- Scope: `packages/acceptance/src/dsy_acceptance/checkpoint/` with a `kubectl` helper (delete a pod gracefully or with `--grace-period=0`, wait for its replacement), a job builder over `paced_sim`, and the first scenario: a worker kill loses at most one interval plus one heartbeat period; `scripts/checkpoint-e2e.sh` replaces the stub (lock rule of `method.md:95`, `/readyz` check, exit codes of section 2).
-- Consumes: G, K and W merged.
-- Produces: the module, the recipe and the helper that #15 later moves.
-- Owns: the E row.
-- Needs: G.2, K.4, W.3.
-- Tier: T2.
-- Acceptance criteria:
-  - [ ] `nix develop -c just checkpoint-e2e -k worker_kill` exits 0: a hard kill at about 50 percent of a 10-minute job, the job `succeeded`, and the progress at the first resumed attempt is at most one interval plus one heartbeat period below the guest's progress at the kill (both read from the events).
-  - [ ] the same scenario with a graceful pod delete shows the final checkpoint equal to the guest's progress, so lost work is 0.
-  - [ ] `nix develop -c just checkpoint-e2e` with no cluster exits 4 and names the endpoint, with no traceback.
-
-### E.2 Patch and resume, corrupt head, unreadable format
-
-- Scope: three scenarios: fail at 97 percent then patch and resume (a `fault` injected in a patched-out branch of `paced_sim`, the job pauses `retries-exhausted`, the source is patched, the resume finishes from the 97-percent checkpoint); a corrupt head falls back (the head object is overwritten in the store, the resume falls back to the previous one); an unreadable format is refused (a patch whose build info reads only a newer format, the job stays `paused`).
-- Consumes: E.1, W.4, C.1.
-- Produces: the scenarios `fail_at_97_patch_resume`, `corrupt_head_fallback`, `format_refused`.
-- Owns: the E row.
-- Needs: E.1.
-- Tier: T2.
-- Acceptance criteria:
-  - [ ] `nix develop -c just checkpoint-e2e -k fail_at_97` shows the job `paused` with reason `retries-exhausted` and a checkpoint at progress at least 0.96, then `succeeded` after the patched resume, with the resumed attempt's start progress equal to that checkpoint and total guest time below 15 percent of a straight run [estimate].
-  - [ ] `nix develop -c just checkpoint-e2e -k corrupt_head` shows the fallback counter `to="previous"` incremented by 1 and the job `succeeded`.
-  - [ ] `nix develop -c just checkpoint-e2e -k format_refused` shows the job `paused` with `checkpoint-format-unreadable` and the api status holding `CHECKPOINT_FORMAT_UNREADABLE`, no task started after the refusal, and the job `succeeded` after a patch that reads both formats.
-
-### E.3 The compressed run: 30 simulated days in under an hour
-
-- Scope: one `paced_sim` job of 30 simulated days at a pace set by the first measurement (about 2,160 [estimate]), the real checkpoint interval floored at 10 seconds (section 0.3), segments of 6 simulated hours, one pod kill at each simulated day boundary (29 kills between day 1 and day 30), graceful except one in ten, which is hard; the run records wall time, the number of kills, checkpoints, history events and the largest lost progress.
-- Consumes: E.2.
-- Produces: the proof of the epic's design case.
-- Owns: the E row and the evidence folder.
-- Needs: E.2.
-- Tier: T2.
-- Acceptance criteria:
-  - [ ] `nix develop -c just checkpoint-e2e -k compressed_30d` ends `succeeded` in under 3,600 s with a result equal to the straight run's digest (computed by `dsy_kernel` for the same seed, not by the run).
-  - [ ] the run records at least 29 kills, none of them ending the task, with the infrastructure cap unspent (shown by the budget in the status read), and the largest lost progress of any kill at most one interval plus one heartbeat period (about 20 s of real time, the bound of section 0.3).
-  - [ ] the history of the job stays under `max_history_events`, and the count is printed.
-  - [ ] if the first run exceeds the hour, the PR records the time per kill and the pace used, and the spec's section 8 is corrected; the pass line is not weakened.
+| Issue | Lane | Title | Needs |
+| --- | --- | --- | --- |
+| #982 | 0 | 0.1 Contract `contracts/checkpoint` v1 | the spec merged. |
+| #983 | 0 | 0.2 The contract bumps: workload 4, activity 4, events 7, job 5, api 4, temporal 7, instrumentation 10 | 0.1 #982 for the format field names. |
+| #984 | 0 | 0.3 The vector fixes, the stubs and the recipe | 0.2 #983. |
+| #985 | G | G.1 Kernel helpers for the atomic write and the line | lane 0. |
+| #987 | G | G.2 `paced_sim` | G.1 #985, G.3 #986. |
+| #986 | G | G.3 The formats a module reads and writes | lane 0. |
+| #988 | K | K.1 Mounts and the line parser | lane 0. |
+| #989 | K | K.2 Upload first, then heartbeat; the reference in failure details; the guard; the metrics | K.1 #988. |
+| #990 | K | K.3 Verify and restore the resume checkpoint | K.1 #988. |
+| #991 | K | K.4 The final checkpoint: a pause cancel, the stop marker and `SIGTERM` | K.2 #989, K.3 #990. |
+| #992 | W | W.1 Segments, one activity each | lane 0. |
+| #993 | W | W.2 Indexing per segment, real sequence numbers and the infrastructure cap | W.1 #992. |
+| #994 | W | W.3 Fallback: the previous checkpoint, then the start of the task, then a typed pause | W.2 #993. |
+| #995 | W | W.4 The format refusal, the reason on `job.paused` and the withdrawn path | W.3 #994. |
+| #996 | W | W.5 The pause limit and corpus v4 (follows the default of Q3) | W.4 #995. |
+| #997 | C | C.1 Patched resume in the load CLI | lane 0. |
+| #998 | C | C.2 The `long` preset on `paced_sim` | G.2 #987. |
+| #999 | C | C.3 Acceptance C1 finishes from a checkpoint and resumes a patched bundle | G.2 #987, C.1 #997, W.4 #995, K.4 #991. |
+| #1000 | R | R.1 The retention rules proven, and the pause limit tied to them | lane 0. |
+| #1001 | R | R.2 Alert rules and metrics | lane 0. |
+| #1002 | E | E.1 The evidence harness and the worker kill | G.2 #987, K.4 #991, W.3 #994. |
+| #1003 | E | E.2 Patch and resume, corrupt head, unreadable format | E.1 #1002. |
+| #1004 | E | E.3 The compressed run: 30 simulated days in under an hour | E.2 #1003. |
 
 ## 5. Order, stubs and spikes
 
@@ -532,7 +258,7 @@ spec merged -> 0.1 -> 0.2 -> 0.3 ->  G.1 -> G.3 -> G.2 --------------+
 E.1 needs G.2, K.4, W.3; E.2 adds K.3, W.4, C.1; E.3 adds W.5
 ```
 
-- Lane 0 merges first and alone (`method.md:57`): 0.1, 0.2 (seven PRs, each a `contract-change`) and 0.3 merge in order, and every other lane starts after 0.3.
+- Lane 0 merges first and alone (`method.md:57`): lane 0 is three PRs, one per issue, 0.1, 0.2 (all seven bumps in one `contract-change` PR) and 0.3, and they merge in order, and every other lane starts after 0.3.
 - Within a lane issues merge in the order shown, and across lanes any order works, except where an issue names a `Needs`.
 - Lane E starts as its `Needs` column says, so E.1 can start before W.4 and W.5 merge, and it is the only lane that needs the cluster for most of its time.
 - Stubs, each with a conformance test that runs against the stub and against the real thing:
@@ -591,7 +317,7 @@ Steps 2 to 7 run under `flock /tmp/dsy-cluster.lock env DSY_CLUSTER_LOCK_HELD=1`
 ## 8. Parallelism and cost
 
 All figures are estimates.
-- Phase 0: 1 worker (lane 0), about 1.5 days; the seven bump PRs are small and a bump waits for review, not for a worker.
+- Phase 0: 1 worker (lane 0), about 1.5 days; the three PRs are reviewed in turn and a PR waits for review, not for a worker.
 - Phase 1: 5 workers in parallel, one each for G, K, W, R and C (C.2 and C.3 start when G.2 merges), about 2 to 3 days each; K and W are the longest.
 - Phase 2: 1 worker (lane E), about 1 day of work and a few hours of cluster time, then the exit test by a different worker, about half a day.
 - Host constraints: lanes 0, G, K, W, R and C run at T0 and T1 and need no cluster except for the T2 criteria of C.3 and lane E; those share the single-owner cluster under `/tmp/dsy-cluster.lock`, so the T2 work is serialized in time and each T2 criterion is run once per lane before its PR.

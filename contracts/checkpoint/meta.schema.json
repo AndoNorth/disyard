@@ -1,0 +1,143 @@
+{
+  "$defs": {
+    "Interval": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "description": "The dotted path of the field in that file.",
+          "title": "Field",
+          "type": "string"
+        },
+        "file": {
+          "description": "The file of the guest contract that carries the field.",
+          "title": "File",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file",
+        "field"
+      ],
+      "title": "Interval",
+      "type": "object"
+    },
+    "Mount": {
+      "additionalProperties": false,
+      "properties": {
+        "access": {
+          "enum": [
+            "read-write",
+            "read-only"
+          ],
+          "title": "Access",
+          "type": "string"
+        },
+        "holds": {
+          "minLength": 1,
+          "title": "Holds",
+          "type": "string"
+        },
+        "path": {
+          "pattern": "^/[a-z]+$",
+          "title": "Path",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "access",
+        "holds"
+      ],
+      "title": "Mount",
+      "type": "object"
+    },
+    "Mounts": {
+      "additionalProperties": false,
+      "properties": {
+        "checkpoint": {
+          "$ref": "#/$defs/Mount"
+        },
+        "resume": {
+          "$ref": "#/$defs/Mount"
+        }
+      },
+      "required": [
+        "checkpoint",
+        "resume"
+      ],
+      "title": "Mounts",
+      "type": "object"
+    }
+  },
+  "$id": "urn:dsy:schema:checkpoint:meta:1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "layout.yaml: the mounts, names and bounds every lane reads instead of retyping them.",
+  "properties": {
+    "interval": {
+      "$ref": "#/$defs/Interval"
+    },
+    "line_word": {
+      "const": "CHECKPOINT",
+      "title": "Line Word",
+      "type": "string"
+    },
+    "mounts": {
+      "$ref": "#/$defs/Mounts"
+    },
+    "object_cap_bytes": {
+      "description": "The most one checkpoint file may hold, the checkpoint cap of staging.yaml.",
+      "exclusiveMinimum": 0,
+      "title": "Object Cap Bytes",
+      "type": "integer"
+    },
+    "object_name": {
+      "description": "The name of every checkpoint reference, whatever the file is called in /ckpt.",
+      "pattern": "^[A-Za-z0-9._-]{1,64}$",
+      "title": "Object Name",
+      "type": "string"
+    },
+    "resume_absent_when_none": {
+      "title": "Resume Absent When None",
+      "type": "boolean"
+    },
+    "segment": {
+      "$ref": "#/$defs/Interval"
+    },
+    "sequence_from": {
+      "const": 1,
+      "title": "Sequence From",
+      "type": "integer"
+    },
+    "stop_marker": {
+      "pattern": "^/ckpt/\\.stop$",
+      "title": "Stop Marker",
+      "type": "string"
+    },
+    "stopped_exit_class": {
+      "const": "stopped",
+      "title": "Stopped Exit Class",
+      "type": "string"
+    },
+    "temp_suffix": {
+      "const": ".tmp",
+      "title": "Temp Suffix",
+      "type": "string"
+    }
+  },
+  "required": [
+    "mounts",
+    "line_word",
+    "temp_suffix",
+    "stop_marker",
+    "stopped_exit_class",
+    "object_cap_bytes",
+    "object_name",
+    "interval",
+    "segment",
+    "sequence_from",
+    "resume_absent_when_none"
+  ],
+  "title": "contracts/checkpoint meta",
+  "type": "object"
+}

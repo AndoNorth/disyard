@@ -1,0 +1,5 @@
+starting paced_sim
+HEARTBEAT {"progress":0.1,"step":1,"steps":10}
+CHECKPOINT {"format_version":1,"path":"state.bin","progress":0.2,"sequence":1,"sha256":"7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed"}
+some output
+CHECKPOINT {"format_version":1,"path":"state.bin","progress":0.4,"sequence":2,"sha256":"3fc4ccfe745870e2c0d99f71f30ff0656c8dedd41cc1d7d3d376b0dbe685e2f3"}
