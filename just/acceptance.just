@@ -6,3 +6,6 @@ e2e *args:
 
 load-test *args:
     scripts/load-test.sh {{args}}
+
+checkpoint-e2e *args:
+    scripts/checkpoint-e2e.sh {{args}}
