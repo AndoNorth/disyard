@@ -12,7 +12,8 @@ from dsy_workflow.job import JobWorkflow
 
 CORPUS = Path(__file__).resolve().parents[2] / "corpus"
 # The status each history's job ended with, the signals it took and the attempts it ran on a pool:
-# a retry and a resume run their task twice, and a cache hit runs no compile.
+# a retry and a resume run their task twice, a cache hit runs no compile, and a compile skipped on
+# the entry another compile recorded ran one attempt, which was cancelled.
 RECORDED = {
     "v1/plain": ("succeeded", [], 4),
     "v1/retry": ("succeeded", [], 2),
@@ -20,6 +21,13 @@ RECORDED = {
     "v1/partial-aggregate": ("partial", [], 4),
     "v1/cancel": ("cancelled", ["cancel"], 1),
     "v1/pause-resume": ("succeeded", ["resume"], 2),
+    "v2/plain": ("succeeded", [], 4),
+    "v2/retry": ("succeeded", [], 2),
+    "v2/cache-hit": ("succeeded", [], 3),
+    "v2/compile-recheck": ("succeeded", [], 5),
+    "v2/partial-aggregate": ("partial", [], 4),
+    "v2/cancel": ("cancelled", ["cancel"], 1),
+    "v2/pause-resume": ("succeeded", ["resume"], 2),
 }
 
 

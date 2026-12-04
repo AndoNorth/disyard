@@ -18,6 +18,9 @@ pytestmark = pytest.mark.integration
 LIMIT_S = 120
 # Long enough for a compile waiting on its pool to look the cache up again more than once.
 RECHECKED_S = 30
+# The name Temporal's core SDK gives a local activity's marker, which the Python SDK does not
+# export; a patch is recorded as a marker of another name.
+LOCAL_ACTIVITY_MARKER = "core_local_activity"
 
 
 def test_cache_hit_skips(temporal, rig, plan, fan):
@@ -171,6 +174,7 @@ def test_place_answer_recorded(temporal, rig, plan, fan):
         e.marker_recorded_event_attributes
         for e in history.events
         if e.event_type == EventType.EVENT_TYPE_MARKER_RECORDED
+        and e.marker_recorded_event_attributes.marker_name == LOCAL_ACTIVITY_MARKER
     ]
     placed = [
         m

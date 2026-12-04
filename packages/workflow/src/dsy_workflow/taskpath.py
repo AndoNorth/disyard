@@ -1,6 +1,7 @@
 """The path of one task through the job workflow: the compile cache lookup, `place` as a local
-activity, one `run_task` on the queue it returned, then the commit of the accepted attempt and the
-cache record of a compile, attempt after attempt as the failure class table decides.
+activity, one `run_task` on the queue it returned, during which a compile looks the cache up again,
+then the commit of the accepted attempt and the cache record of a compile, attempt after attempt as
+the failure class table decides.
 
 Workflow code, run inside the workflow sandbox with the platform libraries passed through.
 """
@@ -55,11 +56,29 @@ TIMEOUT_CLASSES = {
     "START_TO_CLOSE": "start_to_close_timeout",
     "SCHEDULE_TO_START": "schedule_to_start_timeout",
 }
+# The marker of the cache lookups during a compile's attempt, which histories recorded before them
+# lack, so those replay without them.
+RECHECK_PATCH = "compile-cache-recheck"
+# The wait before each of those lookups, about the time a compile takes, so a compile queued behind
+# a build of its bundle is withdrawn within about one build of that build's record, and how many an
+# attempt makes: each adds about a dozen events to the job's history, so a compile that waits long
+# on a full queue stops looking after two minutes.
+RECHECK_EVERY = timedelta(seconds=10)
+RECHECKS = 12
 
 
 class Withdrawn(Exception):
     """An attempt that did not start because a manual pause is in force: it is no failure, and
     the task runs after the resume."""
+
+
+class CacheHit(Exception):
+    """An attempt cancelled because another compile recorded the cache entry of its key while the
+    attempt waited on its pool or ran: it is no failure, and the compile takes the entry."""
+
+    def __init__(self, answer: CacheAnswer):
+        super().__init__(f"compile-cache-hit: {answer.key}")
+        self.answer = answer
 
 
 class TaskFailed(Exception):
@@ -290,12 +309,18 @@ async def run(job, task, attempt: int, after: Next) -> TaskResult:
         result_type=TaskResult,
     )
     job.in_flight[task.id] = handle
+    hits: list[CacheAnswer] = []
+    recheck = None
+    if _rechecks(job, task):
+        recheck = asyncio.create_task(_recheck(job, task, handle, hits))
     try:
         return await handle
     except ActivityError as error:
         if isinstance(error.cause, CancelledError):
             # Cancelled before it started, or the worker answered the cancel without a result.
             halt(job)
+            if hits:
+                raise CacheHit(hits[0]) from error
             raise Withdrawn() from error
         failure = _failure_of(error)
         if job.stop == "pause" and failure.failure == "schedule_to_start_timeout":
@@ -304,12 +329,43 @@ async def run(job, task, attempt: int, after: Next) -> TaskResult:
         failure.inputs = inputs
         raise failure from error
     finally:
+        if recheck is not None:
+            recheck.cancel()
         job.in_flight.pop(task.id, None)
 
 
-async def cache_hit(job, task) -> bool:
-    """Looks the compile up in the cache and, on a hit, takes its outputs and skips the task."""
-    answer: CacheAnswer = await control(
+def _rechecks(job, task) -> bool:
+    """Whether the attempt looks the cache up again while it is in flight: a compile with a key,
+    on a build that has the lookups."""
+    return task.type == "compile" and task.id in job.cache_keys and workflow.patched(RECHECK_PATCH)
+
+
+async def _recheck(job, task, handle, hits: list[CacheAnswer]) -> None:
+    """Looks the cache up again while the compile's attempt waits on its pool or runs, and cancels
+    the attempt once another compile recorded the entry of its key, the entry put in `hits`.
+
+    A pool worker has no view of the cache, so compiles of one bundle that missed it together
+    would each build the bundle.
+    """
+    for _ in range(RECHECKS):
+        await workflow.sleep(RECHECK_EVERY)
+        try:
+            answer = await _lookup(job, task)
+        except ActivityError:
+            # The lookup was cancelled with the attempt it was made for.
+            return
+        except (TaskFailed, RuntimeError) as failed:
+            # These lookups only spare a build, so one that fails leaves the attempt to build.
+            workflow.logger.warning("the cache lookups of %s stop: %s", task.id, failed)
+            return
+        if answer.component is not None:
+            hits.append(answer)
+            handle.cancel()
+            return
+
+
+async def _lookup(job, task) -> CacheAnswer:
+    return await control(
         "cache_lookup",
         CacheLookup(
             source=ContentReference.model_validate(task.params.source.model_dump()),
@@ -318,6 +374,11 @@ async def cache_hit(job, task) -> bool:
         ),
         CacheAnswer,
     )
+
+
+async def cache_hit(job, task) -> bool:
+    """Looks the compile up in the cache and, on a hit, takes its outputs and skips the task."""
+    answer = await _lookup(job, task)
     # A patched source may have another key, or none.
     job.cache_keys.pop(task.id, None)
     if answer.key is not None:
@@ -325,6 +386,12 @@ async def cache_hit(job, task) -> bool:
     if answer.component is None:
         job.cache_hits.discard(task.id)
         return False
+    await _take(job, task, answer)
+    return True
+
+
+async def _take(job, task, answer: CacheAnswer) -> None:
+    """Takes the outputs of the cache entry for the compile and writes its skip."""
     job.cache_hits.add(task.id)
     job.outputs[task.id] = {"component": answer.component, "build-info": answer.build_info}
     data = {"reason": "compile-cache-hit", "cache_key": answer.key}
@@ -335,7 +402,6 @@ async def cache_hit(job, task) -> bool:
         "task skipped: %s", data["reason"], extra={"job_id": job.job_id, "task_id": task.id}
     )
     await job.emit(job.task_event("task.skipped", task.id, data, sequence=hits))
-    return True
 
 
 async def path(job, task) -> None:
@@ -375,6 +441,11 @@ async def _path(job, task) -> None:
         except Withdrawn:
             job.attempts[task.id] = attempt - 1
             job.finish(task.id, "ready")
+            return
+        except CacheHit as hit:
+            # The attempt keeps its number, since its worker may have started it.
+            await _take(job, task, hit.answer)
+            job.finish(task.id, "skipped")
             return
         except TaskFailed as failure:
             halt(job)

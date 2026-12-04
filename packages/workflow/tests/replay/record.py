@@ -71,6 +71,14 @@ CHAIN = {
     "agg": ("aggregate", ["sim-a", "sim-b"]),
 }
 ONE = {"sim": ("simulate", [])}
+# Two compiles of one bundle, a simulate task over each and an aggregate over both.
+PAIR = {
+    "build-a": ("compile", []),
+    "build-b": ("compile", []),
+    "sim-a": ("simulate", ["build-a"]),
+    "sim-b": ("simulate", ["build-b"]),
+    "agg": ("aggregate", ["sim-a", "sim-b"]),
+}
 # A guest failure retried from the guest budget, and the same failure handing over a checkpoint.
 TIMED_OUT = Fail("timeout")
 CHECKPOINTED = Fail("timeout", checkpoint=True)
@@ -205,6 +213,19 @@ async def cache_hit(rig: Rig) -> WorkflowHandle:
     return await rig.start(plan(CHAIN))
 
 
+async def compile_recheck(rig: Rig) -> WorkflowHandle:
+    """Two compiles of one bundle miss the cache together, the first a pool takes builds until it is
+    cancelled, and once the other records the entry the first is skipped on it."""
+    taken = []
+
+    def compile(task):
+        taken.append(task)
+        return Hang() if len(taken) == 1 else Succeed()
+
+    rig.scripts["compile"] = compile
+    return await rig.start(plan(PAIR))
+
+
 async def partial(rig: Rig) -> WorkflowHandle:
     """An `allow_partial` aggregate runs over the input that succeeded and the job ends
     `partial`."""
@@ -243,6 +264,7 @@ RECORDINGS: dict[str, Callable[[Rig], Awaitable[WorkflowHandle]]] = {
     "plain": plain,
     "retry": retry,
     "cache-hit": cache_hit,
+    "compile-recheck": compile_recheck,
     "partial-aggregate": partial,
     "cancel": cancel,
     "pause-resume": pause_resume,
@@ -251,6 +273,7 @@ ENDS = {
     "plain": "succeeded",
     "retry": "succeeded",
     "cache-hit": "succeeded",
+    "compile-recheck": "succeeded",
     "partial-aggregate": "partial",
     "cancel": "cancelled",
     "pause-resume": "succeeded",
