@@ -50,6 +50,7 @@ def test_wheel_declares_the_dependency_set():
         "dsy-broker",
         "dsy-clusterkit",
         "dsy-eventstore",
+        "dsy-faults",
         "dsy-jobstate",
         "dsy-kernel",
         "dsy-keys",

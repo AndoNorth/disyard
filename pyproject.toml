@@ -24,6 +24,7 @@ dsy-dispatchapi = { workspace = true }
 dsy-events = { workspace = true }
 dsy-eventstore = { workspace = true }
 dsy-exampleflow = { workspace = true }
+dsy-faults = { workspace = true }
 dsy-itest = { workspace = true }
 dsy-jobcheck = { workspace = true }
 dsy-jobdoc = { workspace = true }
@@ -68,6 +69,7 @@ dev = [
     "dsy-events",
     "dsy-eventstore",
     "dsy-exampleflow",
+    "dsy-faults",
     "dsy-itest",
     "dsy-jobcheck",
     "dsy-jobdoc",
@@ -106,5 +108,6 @@ markers = [
     "pair: needs a store and a database in one session, which holds two containers",
     "isolated: starts containers of its own, runs only under `-m isolated` and holds at most two containers",
     "cluster: reads a real backend of a running stack",
+    "failure: injects a fault into the running cluster or a real process, run on demand by `just failures` and never by hosted CI",
     "slow: large results, deselected by scripts/test.sh and run only when selected",
 ]
