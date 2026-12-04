@@ -6,6 +6,7 @@ the state contract, and compile pools of one or two slots.
 """
 
 import asyncio
+import time
 
 import pytest
 from dsy_stages.recording import type_name
@@ -164,8 +165,9 @@ def test_a_deterministic_failure_lets_the_waiting_compile_build_on_its_own(
     assert (first, second) == ("failed", "succeeded")
     assert len(taken) == 2
     [key] = this.control.cache
-    assert key in this.control.failed
-    # Only the first compile held a claim, and the second built and recorded without one.
+    # The failed mark is what let the second compile build without a claim, and it lasts the
+    # lease, which a grant of the key would have cleared.
+    assert LEASE_S - ASKED_S <= this.control.failed[key] - time.time() <= LEASE_S
     assert this.control.calls.count("cache_release") == 1
     assert this.control.claims == {}
     assert this.control.calls.count("cache_record") == 1
