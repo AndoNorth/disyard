@@ -1,6 +1,5 @@
-# One call of 500 level 0 jobs, sized to the 3.3 s per job the `ci` simulate pool measured on a fresh
-# cluster (2,000 jobs took 6,577 s), with one job in a hundred read back. The name is the size of
-# the admission burst of the broker memory test, which this preset no longer sends.
+# One call of 2,000 level 0 jobs, sized to the 1.12 s per job the `ci` simulate pool measured on a
+# fresh cluster (2,000 jobs drained in 2,235 s), with one job in a hundred read back.
 schema: urn:dsy:schema:load:1.0
 name: burst-2k
 seed: 14
@@ -10,5 +9,5 @@ tenants:
 shapes:
   - {name: echo, level: 0, chains: 1, aggregate: digest_list}
 arrival: {kind: burst}
-jobs: 500
+jobs: 2000
 verify: 0.01
