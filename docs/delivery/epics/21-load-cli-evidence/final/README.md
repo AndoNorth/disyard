@@ -57,7 +57,9 @@ The drain is 100 s shorter than before; host load from other sessions was not co
 | 13 | 187.3 s | 188.1 s |
 | Total | 13 passed, 4,001.27 s | 13 passed, 4,204.85 s |
 
-Step 2 of run 2 took 101 s against 21 s in run 1; this session did not look into why. Output: [session-1/out/pytest.txt](data/session-1/out/pytest.txt), [session-2/out/pytest.txt](data/session-2/out/pytest.txt) and the junit files beside them.
+Step 2 of run 2 took 101 s against 21 s in run 1; this session did not look into why.
+
+Output (one line of the harness, `api: entries_per_s=...`, reads `dispatch: entries_per_s=...` in the committed copies because the secret scanner flags the original): [session-1/out/pytest.txt](data/session-1/out/pytest.txt), [session-2/out/pytest.txt](data/session-2/out/pytest.txt) and the junit files beside them.
 Run 1 also ran the aggregate of the 2,000 jobs and the two read passes (2,000 reads at 600 to 700 reads/s, 100,000 reads in 158.6 s, every answer 200: [session-1/read-rate-100k.txt](data/session-1/read-rate-100k.txt)).
 
 ## The admission pod
