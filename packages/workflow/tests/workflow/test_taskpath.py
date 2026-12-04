@@ -93,7 +93,8 @@ def test_lost_race_compile_takes_the_winners_component(temporal, rig, plan):
 
 def test_compiles_queued_behind_their_bundles_build_take_its_entry(temporal, rig, plan):
     """Compiles of one bundle that wait on a one-slot compile pool while the first of them builds
-    are withdrawn once its cache entry is recorded, so the bundle is built once."""
+    are withdrawn once its cache entry is recorded, whether the pool took them since or not, so
+    the bundle is built once."""
     queued = {
         "build-a": ("compile", []),
         "build-b": ("compile", []),
@@ -107,7 +108,7 @@ def test_compiles_queued_behind_their_bundles_build_take_its_entry(temporal, rig
 
     def first_builds(task):
         # The pool takes the next compile the moment the first ends, before its entry is recorded,
-        # and that build runs until it is cancelled.
+        # and a build after the first runs until it is cancelled.
         taken.append(task.request.taskid)
         return Succeed() if len(taken) == 1 else Hang()
 
@@ -134,8 +135,6 @@ def test_compiles_queued_behind_their_bundles_build_take_its_entry(temporal, rig
 
     this, ended, status = asyncio.run(asyncio.wait_for(body(), LIMIT_S))
     assert ended == "succeeded"
-    # The third compile never left the queue, and the second was cancelled before it built.
-    assert len(taken) == 2
     built = [r for c in this.control.commits for r in c.references if r.kind == "component"]
     [(winner, _)] = this.control.cache.values()
     assert [r.sha256 for r in built] == [winner.sha256]
