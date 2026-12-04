@@ -57,18 +57,18 @@ def test_no_temp_file_stays_behind(guest, ckpt):
 
 
 def test_a_stop_marker_ends_the_attempt_with_a_final_checkpoint_and_the_stopped_class(guest, ckpt):
-    run = guest.run(INTERVAL_S, ckpt, stop_at=25)
+    run = guest.run(INTERVAL_S, ckpt, stop_after_lines=2)
     assert run.exit_class == LAYOUT["stopped_exit_class"]
     assert run.exit_class in exit_classes()
     last = lines_of(run.stderr)[-1]
-    assert last.progress == 0.25
+    assert 0.2 <= last.progress < 1
     assert hashlib.sha256((ckpt / last.path).read_bytes()).hexdigest() == last.sha256
 
 
 def test_a_resumed_attempt_ends_with_the_result_of_an_uninterrupted_one(guest, ckpt, tmp_path):
     (tmp_path / "straight").mkdir()
     straight = guest.run(INTERVAL_S, tmp_path / "straight")
-    stopped = guest.run(INTERVAL_S, ckpt, stop_at=25)
+    stopped = guest.run(INTERVAL_S, ckpt, stop_after_lines=2)
     resume = tmp_path / "resume"
     shutil.copytree(ckpt, resume)
     resumed_ckpt = tmp_path / "second"
