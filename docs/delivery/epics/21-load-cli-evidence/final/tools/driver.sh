@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One cluster session; SOAK_ONLY=1 skips the burst, the reads and the 100,000 reads and runs the module alone.
-# One cluster session. Run as: flock /tmp/dsy-cluster.lock env DSY_CLUSTER_LOCK_HELD=1 bash driver.sh
+# Run as: flock /tmp/dsy-cluster.lock env DSY_CLUSTER_LOCK_HELD=1 bash driver.sh
 set -uo pipefail
 S=${SESSION_DIR:?the directory of the session data}
 W=${REPO:?the repository checkout}

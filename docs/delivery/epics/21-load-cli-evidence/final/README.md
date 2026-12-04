@@ -23,19 +23,21 @@ Same host class as before (WSL2, 8 logical CPUs), shared with other sessions. Ev
 The call of 2,000 entries was accepted in 18.5 s ([session-1/burst_run.txt](data/session-1/burst_run.txt)), and `reconcile --wait` ended 2,216 s later with `completed: 2000` and every other class 0 ([session-1/burst_reconcile.txt](data/session-1/burst_reconcile.txt)).
 From the call to the end of reconcile that is 2,235 s ([session-1/phases.txt](data/session-1/phases.txt): `burst_run_start` to `burst_reconcile_end`).
 
-The pool figures below come from the worker logs of the session (`task ended` lines inside the drain window), because the cluster, and with it Prometheus, was removed at the end of the driver before the series could be queried. They are not the Prometheus series of the PR #973 session, and a 1-minute window of log lines is not the same measure as a Prometheus rate.
+The pool figures below come from the `task ended` lines of the simulate, compile and aggregate worker logs inside the drain window, committed as [session-1/drain-task-ended.tsv](data/session-1/drain-task-ended.tsv) (columns: time, pool, task seconds, result), because the cluster, and with it Prometheus, was removed at the end of the driver before the series could be queried. They are not the Prometheus series of the PR #973 session, and a 1-minute window of log lines is not the same measure as a Prometheus rate.
 
 | Measure | Value |
 | --- | --- |
 | Simulate tasks ended in the drain | 2,000 |
-| Simulate rate, average over the drain | 0.89 tasks/s |
+| Simulate rate, average over the drain (includes the 66 s before the first simulate task ended and the 150 s after the last, when only the aggregate pool ran) | 0.89 tasks/s |
+| Simulate rate over its working time (first to last simulate task, 2,019 s) | 0.99 tasks/s |
 | Simulate rate, best 60 s window and best 300 s window | 1.10 and 1.08 tasks/s |
-| Simulate rate while compiles still ran (first 1,568 s) and after | 0.92 and 0.82 tasks/s |
+| Simulate rate while compiles still ran (1,450 tasks up to the last compile, 1,568 s) and after (550 tasks in 519 s) | 0.97 and 1.06 tasks/s; mean task 1.04 s and 0.92 s |
 | Compile pool tasks ended in the drain | 138, from 14 s to 1,568 s after the call, median 11.3 s, 1,565 s of work in all |
 | Simulate tasks of 34.6 s or more | 1 of 2,000 (42.4 s), median task 0.9 s |
 | Pods evicted, scratch volume peak of the simulate pod | 0 in 301 samples, 67 MiB |
 
-The 138 compile tasks agree with the 135 builds of the PR #973 session (three more here). The simulate pool, limited to 250m, ran 0.89 tasks/s on average, a little under the 1.04 tasks/s that 1,920 s needs; the compiles did not slow the simulate pool in this session (0.92 during, 0.82 after), so this session does not support the estimate of the earlier read that they cost about 120 s.
+The 138 compile tasks agree with the 135 builds of the PR #973 session (three more here). The simulate pool, limited to 250m, averaged 0.89 tasks/s over the drain, a little under the 1.04 tasks/s that 1,920 s needs.
+The simulate pool was slower while compiles still ran: 1,450 tasks at a mean 1.04 s against 0.92 s for the last 550, which costs about 140 to 170 s over the 1,450 tasks (1,502 s at 0.97 tasks/s against 1,362 s at 1.06 tasks/s, or 1,450 times the 0.12 s difference in mean task time). That supports the earlier read's estimate of about 120 s for the duplicate compiles rather than refuting it; the host was shared and not controlled, so it is one measurement, not a proof of cause.
 The drain is 100 s shorter than before; host load from other sessions was not controlled, so this is not evidence of a fix.
 
 ## The cluster module twice (#965)
@@ -65,7 +67,7 @@ Run 1 also ran the aggregate of the 2,000 jobs and the two read passes (2,000 re
 ## The admission pod
 
 - Restarts: the restart count of every pod was sampled every 30 s from the start of each session. No pod had a restart count above 0 ([session-1/restarts-max-by-pod.tsv](data/session-1/restarts-max-by-pod.tsv), [session-2/restarts-max-by-pod.tsv](data/session-2/restarts-max-by-pod.tsv)); the final pod lists show `RESTARTS 0` everywhere.
-- Pod logs: every pod log was saved with `--all-containers` and, where a previous container existed, `--previous`; 21 logs per session, none previous. No log holds `Fatal Python error` or `Thread 0x` ([session-1/fatal-python-search.txt](data/session-1/fatal-python-search.txt), [session-2/fatal-python-search.txt](data/session-2/fatal-python-search.txt)).
+- Pod logs: the driver saves, with `--all-containers` and where a previous container existed `--previous`, the log of every pod alive at the end of a session: 21 per session, none previous. The two admission pods replaced at step 5 (the pods that ran 43.2 min and 6.5 min below) have no saved log and were not searched; the restart sampler and the kernel log are the only coverage of them. No log holds `Fatal Python error` or `Thread 0x` ([session-1/fatal-python-search.txt](data/session-1/fatal-python-search.txt), [session-2/fatal-python-search.txt](data/session-2/fatal-python-search.txt)).
 - Kernel log: `dmesg` was read before the sessions and after them. The after reading starts at 424,745 s of uptime and the sessions ran from about 459,400 s to 470,770 s, so it covers them whole. It holds no `segfault` and no `cproton_ffi` line ([kernel-log-search.txt](data/kernel-log-search.txt)); the crash of the earlier session is in the before reading and had aged out of the ring by the after reading.
 - Nothing was run inside the admission pod, which has a 128 Mi limit.
 - The admission pod was replaced twice by the module, at step 5 (`admission_held` holds the intake by scaling it down and up), not by a crash: the new pods are `admission-869ffbcfb5-s96x7` and `admission-77dffc8485-62582`, each sampled for 64.7 min with 0 restarts, after pods that ran 43.2 min (session 1, covering the burst) and 6.5 min (session 2).
@@ -81,4 +83,4 @@ Clean time: the two module runs took 66.7 and 70.1 min, 136.8 min together; with
 
 ## Data
 
-[data/](data/): per session the phases and timings, the sampler of host memory, load, disk and eviction (`samples.tsv`), restarts, pod lists and events, the pytest output and junit, and the searches ([fatal-python-search.txt](data/session-1/fatal-python-search.txt)); session 1 also holds the burst call, reconcile, aggregate and read figures. The pod logs themselves (about 50 MB per session) were searched and not committed.
+[data/](data/): per session the phases and timings, the sampler of host memory, load, disk and eviction (`samples.tsv`), restarts, pod lists and events, the pytest output and junit, and the searches ([fatal-python-search.txt](data/session-1/fatal-python-search.txt)); session 1 also holds the burst call, reconcile, aggregate and read figures. The pod logs themselves (about 50 MB per session) were searched and not committed; the drain-window `task ended` lines of the three worker pools are extracted in `session-1/drain-task-ended.tsv`.
