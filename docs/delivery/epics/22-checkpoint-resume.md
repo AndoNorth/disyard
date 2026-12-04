@@ -141,7 +141,7 @@ Three are built by earlier epics, five are partial, and four are missing.
 | 11 | Time-compressed run | missing | No `paced_sim`: the workloads are `echo`, `sum_squares`, `hash_chain`, `noop`, `cpu_burn`, `mem_hold`, `io_churn` and `fault`. The `long` preset is a 2-hour `cpu_burn` with the flag set and nothing written. G.2, C.2 and E.3. |
 | 12 | Scenario set | missing | Acceptance C1 pauses a 35 s `cpu_burn` job with no checkpoint. Nothing real exists to kill and resume. C.3 and lane E. |
 
-Other gaps the lanes close: the activity vectors name a data object `state.bin` and a `pi` workload that does not exist (lane 0, 0.3); `dsy_state_checkpoint_age_seconds` (`contracts/instrumentation/metrics.yaml:376`) has no alert rule (R.2).
+Other gaps the lanes close: the activity vectors name a data object `state.bin` and a `pi` workload that does not exist (lane 0, 0.2); `dsy_state_checkpoint_age_seconds` (`contracts/instrumentation/metrics.yaml:376`) has no alert rule (R.2).
 
 ### 1.2 Where the epic body is overtaken
 
@@ -225,7 +225,7 @@ Done means, for every issue: `nix develop -c just pre-pr` green on the branch (o
 | --- | --- | --- | --- |
 | #982 | 0 | 0.1 Contract `contracts/checkpoint` v1 | the spec merged. |
 | #983 | 0 | 0.2 The contract bumps: workload 4, activity 4, events 7, job 5, api 4, temporal 7, instrumentation 10 | 0.1 #982 for the format field names. |
-| #984 | 0 | 0.3 The vector fixes, the stubs and the recipe | 0.2 #983. |
+| #984 | 0 | 0.3 The stubs and the recipe | 0.2 #983. |
 | #985 | G | G.1 Kernel helpers for the atomic write and the line | lane 0. |
 | #987 | G | G.2 `paced_sim` | G.1 #985, G.3 #986. |
 | #986 | G | G.3 The formats a module reads and writes | lane 0. |

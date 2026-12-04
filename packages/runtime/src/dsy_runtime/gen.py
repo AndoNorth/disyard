@@ -1,4 +1,4 @@
-"""Generates the schemas of the workload contract files from the models and checks the committed.
+"""Generates the workload and checkpoint contract schemas from the models and checks the committed.
 
 Usage: python -m dsy_runtime.gen [--check] [--root DIR]
 """
