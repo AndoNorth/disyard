@@ -1,0 +1,6 @@
+just_up exit=0 wall_s=40.1 start=1796344351 end=1796344391
+tilt exit=0 wall_s=197.0 start=1796344391 end=1796344588
+cluster_verify exit=0 wall_s=13.7 start=1796344588 end=1796344602
+smoke exit=0 wall_s=68.8 start=1796344602 end=1796344671
+pytest exit=0
+nuke exit=0 wall_s=11.0 start=1796348884 end=1796348895

@@ -1,0 +1,6 @@
+kernel segfault lines of the host log (dmesg), read before the session and after it
+before: 1 line(s), after: 0 line(s)
+before:
+[380478.595531] python[3587234]: segfault at 278 ip 00007ab5768795d4 sp 00007ffc3503dc60 error 4 in cproton_ffi.abi3.so[7ab576867000+71000] likely on CPU 4 (core 2, socket 0)
+after:
+cproton_ffi lines after: 0

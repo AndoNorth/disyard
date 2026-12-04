@@ -1,0 +1,58 @@
+1796344671	============================= test session starts ==============================
+1796344671	platform linux -- Python 3.13.15, pytest-9.2.0, pluggy-1.7.0 -- /home/ando/.config/infinitary/worktrees/9b9ef4cf/.venv/bin/python
+1796344671	hypothesis profile 'default'
+1796344671	rootdir: /home/ando/.config/infinitary/worktrees/9b9ef4cf
+1796344671	configfile: pyproject.toml
+1796344671	plugins: timeout-2.4.0, dsy-storecheck-0.0.0, dsy-itest-0.0.0, xdist-3.8.0, dsy-migrate-0.0.0, dsy-artifactclient-0.0.0, hypothesis-6.170.17
+1796344671	timeout: 300.0s
+1796344671	timeout method: thread
+1796344671	timeout func_only: False
+1796344671	collecting ... collected 13 items
+1796344671
+1796344673	packages/loadgen/tests/e2e/test_exit_test.py::test_step_1_validate_accepts_a_preset_and_names_an_unknown_tenant PASSED
+1796344776	packages/loadgen/tests/e2e/test_exit_test.py::test_step_2_smoke_completes_with_every_summary_equal_to_its_expected_one PASSED
+1796344779	packages/loadgen/tests/e2e/test_exit_test.py::test_step_3_the_plan_is_stable_and_a_resume_sends_nothing ledger lines 45 -> 48, plan sha256 6bea1560b473739ac8f34ad63126a54fbcc763003596da15d8f2dcffdf70cc0b
+1796344779	PASSED
+1796344963	packages/loadgen/tests/e2e/test_exit_test.py::test_step_4_a_resent_call_answers_duplicate_and_the_publish_time_is_printed unpublished jobs reached 0 65 s after the last answer
+1796344963	PASSED
+1796344981	packages/loadgen/tests/e2e/test_exit_test.py::test_step_5_a_held_admission_leaves_2000_accepted_and_a_cancel_stops_them PASSED
+1796346036	packages/loadgen/tests/e2e/test_exit_test.py::test_step_6_mixed_ends_with_the_faulty_calls_failed_and_nothing_lost PASSED
+1796346379	packages/loadgen/tests/e2e/test_exit_test.py::test_step_7_a_paused_job_shows_paused_and_ends_succeeded PASSED
+1796346390	packages/loadgen/tests/e2e/test_exit_test.py::test_step_8_an_aggregate_only_job_over_the_smoke_results_succeeds read 10 jobs in 0.03 s with at most 12 in flight: 353.6 reads/s, so 100000 results take about 4.7 min
+1796346390	aggregate job 123eef77-dc41-506d-9c28-a7771565fd3f accepted: 10 jobs, index 0b3b48a9cc1cfef6d4dca181f86b12d21df728e208716aac3978c5743c1e7501
+1796346390	summary matches the expected one
+1796346390
+1796346390	PASSED
+1796346479	packages/loadgen/tests/e2e/test_exit_test.py::test_step_9_calibrate_prints_the_ceiling_and_leaves_a_clean_ledger host: AMD Ryzen 5 7500F 6-Core Processor, 8 cpus
+1796346479	null: entries_per_s=20899.8 calls_per_s=21.66 samples=18
+1796346479	dispatch: entries_per_s=155.5 calls_per_s=0.78 samples=12
+1796346479	api: depth_read_s=0.0222
+1796346479	wrote /home/ando/.config/infinitary/crewmates/9b9ef4cf/temp/s2/state/e2e-calibrate-beb842/calibrate.json
+1796346479
+1796346479	PASSED
+1796346907	packages/loadgen/tests/e2e/test_exit_test.py::test_step_10_max_load_holds_the_depth_for_two_minutes_and_loses_nothing PASSED
+1796346907	packages/loadgen/tests/e2e/test_exit_test.py::test_step_11_the_smoke_run_left_a_start_and_an_end_annotation PASSED
+1796348688	packages/loadgen/tests/e2e/test_exit_test.py::test_step_12_one_call_of_100000_entries_is_accepted_and_cancelled_clean accepted 100000 in 145.34865 s
+1796348688	PASSED
+1796348876	packages/loadgen/tests/e2e/test_exit_test.py::test_step_13_a_killed_client_leaves_unknown_entries_that_a_resume_resolves PASSED
+1796348876
+1796348876	- generated xml file: /home/ando/.config/infinitary/crewmates/9b9ef4cf/temp/s2/junit.xml -
+1796348876	============================== slowest durations ===============================
+1796348876	1781.26s call     packages/loadgen/tests/e2e/test_exit_test.py::test_step_12_one_call_of_100000_entries_is_accepted_and_cancelled_clean
+1796348876	1054.94s call     packages/loadgen/tests/e2e/test_exit_test.py::test_step_6_mixed_ends_with_the_faulty_calls_failed_and_nothing_lost
+1796348876	428.11s call     packages/loadgen/tests/e2e/test_exit_test.py::test_step_10_max_load_holds_the_depth_for_two_minutes_and_loses_nothing
+1796348876	343.22s call     packages/loadgen/tests/e2e/test_exit_test.py::test_step_7_a_paused_job_shows_paused_and_ends_succeeded
+1796348876	188.06s call     packages/loadgen/tests/e2e/test_exit_test.py::test_step_13_a_killed_client_leaves_unknown_entries_that_a_resume_resolves
+1796348876	184.14s call     packages/loadgen/tests/e2e/test_exit_test.py::test_step_4_a_resent_call_answers_duplicate_and_the_publish_time_is_printed
+1796348876	101.21s call     packages/loadgen/tests/e2e/test_exit_test.py::test_step_2_smoke_completes_with_every_summary_equal_to_its_expected_one
+1796348876	88.41s call     packages/loadgen/tests/e2e/test_exit_test.py::test_step_9_calibrate_prints_the_ceiling_and_leaves_a_clean_ledger
+1796348876	18.11s call     packages/loadgen/tests/e2e/test_exit_test.py::test_step_5_a_held_admission_leaves_2000_accepted_and_a_cancel_stops_them
+1796348876	10.83s call     packages/loadgen/tests/e2e/test_exit_test.py::test_step_8_an_aggregate_only_job_over_the_smoke_results_succeeds
+1796348876	3.46s call     packages/loadgen/tests/e2e/test_exit_test.py::test_step_3_the_plan_is_stable_and_a_resume_sends_nothing
+1796348876	1.33s setup    packages/loadgen/tests/e2e/test_exit_test.py::test_step_2_smoke_completes_with_every_summary_equal_to_its_expected_one
+1796348876	1.03s call     packages/loadgen/tests/e2e/test_exit_test.py::test_step_1_validate_accepts_a_preset_and_names_an_unknown_tenant
+1796348876	0.50s setup    packages/loadgen/tests/e2e/test_exit_test.py::test_step_1_validate_accepts_a_preset_and_names_an_unknown_tenant
+1796348876	0.01s call     packages/loadgen/tests/e2e/test_exit_test.py::test_step_11_the_smoke_run_left_a_start_and_an_end_annotation
+1796348876
+1796348876	(24 durations < 0.005s hidden.  Use -vv to show these durations.)
+1796348876	======================= 13 passed in 4204.85s (1:10:04) ========================

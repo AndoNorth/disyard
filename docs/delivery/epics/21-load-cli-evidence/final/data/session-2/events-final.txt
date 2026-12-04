@@ -1,0 +1,3 @@
+NAMESPACE     LAST SEEN   TYPE      REASON             OBJECT                              MESSAGE
+kube-system   9s          Warning   FailedScheduling   pod/coredns-7d764666f9-z78nq        0/6 nodes are available: 1 Insufficient cpu, 5 node(s) had untolerated taint(s). no new claims to deallocate, preemption: 0/6 nodes are available: 1 Insufficient cpu, 5 Preemption is not helpful for scheduling.
+dsy-obs       3s          Warning   Unhealthy          pod/state-inputs-5bbd9f9fc5-g67lf   Readiness probe failed: command timed out: "test -e /tmp/dsy-ready" timed out after 1s
