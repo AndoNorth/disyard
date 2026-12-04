@@ -16,9 +16,11 @@ from dsy_workflow.models import FailureDetails, TaskResult
 from dsy_workflow.testing.control import (
     SIGNATURES,
     BuildIndex,
+    CacheClaim,
     CacheInvalidate,
     CacheLookup,
     CacheRecord,
+    CacheRelease,
     Commit,
     ControlCase,
     Emit,
@@ -103,6 +105,11 @@ def cases() -> list[ControlCase]:
         ControlCase("cache_lookup", lookup),
         ControlCase("cache_invalidate", CacheInvalidate(key=KEY, component=OTHER)),
         ControlCase("cache_invalidate", CacheInvalidate(key=KEY, component=COMPONENT)),
+        ControlCase(
+            "cache_claim",
+            CacheClaim(source=SOURCE, entry="main", job_id=JOB, task="build", lease_s=600),
+        ),
+        ControlCase("cache_release", CacheRelease(key=KEY, job_id=JOB, task="build")),
         ControlCase("commit", commit),
         ControlCase(
             "commit",

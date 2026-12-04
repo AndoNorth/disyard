@@ -24,7 +24,7 @@ with workflow.unsafe.imports_passed_through():
     from dsy_keys import attempt_identity
 
     from .aggregate import index_request
-    from .contract import failure_classes, naming
+    from .contract import failure_classes, naming, pools
     from .failures import Failure, decide
     from .models import REASON_MAX, FailureDetails, HeartbeatDetails, Retry, TaskInput, TaskResult
     from .placement import ACTIVITY as PLACE
@@ -33,9 +33,12 @@ with workflow.unsafe.imports_passed_through():
     from .result import exhausted
     from .testing.control import (
         CacheAnswer,
+        CacheClaim,
         CacheInvalidate,
         CacheLookup,
         CacheRecord,
+        CacheRelease,
+        ClaimAnswer,
         Commit,
         IndexCheckpoint,
         error_types,
@@ -65,6 +68,16 @@ RECHECK_PATCH = "compile-cache-recheck"
 # on a full queue stops looking after two minutes.
 RECHECK_EVERY = timedelta(seconds=10)
 RECHECKS = 12
+# The marker of the claim on a compile's cache key, which histories recorded before it lack, so
+# those replay with the lookup of a compile before its attempt.
+CLAIM_PATCH = "compile-cache-claim"
+# A compile that finds its key held waits this long before it asks again, doubling up to the
+# ceiling. Each ask adds about a dozen events to its job's history.
+CLAIM_WAIT = timedelta(seconds=10)
+CLAIM_WAIT_CEILING = timedelta(seconds=60)
+# How long the key answers failed after a compile of it failed deterministically, so its other
+# compiles build on their own as they did before the claim.
+CLAIM_FAILED_S = 600
 
 
 class Withdrawn(Exception):
@@ -337,7 +350,13 @@ async def run(job, task, attempt: int, after: Next) -> TaskResult:
 def _rechecks(job, task) -> bool:
     """Whether the attempt looks the cache up again while it is in flight: a compile with a key,
     on a build that has the lookups."""
-    return task.type == "compile" and task.id in job.cache_keys and workflow.patched(RECHECK_PATCH)
+    return (
+        task.type == "compile"
+        and task.id in job.cache_keys
+        # The holder of the key's claim is the one build of it, so nothing can record meanwhile.
+        and task.id not in job.claims
+        and workflow.patched(RECHECK_PATCH)
+    )
 
 
 async def _recheck(job, task, handle, hits: list[CacheAnswer]) -> None:
@@ -374,6 +393,85 @@ async def _lookup(job, task) -> CacheAnswer:
         ),
         CacheAnswer,
     )
+
+
+def claim_lease_s(task, after: Next) -> int:
+    """The lease of a compile's claim: one attempt's schedule-to-start, run timeout and margin from
+    the pool table, so a holder that is lost frees the key when its attempt could no longer run."""
+    pool = pools().pools["compile"]
+    first = after.schedule_to_start_s or pool.schedule_to_start_s
+    return first + task.run_timeout_s + pool.start_to_close_margin_s
+
+
+async def claim_or_hit(job, task, after: Next) -> bool:
+    """Asks for the claim on the compile's key until the compile has an answer, and reports
+    whether it took the cache entry, which skips the task.
+
+    A compile whose key another compile holds waits, never joining the pool queue, from
+    `CLAIM_WAIT` doubling to `CLAIM_WAIT_CEILING`, and asks again without counting an attempt. A
+    control request ends the wait. The compile that gets the claim builds, and one whose key has
+    none or has failed builds without it.
+    """
+    wait = CLAIM_WAIT
+    while True:
+        halt(job)
+        if job.stop == "pause":
+            raise Withdrawn()
+        answer = await control(
+            "cache_claim",
+            CacheClaim(
+                source=ContentReference.model_validate(task.params.source.model_dump()),
+                entry=task.params.entry,
+                job_id=job.job_id,
+                task=task.id,
+                lease_s=claim_lease_s(task, after),
+            ),
+            ClaimAnswer,
+        )
+        job.cache_keys.pop(task.id, None)
+        if answer.key is not None:
+            job.cache_keys[task.id] = answer.key
+        if answer.state == "hit":
+            await _take(
+                job,
+                task,
+                CacheAnswer(
+                    key=answer.key, component=answer.component, build_info=answer.build_info
+                ),
+            )
+            return True
+        job.cache_hits.discard(task.id)
+        if answer.state == "claimed":
+            job.claims[task.id] = answer.key
+        if answer.state != "held":
+            return False
+        try:
+            await workflow.wait_condition(lambda: job.stop is not None, timeout=wait)
+        except TimeoutError:
+            pass
+        wait = min(wait * 2, CLAIM_WAIT_CEILING)
+
+
+async def release_claim(job, task, *, deterministic: bool = False) -> None:
+    """Frees the claim the compile holds, when it holds one, and records a deterministic failure
+    of the key when `deterministic`.
+
+    A release that fails is left to the lease, which frees the key when it ends, since the compile
+    is already ending its attempt.
+    """
+    key = job.claims.pop(task.id, None)
+    if key is None:
+        return
+    release = CacheRelease(
+        key=key,
+        job_id=job.job_id,
+        task=task.id,
+        failed_s=CLAIM_FAILED_S if deterministic else 0,
+    )
+    try:
+        await control("cache_release", release, bool)
+    except (TaskFailed, RuntimeError) as failed:
+        workflow.logger.warning("the claim of %s is left to its lease: %s", task.id, failed)
 
 
 async def cache_hit(job, task) -> bool:
@@ -431,14 +529,17 @@ async def _path(job, task) -> None:
         try:
             # A compile looks the cache up before each attempt, so a lookup error is never a miss
             # and an entry another job recorded meanwhile is still taken.
-            if task.type == "compile" and await cache_hit(job, task):
+            if task.type == "compile" and await _taken(job, task, after):
                 job.finish(task.id, "skipped")
                 return
             job.attempts[task.id] = attempt
             await _attempt(job, task, attempt, after)
+            # A compile's record ended its claim in its own transaction.
+            job.claims.pop(task.id, None)
             job.finish(task.id, "succeeded")
             return
         except Withdrawn:
+            await release_claim(job, task)
             job.attempts[task.id] = attempt - 1
             job.finish(task.id, "ready")
             return
@@ -449,11 +550,20 @@ async def _path(job, task) -> None:
             return
         except TaskFailed as failure:
             halt(job)
+            await release_claim(job, task, deterministic=bool(failure.deterministic))
             job.attempts[task.id] = attempt
             following = await _failed(job, task, failure, attempt)
         if following is None:
             return
         after = following
+
+
+async def _taken(job, task, after: Next) -> bool:
+    """Whether the compile took a cache entry and is skipped: it claims its key on a build that
+    has the claim, and looks the cache up on one that does not."""
+    if workflow.patched(CLAIM_PATCH):
+        return await claim_or_hit(job, task, after)
+    return await cache_hit(job, task)
 
 
 async def _attempt(job, task, attempt: int, after: Next) -> None:
@@ -480,6 +590,7 @@ async def _attempt(job, task, attempt: int, after: Next) -> None:
                 component=outputs["component"],
                 build_info=outputs["build-info"],
                 job_id=job.job_id,
+                task=task.id if task.id in job.claims else None,
             )
             if winner := await control("cache_record", record, CacheAnswer | None):
                 # The compile lost the race for the key, so its consumers take the winner's

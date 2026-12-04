@@ -184,6 +184,16 @@ class RecordingControl(FakeControl):
         return emitted
 
 
+class PerJobControl(RecordingControl):
+    """RecordingControl whose job rows are one per job, as the database's are, so jobs of one
+    test run together and each moves its own row from `admitted`."""
+
+    @activity.defn(name="emit")
+    async def emit(self, request: Emit) -> Emitted:
+        self.status = self.job_rows.get(request.job_id, "admitted")
+        return await RecordingControl.emit(self, request)
+
+
 @dataclass
 class Rig:
     """The workers of one test: the workflow worker, the control worker and the pool fakes."""
@@ -297,6 +307,11 @@ def placer():
 @pytest.fixture
 def recording():
     return RecordingControl
+
+
+@pytest.fixture
+def per_job():
+    return PerJobControl
 
 
 @pytest.fixture

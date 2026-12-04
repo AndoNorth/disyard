@@ -13,13 +13,16 @@ from pathlib import Path
 import psycopg
 import pytest
 from dsy_artifactindex import (
+    Claimed,
     Deleted,
+    Held,
     Indexed,
     Invalidated,
     Linked,
     Purged,
     Revived,
     Won,
+    claim_cache_key,
     expired_cache_entries,
     index_reference,
     invalidate_cache_entry,
@@ -27,6 +30,7 @@ from dsy_artifactindex import (
     mark_deleted,
     purge,
     record_cache_entry,
+    release_cache_key,
     tombstone,
     touch_cache_entry,
     uses_of,
@@ -59,6 +63,7 @@ TABLES = (
     "artifact_use",
     "reaper_job",
     "reaper_cursor",
+    "compile_claim",
 )
 # Rows take created_at from the database clock, so the times passed in follow the real clock.
 NOW = datetime.now(UTC)
@@ -185,6 +190,7 @@ def test_every_table_of_the_three_families_has_a_writer(appdb):
         "artifact_use",
         "reaper_job",
         "reaper_cursor",
+        "compile_claim",
     ):
         assert [grantee for name, grantee in writers if name == table], table
 
@@ -281,9 +287,41 @@ def test_artifacts_role_cannot_soft_delete_outside_its_columns(login, appdb):
     refused(artifacts, "DELETE FROM artifact_use")
     refused(artifacts, "UPDATE artifact_use SET job_id = job_id")
     refused(artifacts, "UPDATE artifact_use SET created_at = created_at")
-    refused(artifacts, "SELECT job_id FROM accepted_job")
+    for column in ("tenant", "manifest_ref", "seed", "fingerprint", "requested_action"):
+        refused(artifacts, f"SELECT {column} FROM accepted_job")
     for table in ("reaper_job", "reaper_cursor"):
         refused(artifacts, f"SELECT count(*) FROM {table}")
+
+
+def test_artifacts_role_claims_and_releases_a_cache_key_and_only_through_the_holder_columns(
+    login, seeded, appdb
+):
+    artifacts = login("dsy_artifacts")
+    other = str(uuid.uuid4())
+    until = datetime.now(UTC) + timedelta(hours=1)
+    transition(login("dsy_admission"), seeded, "accepted", "admitted")
+    assert claim_cache_key(artifacts, "f" * 64, seeded, "build", until) == Claimed()
+    assert isinstance(claim_cache_key(artifacts, "f" * 64, other, "build", until), Held)
+    assert release_cache_key(artifacts, "f" * 64, other, "build") is False
+    assert release_cache_key(artifacts, "f" * 64, seeded, "build") is True
+    assert claim_cache_key(artifacts, "f" * 64, other, "build", until) == Claimed()
+    with psycopg.connect(appdb) as admin:
+        names = columns(admin, "compile_claim")
+    for column in set(names) - {"holder_job", "holder_task", "held_until", "failed_until"}:
+        refused(artifacts, f"UPDATE compile_claim SET {column} = {column}")
+    refused(artifacts, "DELETE FROM compile_claim")
+
+
+def test_every_other_role_is_refused_the_claim_table(login):
+    for role in ("dsy_dispatch", "dsy_control", "dsy_admission", "dsy_workflow", "dsy_reaper"):
+        conn = login(role)
+        refused(conn, "SELECT count(*) FROM compile_claim")
+        refused(conn, "INSERT INTO compile_claim (cache_key) VALUES (%s)", ("1" * 64,))
+        refused(conn, "UPDATE compile_claim SET holder_job = NULL")
+    reader = login("dsy_reader")
+    reader.execute("SELECT count(*) FROM compile_claim")
+    refused(reader, "INSERT INTO compile_claim (cache_key) VALUES (%s)", ("1" * 64,))
+    refused(reader, "UPDATE compile_claim SET holder_job = NULL")
 
 
 def test_reaper_reads_what_it_needs_and_cannot_update_a_job_row(login, seeded, appdb):

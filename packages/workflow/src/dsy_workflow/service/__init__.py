@@ -141,6 +141,8 @@ def real_control(config: Config) -> tuple[list[Callable], Callable]:
         cache.cache_lookup,
         cache.cache_record,
         cache.cache_invalidate,
+        cache.cache_claim,
+        cache.cache_release,
         committer.commit,
         committer.index_checkpoint,
         IndexBuilder(config.artifacts_dsn, reader, indexer).build_index,
