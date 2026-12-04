@@ -93,6 +93,8 @@ How the platform is driven and measured at scale.
 | --- | --- | --- | --- |
 | load tool (`dsy-load`) | The host command that drives the dispatch API from a scenario file and keeps its own record of what it sent. | [Load contract](../contracts/load/README.md) | - |
 | ledger | The JSON Lines file the load tool writes, one line for each request, on disk before the call is sent, as the independent record of what it sent. | [Load contract](../contracts/load/README.md#ledger) | the event history in Postgres |
+| failure catalogue | The list of failure cases of #15, each with one injected fault, the observed state it fires on, the expected outcome, the invariants it must keep and a bound formula. | [Scenario contract](../contracts/scenario/README.md) | a load scenario, the plan file of the load tool |
+| scenario record | The result of one run of a catalogue entry: expected and observed outcomes, verdict, durations, the derived bound and whether the recovery went over it. | [Scenario contract](../contracts/scenario/README.md) | the ledger of the load tool |
 | soak | A run of days that checks durability and correctness, and also the name of a preset. | [Test ladder](acceptance-ladder.md#the-levels) | the `soak` preset alone |
 
 ## Observability

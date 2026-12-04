@@ -70,6 +70,7 @@ No logic lives in the justfile, and each real recipe calls `scripts/<name>.sh`.
 | `e2e` | real | - | the end-to-end run: the smoke gate, then the level 4 scenarios, in a 600 s budget, see [the test ladder](acceptance-ladder.md) |
 | `load-test` | real | - | the load tool `dsy-load` against the deployed API, see [the load test runbook](runbooks/load-test.md) |
 | `characterize` | stub | characterization | characterization run |
+| `failures [args]` | stub | failure scenarios | the failure scenario run, takes the cluster lock and exits 3 until its report lane builds it |
 
 A stub fails the way a real failure does, so a script cannot mistake it for success:
 

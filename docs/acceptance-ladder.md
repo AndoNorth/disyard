@@ -41,6 +41,7 @@ A tier name is the `--tier <name>` flag of `scripts/test.sh` and `scripts/itest.
 | `isolated` | 45 | `scripts/itest.sh --tier isolated` | 2 |
 | `cluster` | 9 | `scripts/test.sh --tier cluster`, and each skips unless its environment variable is set | none |
 | `slow` | 7 | `scripts/test.sh --tier slow` | 1 |
+| `failure` | 2 | `just failures` | 5 |
 
 The counts are `--collect-only` totals on the commit of the run below, out of 4,913 collected, and they move with every test added.
 A marker that must be asked for (`isolated`, `cluster`, `slow`, `e2e`) is deselected from every other tier, so a deselected test is counted in the pytest summary line.
