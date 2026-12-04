@@ -1,0 +1,30 @@
+schema: urn:dsy:schema:scenario:1.0
+entries:
+  - id: worker_crash_hard
+    scenario: worker_crash_mid_task
+    issue: X.1
+    injection:
+      tool: kubectl
+      target: the simulate pool worker pod
+      action: force delete
+    trigger:
+      observe: temporal
+      state: an attempt of a simulate task is running on the pod
+    expected:
+      - a replacement attempt starts after the heartbeat timeout
+      - the job succeeds once
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+    bound:
+      formula: '115'
+      inputs:
+        backoff_s:
+          kind: estimate
+          value: 10
+          source: first infrastructure backoff, in no contract key
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/execution/test_worker.py::test_worker_crash_hard

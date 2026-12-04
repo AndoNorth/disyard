@@ -1,0 +1,2181 @@
+schema: urn:dsy:schema:scenario:1.0
+entries:
+  - id: worker_crash_hard
+    scenario: worker_crash_mid_task
+    issue: X.1
+    injection:
+      tool: kubectl
+      target: the simulate pool worker pod
+      action: force delete with a zero grace period
+    trigger:
+      observe: temporal
+      state: an attempt of a simulate task is running on the pod
+    expected:
+      - a replacement attempt starts after the heartbeat timeout
+      - no orphan child process stays on the node
+      - the old attempt is fenced when it next heartbeats
+      - outputs are scoped per attempt
+      - the job succeeds once
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - outputs_per_attempt
+    bound:
+      formula: heartbeat_s + backoff_s + pod_restart_s
+      inputs:
+        heartbeat_s:
+          kind: contract
+          path: contracts/temporal/pools.yaml
+          key: pools.simulate.heartbeat_s
+        backoff_s:
+          kind: estimate
+          value: 10
+          source: first infrastructure backoff of the retry policy, in no contract key; the first measured run replaces
+            it
+        pod_restart_s:
+          kind: estimate
+          value: 45
+          source: pod restart and warm-up of a worker, an estimate of the workers epic; the first measured run replaces
+            it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/execution/test_worker.py::test_worker_crash_hard
+  - id: worker_crash_graceful
+    scenario: worker_crash_mid_task
+    issue: X.1
+    injection:
+      tool: kubectl
+      target: the simulate pool worker pod
+      action: delete with the default grace period
+    trigger:
+      observe: temporal
+      state: an attempt of a simulate task is running on the pod
+    expected:
+      - the attempt ends worker_shutdown
+      - a replacement attempt starts
+      - the job succeeds once
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - outputs_per_attempt
+    bound:
+      formula: backoff_s + pod_restart_s
+      inputs:
+        backoff_s:
+          kind: estimate
+          value: 10
+          source: first infrastructure backoff of the retry policy, in no contract key; the first measured run replaces
+            it
+        pod_restart_s:
+          kind: estimate
+          value: 45
+          source: pod restart and warm-up of a worker, an estimate of the workers epic; the first measured run replaces
+            it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/execution/test_worker.py::test_worker_crash_graceful
+  - id: worker_restart
+    scenario: worker_restart
+    issue: X.1
+    injection:
+      tool: kubectl
+      target: the simulate pool worker deployment
+      action: rollout restart, which sends SIGTERM
+    trigger:
+      observe: temporal
+      state: an attempt of a simulate task is running on the pod
+    expected:
+      - the attempt ends worker_shutdown
+      - the task reruns from its start on the replacement pod
+      - no process of the old child group is left on the node
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - outputs_per_attempt
+    bound:
+      formula: backoff_s + pod_restart_s
+      inputs:
+        backoff_s:
+          kind: estimate
+          value: 10
+          source: first infrastructure backoff of the retry policy, in no contract key; the first measured run replaces
+            it
+        pod_restart_s:
+          kind: estimate
+          value: 45
+          source: pod restart and warm-up of a worker, an estimate of the workers epic; the first measured run replaces
+            it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/execution/test_worker.py::test_worker_restart
+  - id: lost_completion
+    scenario: lost_completion
+    issue: X.1
+    injection:
+      tool: kubectl
+      target: the simulate pool worker pod
+      action: force delete after the output object exists and before the completion is reported
+    trigger:
+      observe: object_store
+      state: the output object of the attempt exists and no completion is recorded
+    expected:
+      - the output object of the first attempt stays present
+      - a second attempt starts after the heartbeat timeout
+      - one completion is accepted
+      - the job succeeds once
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - outputs_per_attempt
+    bound:
+      formula: heartbeat_s + backoff_s + pod_restart_s
+      inputs:
+        heartbeat_s:
+          kind: contract
+          path: contracts/temporal/pools.yaml
+          key: pools.simulate.heartbeat_s
+        backoff_s:
+          kind: estimate
+          value: 10
+          source: first infrastructure backoff of the retry policy, in no contract key; the first measured run replaces
+            it
+        pod_restart_s:
+          kind: estimate
+          value: 45
+          source: pod restart and warm-up of a worker, an estimate of the workers epic; the first measured run replaces
+            it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/execution/test_worker.py::test_lost_completion
+  - id: scheduler_restart
+    scenario: scheduler_restart
+    issue: X.2
+    injection:
+      tool: kubectl
+      target: the placement pod in dsy-control
+      action: force delete
+    trigger:
+      observe: temporal
+      state: a placement call is in flight
+    expected:
+      - one retried placement call
+      - decisions already in the workflow history are not asked again
+      - no job is lost
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+    bound:
+      formula: backoff_s + pod_restart_s
+      inputs:
+        backoff_s:
+          kind: estimate
+          value: 10
+          source: first infrastructure backoff of the retry policy, in no contract key; the first measured run replaces
+            it
+        pod_restart_s:
+          kind: estimate
+          value: 45
+          source: pod restart and warm-up of a worker, an estimate of the workers epic; the first measured run replaces
+            it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/execution/test_scheduler.py::test_scheduler_restart
+  - id: flood
+    scenario: flood
+    issue: X.2
+    injection:
+      tool: dsy_load
+      target: the dispatch API
+      action: submit far more tasks than the pools run, sized from the pool slots
+    trigger:
+      observe: status_api
+      state: every submitted job is admitted or queued
+    expected:
+      - every admitted task eventually runs in first-in first-out order within its queue
+      - the live-job caps never exceed their limit
+      - the admission wait and the placement time are recorded
+      - the task-level wait is recorded as absent
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - caps_hold
+      - outputs_per_attempt
+      - every_admitted_task_ran
+    bound:
+      formula: slots * waves * task_s
+      inputs:
+        slots:
+          kind: contract
+          path: deploy/presets/ci.yaml
+          key: nodes[role=simulate].count
+        waves:
+          kind: estimate
+          value: 12
+          source: waves of tasks the flood submits per slot; the first measured run replaces it
+        task_s:
+          kind: estimate
+          value: 60
+          source: run time of one flood task; the first measured run replaces it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/execution/test_scheduler.py::test_flood
+  - id: memory_unschedulable
+    scenario: insufficient_memory
+    issue: X.3
+    injection:
+      tool: dsy_load
+      target: a task whose memory is larger than any pool
+      action: submit
+    trigger:
+      observe: status_api
+      state: the job is admitted
+    expected:
+      - a typed non-retryable verdict at placement
+      - no attempt is started
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+    bound:
+      formula: placement_s
+      inputs:
+        placement_s:
+          kind: estimate
+          value: 10
+          source: time for the placement call to answer; the first measured run replaces it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/execution/test_memory.py::test_memory_unschedulable
+  - id: memory_pending
+    scenario: insufficient_memory
+    issue: X.3
+    injection:
+      tool: kubectl
+      target: the simulate pool
+      action: scale to zero so a task waits with no worker
+    trigger:
+      observe: temporal
+      state: a simulate task is scheduled and no worker polls its queue
+    expected:
+      - the schedule-to-start timeout fires
+      - the task is re-scheduled with a doubled timeout
+      - the schedule-to-start alert fires if its rule allows
+      - the job succeeds once the pool is back
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+    bound:
+      formula: schedule_to_start_s + pod_restart_s
+      inputs:
+        schedule_to_start_s:
+          kind: contract
+          path: contracts/temporal/pools.yaml
+          key: pools.simulate.schedule_to_start_s
+        pod_restart_s:
+          kind: estimate
+          value: 45
+          source: pod restart and warm-up of a worker, an estimate of the workers epic; the first measured run replaces
+            it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/execution/test_memory.py::test_memory_pending
+  - id: memory_oom
+    scenario: insufficient_memory
+    issue: X.3
+    injection:
+      tool: fixture
+      target: a memory_kill task of the workloads fault modes
+      action: pass the memory limit
+    trigger:
+      observe: temporal
+      state: an attempt of the memory_kill task is running
+    expected:
+      - the child exits 137 and the attempt ends typed oom_killed at once
+      - no heartbeat_timeout
+      - the job parks after the retries because each pool has one memory class
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+    bound:
+      formula: oom_typing_s
+      inputs:
+        oom_typing_s:
+          kind: estimate
+          value: 10
+          source: time from the kill to the typed class; the first measured run replaces it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/execution/test_memory.py::test_memory_oom
+  - id: rollout_workflow_worker
+    scenario: worker_rollout_with_open_jobs
+    issue: X.4
+    injection:
+      tool: kubectl
+      target: the workflow worker deployment
+      action: roll out a new build
+    trigger:
+      observe: temporal
+      state: jobs are open and running
+    expected:
+      - jobs opened before the rollout succeed on the old build id
+      - a job submitted after runs on the new build id
+      - nothing wedges
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+    bound:
+      formula: drain_s + pod_restart_s
+      inputs:
+        drain_s:
+          kind: estimate
+          value: 30
+          source: graceful shutdown of the old workflow worker; the first measured run replaces it
+        pod_restart_s:
+          kind: estimate
+          value: 45
+          source: pod restart and warm-up of a worker, an estimate of the workers epic; the first measured run replaces
+            it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/execution/test_rollout.py::test_rollout_workflow_worker
+  - id: rollout_pool_worker
+    scenario: worker_rollout_with_open_jobs
+    issue: X.4
+    injection:
+      tool: kubectl
+      target: a pool worker deployment
+      action: rollout restart while tasks run
+    trigger:
+      observe: temporal
+      state: an attempt of a simulate task is running
+    expected:
+      - a running task finishes or retries per the graceful shutdown rule
+      - the replaced pods are ready
+      - no job is lost
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+    bound:
+      formula: backoff_s + pod_restart_s
+      inputs:
+        backoff_s:
+          kind: estimate
+          value: 10
+          source: first infrastructure backoff of the retry policy, in no contract key; the first measured run replaces
+            it
+        pod_restart_s:
+          kind: estimate
+          value: 45
+          source: pod restart and warm-up of a worker, an estimate of the workers epic; the first measured run replaces
+            it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/execution/test_rollout.py::test_rollout_pool_worker
+  - id: node_loss
+    scenario: node_loss
+    issue: X.5
+    injection:
+      tool: docker
+      target: one of the two simulate nodes of preset soak
+      action: stop the node container
+    trigger:
+      observe: temporal
+      state: an attempt of a simulate task is running on the node
+    expected:
+      - the simulate pod is Ready on the second node
+      - the in-flight tasks are retried
+      - every submitted job ends terminal and none is lost
+      - the node starts again and both nodes are Ready
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+    bound:
+      formula: heartbeat_s + node_grace_s + pod_restart_s + backoff_s
+      inputs:
+        heartbeat_s:
+          kind: contract
+          path: contracts/temporal/pools.yaml
+          key: pools.simulate.heartbeat_s
+        node_grace_s:
+          kind: estimate
+          value: 40
+          source: node-not-ready grace of the kubelet default, in no contract key; the first soak run replaces it
+        pod_restart_s:
+          kind: estimate
+          value: 45
+          source: pod restart and warm-up of a worker, an estimate of the workers epic; the first measured run replaces
+            it
+        backoff_s:
+          kind: estimate
+          value: 10
+          source: first infrastructure backoff of the retry policy, in no contract key; the first measured run replaces
+            it
+    promise: false
+    preset: soak
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/execution/test_node.py::test_node_loss
+  - id: engine_temporal_short
+    scenario: engine_outage
+    issue: E.1
+    injection:
+      tool: kubectl
+      target: the temporal-frontend deployment
+      action: scale to zero for half of the heartbeat timeout, then back
+    trigger:
+      observe: temporal
+      state: healthy tasks are running
+    expected:
+      - nothing re-runs
+      - the job succeeds once
+      - outputs are scoped per attempt
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - outputs_per_attempt
+      - every_admitted_task_ran
+    bound:
+      formula: heartbeat_s * 0.5 + pod_restart_s
+      inputs:
+        heartbeat_s:
+          kind: contract
+          path: contracts/temporal/pools.yaml
+          key: pools.simulate.heartbeat_s
+        pod_restart_s:
+          kind: estimate
+          value: 45
+          source: pod restart and warm-up of a worker, an estimate of the workers epic; the first measured run replaces
+            it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/engines/test_engine.py::test_engine_temporal_short
+  - id: engine_temporal_long
+    scenario: engine_outage
+    issue: E.1
+    injection:
+      tool: kubectl
+      target: the temporal-frontend deployment
+      action: scale to zero for twice the heartbeat timeout, then back
+    trigger:
+      observe: temporal
+      state: healthy tasks are running
+    expected:
+      - the timed-out attempts re-run as a new attempt each
+      - the job succeeds once
+      - the heartbeat-timeout count is recorded and whether DsyHeartbeatTimeoutStorm fired
+      - outputs are scoped per attempt
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - outputs_per_attempt
+      - every_admitted_task_ran
+    bound:
+      formula: heartbeat_s * 3 + backoff_s + pod_restart_s
+      inputs:
+        heartbeat_s:
+          kind: contract
+          path: contracts/temporal/pools.yaml
+          key: pools.simulate.heartbeat_s
+        backoff_s:
+          kind: estimate
+          value: 10
+          source: first infrastructure backoff of the retry policy, in no contract key; the first measured run replaces
+            it
+        pod_restart_s:
+          kind: estimate
+          value: 45
+          source: pod restart and warm-up of a worker, an estimate of the workers epic; the first measured run replaces
+            it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/engines/test_engine.py::test_engine_temporal_long
+  - id: engine_appdb_short
+    scenario: engine_outage
+    issue: E.1
+    injection:
+      tool: kubectl
+      target: the application database pod
+      action: scale to zero for half of the heartbeat timeout, then back
+    trigger:
+      observe: temporal
+      state: healthy tasks are running
+    expected:
+      - nothing re-runs
+      - the job succeeds once
+      - outputs are scoped per attempt
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - outputs_per_attempt
+      - every_admitted_task_ran
+    bound:
+      formula: heartbeat_s * 0.5 + pod_restart_s
+      inputs:
+        heartbeat_s:
+          kind: contract
+          path: contracts/temporal/pools.yaml
+          key: pools.simulate.heartbeat_s
+        pod_restart_s:
+          kind: estimate
+          value: 45
+          source: pod restart and warm-up of a worker, an estimate of the workers epic; the first measured run replaces
+            it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/engines/test_engine.py::test_engine_appdb_short
+  - id: engine_appdb_long
+    scenario: engine_outage
+    issue: E.1
+    injection:
+      tool: kubectl
+      target: the application database pod
+      action: scale to zero for twice the heartbeat timeout, then back
+    trigger:
+      observe: temporal
+      state: healthy tasks are running
+    expected:
+      - the timed-out attempts re-run as a new attempt each
+      - the job succeeds once
+      - the heartbeat-timeout count is recorded and whether DsyHeartbeatTimeoutStorm fired
+      - outputs are scoped per attempt
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - outputs_per_attempt
+      - every_admitted_task_ran
+    bound:
+      formula: heartbeat_s * 3 + backoff_s + pod_restart_s
+      inputs:
+        heartbeat_s:
+          kind: contract
+          path: contracts/temporal/pools.yaml
+          key: pools.simulate.heartbeat_s
+        backoff_s:
+          kind: estimate
+          value: 10
+          source: first infrastructure backoff of the retry policy, in no contract key; the first measured run replaces
+            it
+        pod_restart_s:
+          kind: estimate
+          value: 45
+          source: pod restart and warm-up of a worker, an estimate of the workers epic; the first measured run replaces
+            it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/engines/test_engine.py::test_engine_appdb_long
+  - id: engine_tempdb_short
+    scenario: engine_outage
+    issue: E.1
+    injection:
+      tool: kubectl
+      target: the Temporal database pod
+      action: scale to zero for half of the heartbeat timeout, then back
+    trigger:
+      observe: temporal
+      state: healthy tasks are running
+    expected:
+      - nothing re-runs
+      - the job succeeds once
+      - outputs are scoped per attempt
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - outputs_per_attempt
+      - every_admitted_task_ran
+    bound:
+      formula: heartbeat_s * 0.5 + pod_restart_s
+      inputs:
+        heartbeat_s:
+          kind: contract
+          path: contracts/temporal/pools.yaml
+          key: pools.simulate.heartbeat_s
+        pod_restart_s:
+          kind: estimate
+          value: 45
+          source: pod restart and warm-up of a worker, an estimate of the workers epic; the first measured run replaces
+            it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/engines/test_engine.py::test_engine_tempdb_short
+  - id: engine_tempdb_long
+    scenario: engine_outage
+    issue: E.1
+    injection:
+      tool: kubectl
+      target: the Temporal database pod
+      action: scale to zero for twice the heartbeat timeout, then back
+    trigger:
+      observe: temporal
+      state: healthy tasks are running
+    expected:
+      - the timed-out attempts re-run as a new attempt each
+      - the job succeeds once
+      - the heartbeat-timeout count is recorded and whether DsyHeartbeatTimeoutStorm fired
+      - outputs are scoped per attempt
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - outputs_per_attempt
+      - every_admitted_task_ran
+    bound:
+      formula: heartbeat_s * 3 + backoff_s + pod_restart_s
+      inputs:
+        heartbeat_s:
+          kind: contract
+          path: contracts/temporal/pools.yaml
+          key: pools.simulate.heartbeat_s
+        backoff_s:
+          kind: estimate
+          value: 10
+          source: first infrastructure backoff of the retry policy, in no contract key; the first measured run replaces
+            it
+        pod_restart_s:
+          kind: estimate
+          value: 45
+          source: pod restart and warm-up of a worker, an estimate of the workers epic; the first measured run replaces
+            it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/engines/test_engine.py::test_engine_tempdb_long
+  - id: control_in_outage
+    scenario: control_during_outage
+    issue: E.2
+    injection:
+      tool: kubectl
+      target: the temporal-frontend deployment
+      action: scale to zero while cancel and pause requests are sent
+    trigger:
+      observe: status_api
+      state: the control requests are accepted by the API and Temporal is down
+    expected:
+      - the requests are applied after Temporal returns
+      - no job is lost or doubled
+      - slots are released only when the job is quiescent
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - caps_hold
+    bound:
+      formula: heartbeat_s * 2 + backoff_s + pod_restart_s
+      inputs:
+        heartbeat_s:
+          kind: contract
+          path: contracts/temporal/pools.yaml
+          key: pools.simulate.heartbeat_s
+        backoff_s:
+          kind: estimate
+          value: 10
+          source: first infrastructure backoff of the retry policy, in no contract key; the first measured run replaces
+            it
+        pod_restart_s:
+          kind: estimate
+          value: 45
+          source: pod restart and warm-up of a worker, an estimate of the workers epic; the first measured run replaces
+            it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/engines/test_control.py::test_control_in_outage
+  - id: api_killed_100k
+    scenario: control_during_outage
+    issue: E.2
+    injection:
+      tool: kill_at
+      target: the dispatch API
+      action: SIGKILL during a 100,000-job submit call, then resend
+    trigger:
+      observe: status_api
+      state: part of the 100,000 jobs are accepted
+    expected:
+      - the resend accepts each job once
+      - exactly 100,000 accepted rows and no duplicate key
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+    bound:
+      formula: resend_s + pod_restart_s
+      inputs:
+        resend_s:
+          kind: estimate
+          value: 900
+          source: duration of one 100,000-job call, from the load CLI epic; the first measured run replaces it
+        pod_restart_s:
+          kind: estimate
+          value: 45
+          source: pod restart and warm-up of a worker, an estimate of the workers epic; the first measured run replaces
+            it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/engines/test_control.py::test_api_killed_100k
+  - id: broker_restart
+    scenario: broker_restart
+    issue: N.1
+    injection:
+      tool: kubectl
+      target: the RabbitMQ pod
+      action: force delete
+    trigger:
+      observe: broker
+      state: a publish is unconfirmed or jobs are in flight
+    expected:
+      - running jobs are unaffected
+      - an unconfirmed publish leaves its row unpublished and the reconciler republishes it
+      - no duplicate job id
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+    bound:
+      formula: pod_restart_s + reconcile_s
+      inputs:
+        pod_restart_s:
+          kind: estimate
+          value: 45
+          source: pod restart and warm-up of a worker, an estimate of the workers epic; the first measured run replaces
+            it
+        reconcile_s:
+          kind: estimate
+          value: 30
+          source: reconciler and placement pass interval, an estimate; the first measured run replaces it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/intake/test_broker.py::test_broker_restart
+  - id: intake_redelivery
+    scenario: intake_redelivery
+    issue: N.1
+    injection:
+      tool: kubectl
+      target: the admission pod
+      action: force delete between workflow start and ack
+    trigger:
+      observe: broker
+      state: the workflow exists and the message is still held
+    expected:
+      - the message is redelivered
+      - the second start is a harmless repeat
+      - exactly one workflow exists for the job id
+      - the queue is empty after the ack
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+    bound:
+      formula: pod_restart_s + reconcile_s
+      inputs:
+        pod_restart_s:
+          kind: estimate
+          value: 45
+          source: pod restart and warm-up of a worker, an estimate of the workers epic; the first measured run replaces
+            it
+        reconcile_s:
+          kind: estimate
+          value: 30
+          source: reconciler and placement pass interval, an estimate; the first measured run replaces it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/intake/test_broker.py::test_intake_redelivery
+  - id: crash_window_manifest
+    scenario: controller_crash_windows
+    issue: N.3
+    injection:
+      tool: kill_at
+      target: the dispatch API
+      action: SIGKILL in the manifest step; a force delete of the pod on the cluster
+    trigger:
+      observe: process
+      state: the manifest object is written
+    expected:
+      - no job is lost
+      - no job is started twice
+      - live-job accounting recovers after the restart
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - caps_hold
+    bound:
+      formula: pod_restart_s + reconcile_s
+      inputs:
+        pod_restart_s:
+          kind: estimate
+          value: 45
+          source: pod restart and warm-up of a worker, an estimate of the workers epic; the first measured run replaces
+            it
+        reconcile_s:
+          kind: estimate
+          value: 30
+          source: reconciler and placement pass interval, an estimate; the first measured run replaces it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/intake/test_crash_windows.py::test_crash_window_manifest
+  - id: crash_window_links
+    scenario: controller_crash_windows
+    issue: N.3
+    injection:
+      tool: kill_at
+      target: the dispatch API
+      action: SIGKILL in the links step; a force delete of the pod on the cluster
+    trigger:
+      observe: process
+      state: the link rows are written
+    expected:
+      - no job is lost
+      - no job is started twice
+      - live-job accounting recovers after the restart
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - caps_hold
+    bound:
+      formula: pod_restart_s + reconcile_s
+      inputs:
+        pod_restart_s:
+          kind: estimate
+          value: 45
+          source: pod restart and warm-up of a worker, an estimate of the workers epic; the first measured run replaces
+            it
+        reconcile_s:
+          kind: estimate
+          value: 30
+          source: reconciler and placement pass interval, an estimate; the first measured run replaces it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/intake/test_crash_windows.py::test_crash_window_links
+  - id: crash_window_rows
+    scenario: controller_crash_windows
+    issue: N.3
+    injection:
+      tool: kill_at
+      target: the dispatch API
+      action: SIGKILL in the rows step; a force delete of the pod on the cluster
+    trigger:
+      observe: process
+      state: the job rows are written
+    expected:
+      - no job is lost
+      - no job is started twice
+      - live-job accounting recovers after the restart
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - caps_hold
+    bound:
+      formula: pod_restart_s + reconcile_s
+      inputs:
+        pod_restart_s:
+          kind: estimate
+          value: 45
+          source: pod restart and warm-up of a worker, an estimate of the workers epic; the first measured run replaces
+            it
+        reconcile_s:
+          kind: estimate
+          value: 30
+          source: reconciler and placement pass interval, an estimate; the first measured run replaces it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/intake/test_crash_windows.py::test_crash_window_rows
+  - id: crash_window_answer
+    scenario: controller_crash_windows
+    issue: N.3
+    injection:
+      tool: kill_at
+      target: the dispatch API
+      action: SIGKILL in the answer step; a force delete of the pod on the cluster
+    trigger:
+      observe: process
+      state: the answer is built and not yet sent
+    expected:
+      - no job is lost
+      - no job is started twice
+      - live-job accounting recovers after the restart
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - caps_hold
+    bound:
+      formula: pod_restart_s + reconcile_s
+      inputs:
+        pod_restart_s:
+          kind: estimate
+          value: 45
+          source: pod restart and warm-up of a worker, an estimate of the workers epic; the first measured run replaces
+            it
+        reconcile_s:
+          kind: estimate
+          value: 30
+          source: reconciler and placement pass interval, an estimate; the first measured run replaces it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/intake/test_crash_windows.py::test_crash_window_answer
+  - id: crash_window_publish
+    scenario: controller_crash_windows
+    issue: N.3
+    injection:
+      tool: kill_at
+      target: the dispatch API
+      action: SIGKILL in the publish step; a force delete of the pod on the cluster
+    trigger:
+      observe: process
+      state: the publish is confirmed
+    expected:
+      - no job is lost
+      - no job is started twice
+      - live-job accounting recovers after the restart
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - caps_hold
+    bound:
+      formula: pod_restart_s + reconcile_s
+      inputs:
+        pod_restart_s:
+          kind: estimate
+          value: 45
+          source: pod restart and warm-up of a worker, an estimate of the workers epic; the first measured run replaces
+            it
+        reconcile_s:
+          kind: estimate
+          value: 30
+          source: reconciler and placement pass interval, an estimate; the first measured run replaces it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/intake/test_crash_windows.py::test_crash_window_publish
+  - id: crash_window_receipt
+    scenario: controller_crash_windows
+    issue: N.3
+    injection:
+      tool: kill_at
+      target: the dispatch API
+      action: SIGKILL in the receipt step; a force delete of the pod on the cluster
+    trigger:
+      observe: process
+      state: the receipt is written
+    expected:
+      - no job is lost
+      - no job is started twice
+      - live-job accounting recovers after the restart
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - caps_hold
+    bound:
+      formula: pod_restart_s + reconcile_s
+      inputs:
+        pod_restart_s:
+          kind: estimate
+          value: 45
+          source: pod restart and warm-up of a worker, an estimate of the workers epic; the first measured run replaces
+            it
+        reconcile_s:
+          kind: estimate
+          value: 30
+          source: reconciler and placement pass interval, an estimate; the first measured run replaces it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/intake/test_crash_windows.py::test_crash_window_receipt
+  - id: crash_window_claim
+    scenario: controller_crash_windows
+    issue: N.3
+    injection:
+      tool: kill_at
+      target: the admission service
+      action: SIGKILL in admission after its claim; a force delete of the pod on the cluster
+    trigger:
+      observe: process
+      state: the claim row exists and the workflow is not started
+    expected:
+      - no job is lost
+      - no job is started twice
+      - live-job accounting recovers after the restart
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - caps_hold
+    bound:
+      formula: pod_restart_s + reconcile_s
+      inputs:
+        pod_restart_s:
+          kind: estimate
+          value: 45
+          source: pod restart and warm-up of a worker, an estimate of the workers epic; the first measured run replaces
+            it
+        reconcile_s:
+          kind: estimate
+          value: 30
+          source: reconciler and placement pass interval, an estimate; the first measured run replaces it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/intake/test_crash_windows.py::test_crash_window_claim
+  - id: crash_window_start_ack
+    scenario: controller_crash_windows
+    issue: N.3
+    injection:
+      tool: kill_at
+      target: the admission service
+      action: SIGKILL in admission between start and ack; a force delete of the pod on the cluster
+    trigger:
+      observe: process
+      state: the workflow exists and the message is held
+    expected:
+      - no job is lost
+      - no job is started twice
+      - live-job accounting recovers after the restart
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - caps_hold
+    bound:
+      formula: pod_restart_s + reconcile_s
+      inputs:
+        pod_restart_s:
+          kind: estimate
+          value: 45
+          source: pod restart and warm-up of a worker, an estimate of the workers epic; the first measured run replaces
+            it
+        reconcile_s:
+          kind: estimate
+          value: 30
+          source: reconciler and placement pass interval, an estimate; the first measured run replaces it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/intake/test_crash_windows.py::test_crash_window_start_ack
+  - id: crash_window_grant
+    scenario: controller_crash_windows
+    issue: N.3
+    injection:
+      tool: kill_at
+      target: the dispatch API
+      action: SIGKILL in the control grant; a force delete of the pod on the cluster
+    trigger:
+      observe: process
+      state: a control request is granted and not yet applied
+    expected:
+      - no job is lost
+      - no job is started twice
+      - live-job accounting recovers after the restart
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - caps_hold
+    bound:
+      formula: pod_restart_s + reconcile_s
+      inputs:
+        pod_restart_s:
+          kind: estimate
+          value: 45
+          source: pod restart and warm-up of a worker, an estimate of the workers epic; the first measured run replaces
+            it
+        reconcile_s:
+          kind: estimate
+          value: 30
+          source: reconciler and placement pass interval, an estimate; the first measured run replaces it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/intake/test_crash_windows.py::test_crash_window_grant
+  - id: poison_message
+    scenario: poison_intake_message
+    issue: N.2
+    injection:
+      tool: fixture
+      target: the intake queue
+      action: publish a malformed event
+    trigger:
+      observe: broker
+      state: the message is delivered to admission
+    expected:
+      - the message is dead-lettered with a reason code
+      - other jobs are unaffected
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+    bound:
+      formula: delivery_s
+      inputs:
+        delivery_s:
+          kind: estimate
+          value: 30
+          source: time for the broker to exhaust its deliveries; the first measured run replaces it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/e2e/test_negative_intake.py::test_malformed_and_unsupported_major_events_dead_letter
+  - id: poison_replay_terminal
+    scenario: poison_intake_message
+    issue: N.2
+    injection:
+      tool: fixture
+      target: the intake queue
+      action: replay the event of a job that is already terminal
+    trigger:
+      observe: status_api
+      state: the job is terminal
+    expected:
+      - the replay is a no-op
+      - the job state is unchanged
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+    bound:
+      formula: delivery_s
+      inputs:
+        delivery_s:
+          kind: estimate
+          value: 30
+          source: time for the broker to deliver and admission to answer; the first measured run replaces it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/intake/test_poison.py::test_poison_replay_terminal
+  - id: poison_previous_major
+    scenario: poison_intake_message
+    issue: N.2
+    injection:
+      tool: fixture
+      target: the intake queue
+      action: publish an event of the previous major version
+    trigger:
+      observe: broker
+      state: the message is delivered to admission
+    expected:
+      - the message is dead-lettered with UNSUPPORTED_VERSION
+      - the original body is kept
+      - the alert is recorded
+      - other jobs are unaffected
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+    bound:
+      formula: delivery_s
+      inputs:
+        delivery_s:
+          kind: estimate
+          value: 30
+          source: time for the broker to exhaust its deliveries; the first measured run replaces it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/intake/test_poison.py::test_poison_previous_major
+  - id: poison_schema_invalid
+    scenario: poison_intake_message
+    issue: N.2
+    injection:
+      tool: fixture
+      target: the intake queue
+      action: publish an event that breaks its schema
+    trigger:
+      observe: broker
+      state: the message is delivered to admission
+    expected:
+      - the message is dead-lettered with MALFORMED
+      - the original body is kept
+      - the alert is recorded
+      - other jobs are unaffected
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+    bound:
+      formula: delivery_s
+      inputs:
+        delivery_s:
+          kind: estimate
+          value: 30
+          source: time for the broker to exhaust its deliveries; the first measured run replaces it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/intake/test_poison.py::test_poison_schema_invalid
+  - id: poison_task
+    scenario: poison_task
+    issue: N.2
+    injection:
+      tool: fixture
+      target: a task that always fails
+      action: submit
+    trigger:
+      observe: temporal
+      state: the task has used its attempts
+    expected:
+      - the job ends failed with a typed reason after the drain
+      - no dead letters
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+    bound:
+      formula: heartbeat_s + backoff_s
+      inputs:
+        heartbeat_s:
+          kind: contract
+          path: contracts/temporal/pools.yaml
+          key: pools.simulate.heartbeat_s
+        backoff_s:
+          kind: estimate
+          value: 10
+          source: first infrastructure backoff of the retry policy, in no contract key; the first measured run replaces
+            it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/intake/test_poison.py::test_poison_task
+  - id: cancel_single
+    scenario: cancellation
+    issue: N.4
+    injection:
+      tool: http
+      target: the control API
+      action: cancel a single of unstarted and running jobs
+    trigger:
+      observe: temporal
+      state: an attempt of the job is running
+    expected:
+      - the job row is acted on first
+      - unstarted jobs are never started
+      - running tasks stop within 0.8 times the heartbeat timeout
+      - dependents do not start
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - caps_hold
+    bound:
+      formula: heartbeat_s * 0.8
+      inputs:
+        heartbeat_s:
+          kind: contract
+          path: contracts/temporal/pools.yaml
+          key: pools.simulate.heartbeat_s
+    promise: true
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/intake/test_cancel.py::test_cancel_single
+  - id: cancel_batch
+    scenario: cancellation
+    issue: N.4
+    injection:
+      tool: http
+      target: the control API
+      action: cancel a batch of unstarted and running jobs
+    trigger:
+      observe: temporal
+      state: an attempt of the job is running
+    expected:
+      - the job row is acted on first
+      - unstarted jobs are never started
+      - running tasks stop within 0.8 times the heartbeat timeout
+      - dependents do not start
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - caps_hold
+    bound:
+      formula: heartbeat_s * 0.8
+      inputs:
+        heartbeat_s:
+          kind: contract
+          path: contracts/temporal/pools.yaml
+          key: pools.simulate.heartbeat_s
+    promise: true
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/intake/test_cancel.py::test_cancel_batch
+  - id: terminate_single
+    scenario: cancellation
+    issue: N.4
+    injection:
+      tool: http
+      target: the control API
+      action: terminate a single of unstarted and running jobs
+    trigger:
+      observe: temporal
+      state: an attempt of the job is running
+    expected:
+      - the job row is acted on first
+      - unstarted jobs are never started
+      - running tasks stop within 0.8 times the heartbeat timeout
+      - dependents do not start
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - caps_hold
+    bound:
+      formula: heartbeat_s * 0.8
+      inputs:
+        heartbeat_s:
+          kind: contract
+          path: contracts/temporal/pools.yaml
+          key: pools.simulate.heartbeat_s
+    promise: true
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/intake/test_cancel.py::test_terminate_single
+  - id: terminate_batch
+    scenario: cancellation
+    issue: N.4
+    injection:
+      tool: http
+      target: the control API
+      action: terminate a batch of unstarted and running jobs
+    trigger:
+      observe: temporal
+      state: an attempt of the job is running
+    expected:
+      - the job row is acted on first
+      - unstarted jobs are never started
+      - running tasks stop within 0.8 times the heartbeat timeout
+      - dependents do not start
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - caps_hold
+    bound:
+      formula: heartbeat_s * 0.8
+      inputs:
+        heartbeat_s:
+          kind: contract
+          path: contracts/temporal/pools.yaml
+          key: pools.simulate.heartbeat_s
+    promise: true
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/intake/test_cancel.py::test_terminate_batch
+  - id: store_down
+    scenario: artifact_unavailable_or_corrupt
+    issue: A.1
+    injection:
+      tool: kubectl
+      target: the object store
+      action: scale to zero while a job runs
+    trigger:
+      observe: object_store
+      state: an attempt is reading or writing an object
+    expected:
+      - retries with backoff, then a visible failure or a producer re-run
+      - the alert state of the drill is recorded
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - outputs_per_attempt
+    bound:
+      formula: retry_s + pod_restart_s
+      inputs:
+        retry_s:
+          kind: estimate
+          value: 120
+          source: retry budget of the artifact client; the first measured run replaces it
+        pod_restart_s:
+          kind: estimate
+          value: 45
+          source: pod restart and warm-up of a worker, an estimate of the workers epic; the first measured run replaces
+            it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/artifacts/test_store.py::test_store_down
+  - id: store_corrupt
+    scenario: artifact_unavailable_or_corrupt
+    issue: A.1
+    injection:
+      tool: fixture
+      target: an input object of a running job
+      action: flip one byte
+    trigger:
+      observe: object_store
+      state: the job has an input object that a task has not yet read
+    expected:
+      - a hash mismatch is the non-retryable corruption class
+      - no re-fetch loop
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - outputs_per_attempt
+    bound:
+      formula: fetch_s
+      inputs:
+        fetch_s:
+          kind: estimate
+          value: 30
+          source: time for the client to fetch, verify and refuse; the first measured run replaces it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/artifacts/test_store.py::test_store_corrupt
+  - id: compile_oom
+    scenario: compile_oom
+    issue: A.2
+    injection:
+      tool: fixture
+      target: the heavy_compile bundle that reaches memory before hostcall fuel
+      action: compile
+    trigger:
+      observe: temporal
+      state: a compile attempt is running
+    expected:
+      - the compile pod is killed and typed compile_oom
+      - sibling compile pods are unaffected
+      - other chains drain
+      - the failing chain ends with a typed reason
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+    bound:
+      formula: oom_typing_s
+      inputs:
+        oom_typing_s:
+          kind: estimate
+          value: 10
+          source: time from the kill to the typed class; the first measured run replaces it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/artifacts/test_compile.py::test_compile_oom
+  - id: compile_mirror_down
+    scenario: package_index_outage
+    issue: A.2
+    injection:
+      tool: docker
+      target: the package mirror container
+      action: stop and start
+    trigger:
+      observe: temporal
+      state: a compile attempt is fetching packages
+    expected:
+      - compile_dependency_unavailable is retried with backoff as infrastructure
+      - cache-hit chains finish unaffected
+      - the alert separates it from a bad-source failure
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+    bound:
+      formula: backoff_s * 4
+      inputs:
+        backoff_s:
+          kind: estimate
+          value: 10
+          source: first infrastructure backoff of the retry policy, in no contract key; the first measured run replaces
+            it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/artifacts/test_compile.py::test_compile_mirror_down
+  - id: cached_wasm_corrupt
+    scenario: cached_wasm_corrupt_or_missing
+    issue: A.2
+    injection:
+      tool: fixture
+      target: a cached wasm object
+      action: flip one byte
+    trigger:
+      observe: object_store
+      state: the cache entry exists and a job is about to look it up
+    expected:
+      - the lookup misses
+      - one rebuild
+      - no reference to a corrupt wasm in the index
+      - the job succeeds
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - outputs_per_attempt
+    bound:
+      formula: compile_s
+      inputs:
+        compile_s:
+          kind: estimate
+          value: 120
+          source: one compile of the fixture bundle; the first measured run replaces it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/artifacts/test_compile.py::test_cached_wasm_corrupt
+  - id: compile_killed
+    scenario: compile_worker_killed
+    issue: A.2
+    injection:
+      tool: kubectl
+      target: the compile pool worker pod
+      action: force delete
+    trigger:
+      observe: temporal
+      state: a compile attempt is running
+    expected:
+      - the attempt re-runs from the start
+      - no partial wasm is referenced
+      - one rebuild
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - outputs_per_attempt
+    bound:
+      formula: heartbeat_s + backoff_s + pod_restart_s + compile_s
+      inputs:
+        heartbeat_s:
+          kind: contract
+          path: contracts/temporal/pools.yaml
+          key: pools.compile.heartbeat_s
+        backoff_s:
+          kind: estimate
+          value: 10
+          source: first infrastructure backoff of the retry policy, in no contract key; the first measured run replaces
+            it
+        pod_restart_s:
+          kind: estimate
+          value: 45
+          source: pod restart and warm-up of a worker, an estimate of the workers epic; the first measured run replaces
+            it
+        compile_s:
+          kind: estimate
+          value: 120
+          source: one compile of the fixture bundle; the first measured run replaces it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/artifacts/test_compile.py::test_compile_killed
+  - id: compile_stampede
+    scenario: compile_stampede
+    issue: A.2
+    injection:
+      tool: dsy_load
+      target: 100 jobs that share one new bundle
+      action: submit together
+    trigger:
+      observe: status_api
+      state: the 100 jobs are admitted
+    expected:
+      - the number of compile executions is recorded
+      - at most the compile slot count executions
+      - the rest are cache hits
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - every_admitted_task_ran
+    bound:
+      formula: slots * compile_s * 2
+      inputs:
+        slots:
+          kind: contract
+          path: deploy/presets/ci.yaml
+          key: nodes[role=compile].count
+        compile_s:
+          kind: estimate
+          value: 120
+          source: one compile of the fixture bundle; the first measured run replaces it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/artifacts/test_compile.py::test_compile_stampede
+  - id: malformed_block
+    scenario: malformed_result_block
+    issue: A.3
+    injection:
+      tool: fixture
+      target: the bad_block fault mode
+      action: submit
+    trigger:
+      observe: temporal
+      state: the aggregate attempt has read its inputs
+    expected:
+      - the job ends with aggregate_parse_failed
+      - a run with partial results allowed aggregates the rest
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - outputs_per_attempt
+    bound:
+      formula: aggregate_s
+      inputs:
+        aggregate_s:
+          kind: estimate
+          value: 60
+          source: one aggregate of the fixture job; the first measured run replaces it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/e2e/test_negative_jobs.py::test_malformed_block
+  - id: aggregate_input_lost
+    scenario: aggregate_input_lost
+    issue: A.3
+    injection:
+      tool: fixture
+      target: a result object that the index lists
+      action: delete or corrupt it
+    trigger:
+      observe: object_store
+      state: the aggregate has not yet fetched the object
+    expected:
+      - one re-fetch, then ARTIFACT_LOST
+      - the aggregate does not run unless partial results are allowed
+      - with partial results allowed the missing input is recorded
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - outputs_per_attempt
+    bound:
+      formula: fetch_s
+      inputs:
+        fetch_s:
+          kind: estimate
+          value: 30
+          source: time for the client to fetch, re-fetch and refuse; the first measured run replaces it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/artifacts/test_aggregate.py::test_aggregate_input_lost
+  - id: aggregate_oom
+    scenario: aggregate_oom
+    issue: A.3
+    injection:
+      tool: fixture
+      target: the heavy_result bundle
+      action: aggregate
+    trigger:
+      observe: temporal
+      state: an aggregate attempt is running
+    expected:
+      - the aggregate is typed aggregate_oom
+      - other aggregates are unaffected
+      - the job ends failed with a typed reason
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+    bound:
+      formula: oom_typing_s
+      inputs:
+        oom_typing_s:
+          kind: estimate
+          value: 10
+          source: time from the kill to the typed class; the first measured run replaces it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/artifacts/test_aggregate.py::test_aggregate_oom
+  - id: aggregate_killed
+    scenario: aggregate_worker_killed
+    issue: A.3
+    injection:
+      tool: kubectl
+      target: the aggregate pool worker pod
+      action: force delete
+    trigger:
+      observe: temporal
+      state: an aggregate attempt is running
+    expected:
+      - the attempt re-runs from the start
+      - the summary is attempt-scoped
+      - no partial summary is referenced
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - outputs_per_attempt
+    bound:
+      formula: heartbeat_s + backoff_s + pod_restart_s + aggregate_s
+      inputs:
+        heartbeat_s:
+          kind: contract
+          path: contracts/temporal/pools.yaml
+          key: pools.aggregate.heartbeat_s
+        backoff_s:
+          kind: estimate
+          value: 10
+          source: first infrastructure backoff of the retry policy, in no contract key; the first measured run replaces
+            it
+        pod_restart_s:
+          kind: estimate
+          value: 45
+          source: pod restart and warm-up of a worker, an estimate of the workers epic; the first measured run replaces
+            it
+        aggregate_s:
+          kind: estimate
+          value: 60
+          source: one aggregate of the fixture job; the first measured run replaces it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/artifacts/test_aggregate.py::test_aggregate_killed
+  - id: bucket_write_role
+    scenario: bucket_access_by_role
+    issue: A.4
+    injection:
+      tool: fixture
+      target: the credentials of a simulate pod
+      action: write an object to dsy-components
+    trigger:
+      observe: object_store
+      state: the simulate pod's credentials are loaded
+    expected:
+      - the write is refused with a forbidden answer
+      - no object appears
+      - the same call with the right role succeeds as the control
+      - the refusal is not retried
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+    bound:
+      formula: request_s
+      inputs:
+        request_s:
+          kind: estimate
+          value: 5
+          source: one request to the store; the first measured run replaces it
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/artifacts/test_bucket.py::test_bucket_write_role
+  - id: ckpt_worker_kill
+    scenario: worker_crash_mid_task
+    issue: C.1
+    injection:
+      tool: kubectl
+      target: the simulate pool worker pod
+      action: force delete mid-task
+    trigger:
+      observe: process
+      state: a checkpoint has been uploaded
+    expected:
+      - the task resumes from its last checkpoint
+      - at most one interval plus one heartbeat period is lost
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - outputs_per_attempt
+      - ckpt_loss_within_interval
+    bound:
+      formula: interval_s + heartbeat_s
+      inputs:
+        interval_s:
+          kind: estimate
+          value: 60
+          source: checkpoint interval of the paced_sim fixture; contracts/checkpoint pins it once the checkpoint
+            epic merges; the first measured run replaces it
+        heartbeat_s:
+          kind: contract
+          path: contracts/temporal/pools.yaml
+          key: pools.simulate.heartbeat_s
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/checkpoint/test_ckpt.py::test_ckpt_worker_kill
+  - id: ckpt_worker_kill_graceful
+    scenario: worker_restart
+    issue: C.1
+    injection:
+      tool: kubectl
+      target: the simulate pool worker pod
+      action: delete with the default grace period
+    trigger:
+      observe: process
+      state: a checkpoint has been uploaded
+    expected:
+      - the final checkpoint is taken at SIGTERM
+      - the task resumes from it
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - outputs_per_attempt
+      - ckpt_loss_within_interval
+    bound:
+      formula: interval_s + heartbeat_s
+      inputs:
+        interval_s:
+          kind: estimate
+          value: 60
+          source: checkpoint interval of the paced_sim fixture; contracts/checkpoint pins it once the checkpoint
+            epic merges; the first measured run replaces it
+        heartbeat_s:
+          kind: contract
+          path: contracts/temporal/pools.yaml
+          key: pools.simulate.heartbeat_s
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/checkpoint/test_ckpt.py::test_ckpt_worker_kill_graceful
+  - id: ckpt_fail_at_97_patch_resume
+    scenario: poison_task
+    issue: C.1
+    injection:
+      tool: fixture
+      target: a task that fails at 97 percent
+      action: patch the bundle and resume
+    trigger:
+      observe: temporal
+      state: the job is paused after the failure
+    expected:
+      - the patched bundle resumes from the last checkpoint
+      - the job succeeds
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - outputs_per_attempt
+      - ckpt_loss_within_interval
+    bound:
+      formula: interval_s + heartbeat_s
+      inputs:
+        interval_s:
+          kind: estimate
+          value: 60
+          source: checkpoint interval of the paced_sim fixture; contracts/checkpoint pins it once the checkpoint
+            epic merges; the first measured run replaces it
+        heartbeat_s:
+          kind: contract
+          path: contracts/temporal/pools.yaml
+          key: pools.simulate.heartbeat_s
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/checkpoint/test_ckpt.py::test_ckpt_fail_at_97_patch_resume
+  - id: ckpt_corrupt_head_fallback
+    scenario: artifact_unavailable_or_corrupt
+    issue: C.1
+    injection:
+      tool: fixture
+      target: the head checkpoint object
+      action: corrupt one byte
+    trigger:
+      observe: object_store
+      state: the head checkpoint exists
+    expected:
+      - the previous checkpoint is used
+      - the job succeeds
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - outputs_per_attempt
+      - ckpt_loss_within_interval
+    bound:
+      formula: interval_s + heartbeat_s
+      inputs:
+        interval_s:
+          kind: estimate
+          value: 60
+          source: checkpoint interval of the paced_sim fixture; contracts/checkpoint pins it once the checkpoint
+            epic merges; the first measured run replaces it
+        heartbeat_s:
+          kind: contract
+          path: contracts/temporal/pools.yaml
+          key: pools.simulate.heartbeat_s
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/checkpoint/test_ckpt.py::test_ckpt_corrupt_head_fallback
+  - id: ckpt_format_refused
+    scenario: artifact_unavailable_or_corrupt
+    issue: C.1
+    injection:
+      tool: fixture
+      target: a checkpoint of a format the module cannot read
+      action: resume
+    trigger:
+      observe: object_store
+      state: the checkpoint exists
+    expected:
+      - the resume is refused with a typed reason
+      - the job stays paused
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - outputs_per_attempt
+      - ckpt_loss_within_interval
+    bound:
+      formula: interval_s + heartbeat_s
+      inputs:
+        interval_s:
+          kind: estimate
+          value: 60
+          source: checkpoint interval of the paced_sim fixture; contracts/checkpoint pins it once the checkpoint
+            epic merges; the first measured run replaces it
+        heartbeat_s:
+          kind: contract
+          path: contracts/temporal/pools.yaml
+          key: pools.simulate.heartbeat_s
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/checkpoint/test_ckpt.py::test_ckpt_format_refused
+  - id: ckpt_compressed_30d
+    scenario: worker_crash_mid_task
+    issue: C.1
+    injection:
+      tool: kubectl
+      target: the simulate pool worker pod
+      action: kill at checkpoint intervals of a compressed 30-day run
+    trigger:
+      observe: process
+      state: a checkpoint has been uploaded
+    expected:
+      - 30 simulated days finish in under an hour
+      - each kill loses at most one interval
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - outputs_per_attempt
+      - ckpt_loss_within_interval
+    bound:
+      formula: interval_s + heartbeat_s
+      inputs:
+        interval_s:
+          kind: estimate
+          value: 60
+          source: checkpoint interval of the paced_sim fixture; contracts/checkpoint pins it once the checkpoint
+            epic merges; the first measured run replaces it
+        heartbeat_s:
+          kind: contract
+          path: contracts/temporal/pools.yaml
+          key: pools.simulate.heartbeat_s
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/checkpoint/test_ckpt.py::test_ckpt_compressed_30d
+  - id: ckpt_engine_outage
+    scenario: engine_outage
+    issue: C.2
+    injection:
+      tool: kubectl
+      target: the temporal-frontend deployment
+      action: scale to zero for longer than the heartbeat timeout during a paced_sim task
+    trigger:
+      observe: process
+      state: a checkpoint has been uploaded
+    expected:
+      - at most one interval plus one heartbeat period is lost
+      - the job succeeds
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - outputs_per_attempt
+      - ckpt_loss_within_interval
+    bound:
+      formula: interval_s + heartbeat_s
+      inputs:
+        interval_s:
+          kind: estimate
+          value: 60
+          source: checkpoint interval of the paced_sim fixture; contracts/checkpoint pins it once the checkpoint
+            epic merges; the first measured run replaces it
+        heartbeat_s:
+          kind: contract
+          path: contracts/temporal/pools.yaml
+          key: pools.simulate.heartbeat_s
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/checkpoint/test_ckpt.py::test_ckpt_engine_outage
+  - id: ckpt_rollout
+    scenario: worker_rollout_with_open_jobs
+    issue: C.2
+    injection:
+      tool: kubectl
+      target: the simulate pool worker deployment
+      action: rollout restart during a paced_sim task
+    trigger:
+      observe: process
+      state: a checkpoint has been uploaded
+    expected:
+      - the task resumes from its final checkpoint
+      - the job succeeds
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - outputs_per_attempt
+      - ckpt_loss_within_interval
+    bound:
+      formula: interval_s + heartbeat_s
+      inputs:
+        interval_s:
+          kind: estimate
+          value: 60
+          source: checkpoint interval of the paced_sim fixture; contracts/checkpoint pins it once the checkpoint
+            epic merges; the first measured run replaces it
+        heartbeat_s:
+          kind: contract
+          path: contracts/temporal/pools.yaml
+          key: pools.simulate.heartbeat_s
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/checkpoint/test_ckpt.py::test_ckpt_rollout
+  - id: ckpt_random_kills
+    scenario: worker_crash_mid_task
+    issue: C.2
+    injection:
+      tool: kubectl
+      target: the simulate pool worker pod
+      action: seeded kills at random observed states of the task
+    trigger:
+      observe: process
+      state: the task is running
+    expected:
+      - each kill loses at most one interval plus one heartbeat period
+      - the same seed reproduces the same kill states
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - outputs_per_attempt
+      - ckpt_loss_within_interval
+    bound:
+      formula: interval_s + heartbeat_s
+      inputs:
+        interval_s:
+          kind: estimate
+          value: 60
+          source: checkpoint interval of the paced_sim fixture; contracts/checkpoint pins it once the checkpoint
+            epic merges; the first measured run replaces it
+        heartbeat_s:
+          kind: contract
+          path: contracts/temporal/pools.yaml
+          key: pools.simulate.heartbeat_s
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/checkpoint/test_ckpt.py::test_ckpt_random_kills
+  - id: ckpt_pause_resume
+    scenario: control_during_outage
+    issue: C.2
+    injection:
+      tool: http
+      target: the control API
+      action: pause a running checkpointed task, with Temporal healthy and then down
+    trigger:
+      observe: process
+      state: a checkpoint has been uploaded
+    expected:
+      - the job resumes from the last checkpoint
+      - slots are released only when the job is quiescent
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - outputs_per_attempt
+      - ckpt_loss_within_interval
+    bound:
+      formula: interval_s + heartbeat_s
+      inputs:
+        interval_s:
+          kind: estimate
+          value: 60
+          source: checkpoint interval of the paced_sim fixture; contracts/checkpoint pins it once the checkpoint
+            epic merges; the first measured run replaces it
+        heartbeat_s:
+          kind: contract
+          path: contracts/temporal/pools.yaml
+          key: pools.simulate.heartbeat_s
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/checkpoint/test_ckpt.py::test_ckpt_pause_resume
+  - id: ckpt_state_layout_change
+    scenario: worker_rollout_with_open_jobs
+    issue: C.2
+    injection:
+      tool: fixture
+      target: a patch that changes the state layout
+      action: resume under load
+    trigger:
+      observe: temporal
+      state: the job is paused for the patch
+    expected:
+      - a patch that cannot read the format is refused and the job stays paused
+      - the job succeeds after a patch that reads both formats
+    invariants:
+      - no_job_lost
+      - no_job_doubled
+      - outputs_per_attempt
+      - ckpt_loss_within_interval
+    bound:
+      formula: interval_s + heartbeat_s
+      inputs:
+        interval_s:
+          kind: estimate
+          value: 60
+          source: checkpoint interval of the paced_sim fixture; contracts/checkpoint pins it once the checkpoint
+            epic merges; the first measured run replaces it
+        heartbeat_s:
+          kind: contract
+          path: contracts/temporal/pools.yaml
+          key: pools.simulate.heartbeat_s
+    promise: false
+    preset: ci
+    tier: T2
+    obs: true
+    test: packages/acceptance/tests/failures/checkpoint/test_ckpt.py::test_ckpt_state_layout_change

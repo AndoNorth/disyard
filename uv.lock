@@ -24,6 +24,7 @@ members = [
     "dsy-events",
     "dsy-eventstore",
     "dsy-exampleflow",
+    "dsy-faults",
     "dsy-itest",
     "dsy-jobcheck",
     "dsy-jobdoc",
@@ -218,6 +219,7 @@ dev = [
     { name = "dsy-events" },
     { name = "dsy-eventstore" },
     { name = "dsy-exampleflow" },
+    { name = "dsy-faults" },
     { name = "dsy-itest" },
     { name = "dsy-jobcheck" },
     { name = "dsy-jobdoc" },
@@ -265,6 +267,7 @@ dev = [
     { name = "dsy-events", editable = "packages/events" },
     { name = "dsy-eventstore", editable = "packages/eventstore" },
     { name = "dsy-exampleflow", editable = "packages/exampleflow" },
+    { name = "dsy-faults", editable = "packages/faults" },
     { name = "dsy-itest", editable = "packages/itest" },
     { name = "dsy-jobcheck", editable = "packages/jobcheck" },
     { name = "dsy-jobdoc", editable = "packages/jobdoc" },
@@ -302,6 +305,7 @@ dependencies = [
     { name = "dsy-broker" },
     { name = "dsy-clusterkit" },
     { name = "dsy-eventstore" },
+    { name = "dsy-faults" },
     { name = "dsy-jobstate" },
     { name = "dsy-kernel" },
     { name = "dsy-keys" },
@@ -319,6 +323,7 @@ requires-dist = [
     { name = "dsy-broker", editable = "packages/broker" },
     { name = "dsy-clusterkit", editable = "packages/clusterkit" },
     { name = "dsy-eventstore", editable = "packages/eventstore" },
+    { name = "dsy-faults", editable = "packages/faults" },
     { name = "dsy-jobstate", editable = "packages/jobstate" },
     { name = "dsy-kernel", editable = "packages/kernel" },
     { name = "dsy-keys", editable = "packages/keys" },
@@ -664,6 +669,21 @@ dependencies = [
 requires-dist = [
     { name = "dsy-workflow", editable = "packages/workflow" },
     { name = "temporalio" },
+]
+
+[[package]]
+name = "dsy-faults"
+version = "0.0.0"
+source = { editable = "packages/faults" }
+dependencies = [
+    { name = "pydantic" },
+    { name = "pyyaml" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "pydantic" },
+    { name = "pyyaml" },
 ]
 
 [[package]]
