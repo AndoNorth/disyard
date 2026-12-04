@@ -4,3 +4,9 @@ before:
 [380478.595531] python[3587234]: segfault at 278 ip 00007ab5768795d4 sp 00007ffc3503dc60 error 4 in cproton_ffi.abi3.so[7ab576867000+71000] likely on CPU 4 (core 2, socket 0)
 after:
 cproton_ffi lines after: 0
+
+coverage of the readings (dmesg uptime seconds)
+before reading: first line 375068.0, last line 456246.4; 1 segfault line (the earlier session's crash, at 380478.6)
+after reading: first line 424745.3, last line 470767.4; 0 segfault or cproton_ffi lines
+sessions: lock taken at epoch 1796337522 (uptime 459394), lock released at epoch 1796348895 (uptime about 470767); the offset between epoch and uptime is 1796337522 - 459394 = 1795878128 seconds
+the after reading starts 34,649 s before the first session began and ends at the session end, so it covers both sessions whole
