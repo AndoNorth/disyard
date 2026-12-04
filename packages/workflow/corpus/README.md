@@ -14,14 +14,17 @@ It also checks from the committed files that each history holds the behaviour it
 nix develop -c uv run --frozen pytest packages/temporal packages/workflow -v -k replay
 ```
 
-| History | Behaviour |
-| --- | --- |
-| `v1/plain.json` | a compile, two simulate tasks and an aggregate, each succeeding at its first attempt |
-| `v1/retry.json` | a simulate task that times out once and succeeds at its second attempt from the guest budget |
-| `v1/cache-hit.json` | a second job whose compile is skipped on the cache entry the first job recorded |
-| `v1/partial-aggregate.json` | an `allow_partial` aggregate over one failed input, ending the job `partial` |
-| `v1/cancel.json` | a `cancel` signal while a task runs, ending the job `cancelled` |
-| `v1/pause-resume.json` | a checkpointed task that exhausts its budget, a pause, and a `resume` that runs it to success |
+| History | Releases | Behaviour |
+| --- | --- | --- |
+| `plain.json` | `v1`, `v2` | a compile, two simulate tasks and an aggregate, each succeeding at its first attempt |
+| `retry.json` | `v1`, `v2` | a simulate task that times out once and succeeds at its second attempt from the guest budget |
+| `cache-hit.json` | `v1`, `v2` | a second job whose compile is skipped on the cache entry the first job recorded |
+| `compile-recheck.json` | `v2` | two compiles of one bundle that miss the cache together, the first cancelled while it builds and skipped on the entry the other recorded |
+| `partial-aggregate.json` | `v1`, `v2` | an `allow_partial` aggregate over one failed input, ending the job `partial` |
+| `cancel.json` | `v1`, `v2` | a `cancel` signal while a task runs, ending the job `cancelled` |
+| `pause-resume.json` | `v1`, `v2` | a checkpointed task that exhausts its budget, a pause, and a `resume` that runs it to success |
+
+`v2` was recorded on the build whose compiles look the cache up again while they wait on their pool or run, so its histories of a compile that ran carry the `compile-cache-recheck` patch marker, and `v1`'s replay without those lookups.
 
 ## Recording a release
 

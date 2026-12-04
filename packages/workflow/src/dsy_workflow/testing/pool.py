@@ -116,6 +116,8 @@ class FakePool:
 
     With `store`, an ArtifactClient of the pool's store role, every reference names an uploaded
     object. Without it, the references are computed from the fake bytes and nothing is uploaded.
+    With `slots`, the worker runs at most that many tasks at once, as a pool of that many pods
+    does, and the rest wait on the queue.
     `calls` holds every task input in the order the worker took them, and `zombies` each one
     that a Zombie completed.
     """
@@ -128,6 +130,7 @@ class FakePool:
         store: Any = None,
         queue: str | None = None,
         beat_s: float = 0.2,
+        slots: int | None = None,
     ):
         self.client = client
         self.pool = pool
@@ -135,6 +138,7 @@ class FakePool:
         self.script = script
         self.store = store
         self.beat_s = beat_s
+        self.slots = slots
         self.calls: list[TaskInput] = []
         self.zombies: list[TaskInput] = []
         self._worker: Worker | None = None
@@ -151,6 +155,7 @@ class FakePool:
             activities=[run_task],
             max_heartbeat_throttle_interval=timedelta(seconds=self.beat_s),
             default_heartbeat_throttle_interval=timedelta(seconds=self.beat_s),
+            **({"max_concurrent_activities": self.slots} if self.slots else {}),
         )
         await self._worker.__aenter__()
         return self

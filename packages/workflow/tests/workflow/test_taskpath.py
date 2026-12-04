@@ -8,7 +8,7 @@ import pytest
 from dsy_stages.recording import type_name
 from dsy_temporal import event_data_converter, tracing_interceptor
 from dsy_workflow.job import JobWorkflow
-from dsy_workflow.testing import Fail, Succeed, connect
+from dsy_workflow.testing import Fail, Hang, Succeed, connect
 from temporalio.api.enums.v1 import EventType
 from temporalio.worker import Replayer
 
@@ -16,6 +16,11 @@ pytestmark = pytest.mark.integration
 
 # A job of these tests ends within seconds, so a wedged workflow fails its test.
 LIMIT_S = 120
+# Long enough for a compile waiting on its pool to look the cache up again more than once.
+RECHECKED_S = 30
+# The name Temporal's core SDK gives a local activity's marker, which the Python SDK does not
+# export; a patch is recorded as a marker of another name.
+LOCAL_ACTIVITY_MARKER = "core_local_activity"
 
 
 def test_cache_hit_skips(temporal, rig, plan, fan):
@@ -86,6 +91,68 @@ def test_lost_race_compile_takes_the_winners_component(temporal, rig, plan):
         assert task.request.data["inputs"] == [winner.model_dump(mode="json")]
 
 
+def test_compiles_queued_behind_their_bundles_build_take_its_entry(temporal, rig, plan):
+    """Compiles of one bundle that wait on a one-slot compile pool while the first of them builds
+    are withdrawn once its cache entry is recorded, whether the pool took them since or not, so
+    the bundle is built once."""
+    queued = {
+        "build-a": ("compile", []),
+        "build-b": ("compile", []),
+        "build-c": ("compile", []),
+        "sim-a": ("simulate", ["build-a"]),
+        "sim-b": ("simulate", ["build-b"]),
+        "sim-c": ("simulate", ["build-c"]),
+        "agg": ("aggregate", ["sim-a", "sim-b", "sim-c"]),
+    }
+    taken = []
+
+    def first_builds(task):
+        # The pool takes the next compile the moment the first ends, before its entry is recorded,
+        # and a build after the first runs until it is cancelled.
+        taken.append(task.request.taskid)
+        return Succeed() if len(taken) == 1 else Hang()
+
+    async def body():
+        client = await connect(temporal)
+        async with rig(
+            client,
+            scripts={"compile": first_builds},
+            idle=frozenset({"compile"}),
+            slots={"compile": 1},
+        ) as this:
+            handle = await this.start(plan(queued))
+            # Every compile misses the cache before any builds, as jobs of one bundle released
+            # together do.
+            while this.control.calls.count("cache_lookup") < 3:
+                await asyncio.sleep(0.05)
+            await this.serve("compile")
+            try:
+                ended = await asyncio.wait_for(handle.result(), RECHECKED_S)
+            except TimeoutError:
+                await handle.terminate("the compiles behind the first build were never withdrawn")
+                ended = "waiting on the compiles behind the first build"
+            return this, ended, await handle.query(JobWorkflow.status)
+
+    this, ended, status = asyncio.run(asyncio.wait_for(body(), LIMIT_S))
+    assert ended == "succeeded"
+    built = [r for c in this.control.commits for r in c.references if r.kind == "component"]
+    [(winner, _)] = this.control.cache.values()
+    assert [r.sha256 for r in built] == [winner.sha256]
+    [key] = this.control.cache
+    states = {t.id: t.state for t in status.tasks if t.id.startswith("build-")}
+    skipped = sorted(tid for tid, state in states.items() if state == "skipped")
+    assert states[taken[0]] == "succeeded"
+    assert skipped == sorted(set(states) - {taken[0]})
+    for tid in skipped:
+        events = [e for e in this.control.events.values() if e.taskid == tid]
+        assert [type_name(e.type) for e in events] == ["task.placed", "task.skipped"]
+        assert events[-1].data == {"reason": "compile-cache-hit", "cache_key": key}
+    sims = this.pools["simulate"].calls
+    assert len(sims) == 3
+    for task in sims:
+        assert task.request.data["inputs"] == [winner.model_dump(mode="json")]
+
+
 def test_place_answer_recorded(temporal, rig, plan, fan):
     async def body():
         client = await connect(temporal)
@@ -106,6 +173,7 @@ def test_place_answer_recorded(temporal, rig, plan, fan):
         e.marker_recorded_event_attributes
         for e in history.events
         if e.event_type == EventType.EVENT_TYPE_MARKER_RECORDED
+        and e.marker_recorded_event_attributes.marker_name == LOCAL_ACTIVITY_MARKER
     ]
     placed = [
         m
