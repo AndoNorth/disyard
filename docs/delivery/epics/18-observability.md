@@ -293,12 +293,12 @@ Rows 1 to 14 run with the switch on, and rows 15 and 16 with it off.
 | 5 | `just smoke` three times | each exit 0, 11 rows `ok`, elapsed under 300 s; the second and third show `build` hit the cache | the summaries in the PR |
 | 6 | `pytest packages/obs/tests/catalogue -v -m cluster` | passes, no catalogue entry absent | output in the PR |
 | 7 | `curl -s 'http://127.0.0.1:19090/api/v1/query?query=ALERTS{alertstate="firing"}'` over a forward of `svc/prometheus` | only `DsyWatchdog` | response body in the PR |
-| 8 | apply the S14 OOM pod (32 MiB limit, `tail /dev/zero`) in `dsy-obs`, wait 2 minutes, query `ALERTS` and Loki for the pod's events, delete the pod | `DsyContainerOOM` firing, `kube_pod_container_status_last_terminated_exitcode` 137, the pod's events in Loki | responses in the PR |
+| 8 | apply the S14 OOM pod (32 MiB limit, `tail /dev/zero`) in `dsy-obs`, wait 7 minutes (the rule has `for: 5m`), query `ALERTS` and Loki for the pod's events, delete the pod | `DsyContainerOOM` firing, `kube_pod_container_status_last_terminated_exitcode` 137, the pod's events in Loki | responses in the PR |
 | 9 | `kubectl --context kind-dsy -n dsy-control scale deployment/admission --replicas=0`, then `python -m dsy_broker.suite deadletter` with the `S` arguments of `10-broker.md:620` (the suite consumes the intake queue itself, so admission must not race it), then `--replicas=1`, wait 6 minutes and query `ALERTS`, then `python -m dsy_broker.dlq purge --yes` and wait 6 minutes again | `DsyDeadLetterQueueNotEmpty` firing, then resolved after the purge | responses in the PR |
 | 10 | from one row 5 run, as the anonymous user: Explore on Loki for the job's `job_id`, a log line's `trace_id` link, the `job_id` link to the Temporal UI, the span link of a workflow span of that trace, and the last 5 minutes of `dsy.workflow` in Pyroscope | the job's log lines, a trace with spans of dispatch, admission and workflow reached from the log line's link, the job's workflow page at `127.0.0.1:18233/namespaces/dsy/workflows/job-<id>` reached from the `job_id` link, the same page reached from the `temporalWorkflowID` span link rendered on a span of that trace, and a flame graph | screenshots in the PR |
 | 11 | `query.prom` for `prometheus_tsdb_retention_limit_bytes`, and the configuration endpoints of Prometheus, Loki, Tempo and Pyroscope | time retention of decision 20 (Prometheus and Loki 10 days, Tempo and Pyroscope 3 days), Loki retention enabled, and the size caps of S13 (D24) | responses in the PR |
 | 12 | Grafana at `http://127.0.0.1:13000`, every dashboard after row 5 | a screenshot per dashboard, no panel in error | screenshots in the PR |
-| 13 | the `smoke` dashboard after row 5, and `query.prom` for `dsy_smoke_row_verdict{row="run"}` | the last run's verdict `ok`, per-row seconds and failures over the three runs, three `smoke` annotations, and three `run` samples with verdict `ok` | screenshot and response in the PR |
+| 13 | the `smoke` dashboard after row 5, and `query.prom` for `dsy_smoke_row_verdict{row="run"}` over a range that holds the three runs | the last run's verdict `ok`, per-row seconds and failures over the three runs, three `smoke` annotations, and three `run` samples with verdict `ok` | screenshot and response in the PR |
 | 14 | `max_over_time(container_memory_working_set_bytes{namespace="dsy-obs"}[1h])` after rows 5 to 13 | every container under 80 percent of its limit | response in the PR, figures in Closure |
 | 15 | `just nuke`, `just up`, `DSY_BUILD_ID=exit-a scripts/tilt/run.sh ci`, `just cluster-verify`, `kubectl --context kind-dsy -n dsy-obs get pods`, the Temporal UI pod query of S.4, and `python -m dsy_worker.probe` in each worker pool | Tilt `SUCCESS`, `cluster-verify` exit 0 with no obs module counted, no pod in `dsy-obs`, no Temporal UI pod, the obs node at 640 MiB, each probe exit 0 | output in the PR |
 | 16 | `just smoke` once | exit 0, 11 rows `ok`, row 11 `ok telemetry: observability off, not checked` | the summary in the PR |
@@ -329,24 +329,59 @@ Risks:
 - The gate's larger reserve with the switch on (D16) leaves row 7 60 s less of the 300 s budget; T.1's three timed runs show the margin, and a slow job fails the gate's budget rather than row 11.
 - A 7-day job outlives the 3-day traces and profiles of its first days, and Temporal's 24-hour history ends a finished job's timeline (decisions 20 and 28); the logs and metrics of decision 20 still cover the whole job and 3 days after it.
 
-## 9. Closure (filled at close)
+## 9. Closure
 
-Not run yet as a whole.
-Rows 1, 5, 6 and 7 of section 7 were proven on 2026-11-25 and 2026-11-26 by the baseline and exit test runs of epic 17 pass 2, on a clean `git archive` export under the lock with the switch on, and the other rows were not run.
+Every row of section 7 passed.
+Rows 1, 5, 6 and 7 passed on 2026-11-25 and 2026-11-26 in the runs of epic 17 pass 2.
+Rows 2, 3, 4 and 8 to 14 ran on 2026-12-04 with `DSY_OBS=on`, and rows 15 and 16 with it off, by a worker who did not write the lanes.
+The run used a clean `git archive` export of `main` at `ab95f0c` under `/tmp/dsy-cluster.lock`, with `DSY_BUILD_ID=exit-a`, on the 20 GiB WSL2 host (20,002 MiB, 8 CPUs).
+Each row's output is in the pull request that records this closure.
 
 | Row | Result | Evidence |
 | --- | --- | --- |
 | 1 | pass | `just ci` exit 0 in 3,182 s on `main` at `5d6853f` and in 3,143 s on the pass 2 export |
-| 4 | not run | Tilt `SUCCESS` and `just cluster-verify` with 10 `ok` were seen on the fresh cluster, but `python -m dsy_worker.probe` was not run in the pools |
-| 5 | pass | `just smoke` three times, each exit 0 with 11 `ok` rows, `smoke ci:` 75, 27 and 27 s (80, 38 and 38 s wall), the second and third with `build hit the cache (attempt 0)`, and row 11 reading `4 scrape jobs up, logs of 5 services, trace of 3 services, 7 profiles` |
-| 6 | pass | `pytest packages/obs/tests/catalogue -m cluster` with a forward of `svc/prometheus` in `DSY_OBS_PROMETHEUS_URL`: 1 passed. Without the variable the test is skipped, which `-m cluster` alone does not say |
-| 7 | pass | `ALERTS{alertstate="firing"}` on the fresh cluster after the three smoke runs listed only `DsyWatchdog` |
+| 2 | pass | `budget.sh ci` exit 0 with no obs module; `DSY_OBS=on scripts/cluster/budget.sh ci` exit 0 with the eight obs modules (collector, grafana, kube-state-metrics, loki, prometheus, pyroscope, state-inputs, tempo) and the obs node lines `fits` (790m of 1,400m, 3,058 MiB of 3,584 MiB); `slots.sh ci` exit 0, three slots fit |
+| 3 | pass | `grep -rn DSY_OBS .github/` no match; `GITHUB_ACTIONS=true DSY_OBS=on scripts/up.sh` printed `usage: DSY_OBS=on is refused under GitHub Actions`, exit 2, and no cluster existed afterwards |
+| 4 | pass | Tilt `SUCCESS. All workloads are healthy.`, eight `dsy-obs` pods `Running` and `temporal-web` `Running`, `just cluster-verify` 10 `ok` with `27 modules of profile ci with DSY_OBS=on ready`, and `python -m dsy_worker.probe` exit 0 in the compile, simulate and aggregate pools (`appdb: refused` everywhere and `mirror: refused` outside compile, by each pool's egress policy) |
+| 5 | pass | `just smoke` three times on the new cluster, each exit 0 with 11 `ok` rows, `smoke ci:` 77, 27 and 25 s, the second and third with `build hit the cache (attempt 0)`, and row 11 reading `4 scrape jobs up, logs of 6 services, trace of 3 services, 8 profiles` on the first run |
+| 6 | pass | 1 passed with a forward of `svc/prometheus` in `DSY_OBS_PROMETHEUS_URL`; without the variable the test is skipped, which `-m cluster` alone does not say |
+| 7 | pass | `ALERTS{alertstate="firing"}` listed only `DsyWatchdog` after the three smoke runs, and again before row 8 |
+| 8 | pass, with a corrected wait | `kube_pod_container_status_last_terminated_exitcode` 137 for the `s14-oom` pod and the pod's events in Loki (`service_name="kubernetes-events"`). After the 2 minutes the row names, `DsyContainerOOM` was `pending` and only `DsyWatchdog` fired, because the rule has `for: 5m`; after 8 minutes it was `firing`. The row now says to wait 7 minutes |
+| 9 | pass | with admission scaled to 0, `S deadletter` dead-lettered `MALFORMED`, `UNSUPPORTED_VERSION`, `ADMISSION_FAILED` and `delivery_limit`; 6 minutes after scaling back, `DsyDeadLetterQueueNotEmpty` fired with `intake.dlq` at 4 ready; after `dlq purge --yes` and 6 more minutes only `DsyWatchdog` fired and `intake.dlq` was at 0 |
+| 10 | pass | as the anonymous user, Explore on Loki by `job_id` returned 11 lines; the log line's `trace_id` link opened a trace of 37 spans over 5 services with dispatch, admission and workflow spans; the `job_id` link and, in a TraceQL table of that trace, the `temporalWorkflowID` correlation both point at `127.0.0.1:18233/namespaces/dsy/workflows/job-<id>`, which showed the job `COMPLETED`; Pyroscope showed a flame graph of `dsy.workflow` for the last 5 minutes. The span link shows in a table of spans, not on the trace view, as `deploy/obs/grafana/README.md` documents |
+| 11 | pass | see the retention below |
+| 12 | pass | all 9 dashboards (characterization, cluster-health, fleet, intake-admission, paused-jobs, placement-pools, smoke, stack-health, workers) opened as the anonymous user with no panel in error |
+| 13 | pass | the `smoke` dashboard showed last run verdict `ok`, 25.5 s, 3 runs in range and 3 annotations; `dsy_smoke_row_verdict{row="run"}` held 3 samples, each `1` with verdict `ok`. The instant query alone is empty more than 5 minutes after the last run, so the row should read a range |
+| 14 | pass | every `dsy-obs` container under 80 percent of its limit, see the figures below |
+| 15 | pass | on a fresh cluster with the switch off: Tilt `SUCCESS`, `just cluster-verify` exit 0 with `19 modules of profile ci with DSY_OBS=off ready`, no pod in `dsy-obs`, no `temporal-web` pod, the obs node container at 671,088,640 bytes (640 MiB), and each probe exit 0 with `collector: refused` and `pyroscope: refused` |
+| 16 | pass | `just smoke` exit 0, 11 `ok`, 124 s, row 11 `ok telemetry: observability off, not checked` |
 
-Rows 2, 3, 8 to 14, 15 and 16 were not run.
+Row 11, retention of the four backends as the running configuration reports it:
 
-Closure addenda, one dated line each, added after close when a `revisit` child issue is filed against this epic:
+| Backend | Time retention | Size cap |
+| --- | --- | --- |
+| Prometheus | 10 days (`storage.tsdb.retention.time`), limit `prometheus_tsdb_retention_limit_bytes` 4,294,967,296 | 4 GiB, enforced by the product, on a 5 GiB volume |
+| Loki | 10 days (`retention_period`), `retention_enabled: true` | none in the product; a 2 GiB volume watched by `DsyObsVolumeFilling` |
+| Tempo | 72 hours (`block_retention`) | none in the product; a 4 GiB volume watched by `DsyObsVolumeFilling` |
+| Pyroscope | 3 days (`retention_period`, set by `-retention-period=72h`) | none in the product; a 2 GiB volume watched by `DsyObsVolumeFilling` |
 
-- none yet
+Row 14, `max_over_time(container_memory_working_set_bytes{namespace="dsy-obs"}[1h])` after rows 5 to 13, with the stack about 1 hour old:
+
+| Container | Peak working set | Limit | Share |
+| --- | --- | --- | --- |
+| collector | 63.3 MiB | 160 MiB | 40 percent |
+| grafana | 346.8 MiB | 512 MiB | 68 percent |
+| kube-state-metrics | 18.8 MiB | 64 MiB | 29 percent |
+| loki | 105.6 MiB | 256 MiB | 41 percent |
+| prometheus | 212.5 MiB | 640 MiB | 33 percent |
+| pyroscope | 90.4 MiB | 256 MiB | 35 percent |
+| state-inputs | 66.8 MiB | 96 MiB | 70 percent |
+| tempo | 134.4 MiB | 1,024 MiB | 13 percent |
+
+This is one hour of three smoke runs and one test pod. Retention at soak length and the peaks under 100,000 jobs per batch are not measured here, and go to epic #16.
+
+Moved and deferred to epic #16: the alert thresholds and the severity mode under max load, the trace sampling ratio, the profile overhead of the Pyroscope SDK (spike #641, now a point of the footprint measurement), retention at soak length, and the export of evidence.
+Alerts under real disruption and the noise of `DsyPodRestartUnexpected` during chaos stay with epic #15.
 
 Closure addenda, one dated line each, added after close when a `revisit` child issue is filed against this epic:
 
