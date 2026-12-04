@@ -335,7 +335,7 @@ Every row of section 7 passed.
 Rows 1, 5, 6 and 7 passed on 2026-11-25 and 2026-11-26 in the runs of epic 17 pass 2.
 Rows 2, 3, 4 and 8 to 14 ran on 2026-12-04 with `DSY_OBS=on`, and rows 15 and 16 with it off, by a worker who did not write the lanes.
 The run used a clean `git archive` export of `main` at `ab95f0c` under `/tmp/dsy-cluster.lock`, with `DSY_BUILD_ID=exit-a`, on the 20 GiB WSL2 host (20,002 MiB, 8 CPUs).
-Each row's output is in the pull request that records this closure.
+Each row's output is in [pull request 1033](https://github.com/AndoNorth/disyard/pull/1033), and its CI checks are at [the checks page](https://github.com/AndoNorth/disyard/pull/1033/checks), first run [47447255217](https://github.com/AndoNorth/disyard/actions/runs/47447255217).
 
 | Row | Result | Evidence |
 | --- | --- | --- |
