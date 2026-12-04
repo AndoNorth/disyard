@@ -1,0 +1,6 @@
+600 reads, 1 in flight: 1.2 s = 502.7 reads/s, codes {200: 600}, 100000 reads in 3.3 min
+600 reads, 2 in flight: 0.9 s = 697.3 reads/s, codes {200: 600}, 100000 reads in 2.4 min
+2000 reads, 4 in flight: 2.9 s = 692.7 reads/s, codes {200: 2000}, 100000 reads in 2.4 min
+2000 reads, 8 in flight: 3.4 s = 590.3 reads/s, codes {200: 2000}, 100000 reads in 2.8 min
+2000 reads, 12 in flight: 3.5 s = 571.3 reads/s, codes {200: 2000}, 100000 reads in 2.9 min
+2000 reads, 16 in flight: 3.9 s = 516.7 reads/s, codes {200: 2000}, 100000 reads in 3.2 min

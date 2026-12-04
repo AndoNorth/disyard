@@ -1,0 +1,24 @@
+pod logs searched (current and --previous) for: Fatal Python error, Thread 0x
+files searched: 21, of which previous: 0
+0 dsy-control-admission-869ffbcfb5-s96x7.log
+0 dsy-control-dispatch-69bffcc8f7-d4q5d.log
+0 dsy-control-dummy-control-6bfdcbd5cd-4hdc8.log
+0 dsy-control-placement-67b7fd8b56-xq9qs.log
+0 dsy-control-workflow-worker-dde2b5a9-68877b485f-2nkqz.log
+0 dsy-infra-appdb-0.log
+0 dsy-infra-dummy-infra-97fc47688-xxxjz.log
+0 dsy-infra-mirror-69df6c8cd5-b9m8g.log
+0 dsy-infra-objectstore-0.log
+0 dsy-infra-rabbitmq-0.log
+0 dsy-infra-temporal-frontend-7ccd786765-xrc2c.log
+0 dsy-infra-temporal-history-6b87bd6755-hw4xb.log
+0 dsy-infra-temporal-matching-5fcc687457-7ncjd.log
+0 dsy-infra-temporal-schema-1-8-0-1-vz5zn.log
+0 dsy-infra-temporal-web-6579fd4597-r9r5s.log
+0 dsy-infra-temporal-worker-777bbfc9b6-b5kt6.log
+0 dsy-infra-temporaldb-0.log
+0 dsy-workers-aggregate-worker-65cc89fd88-2n9br.log
+0 dsy-workers-compile-worker-b976d89d4-fgqcq.log
+0 dsy-workers-dummy-workers-7f6cd66844-gc9tn.log
+0 dsy-workers-simulate-worker-6dd9777786-sljkp.log
+total matches 0

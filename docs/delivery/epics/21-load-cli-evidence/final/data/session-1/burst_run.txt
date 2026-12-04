@@ -1,0 +1,2 @@
+scripts/load-test.sh run /home/ando/.config/infinitary/crewmates/9b9ef4cf/temp/s1/burst-2k-2000.yaml --run-id r2k
+run r2k: 1 calls sent
