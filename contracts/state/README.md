@@ -1,7 +1,7 @@
 # State contract
 
 Owner epic: #3 (durable state and artifact storage).
-Version: 6
+Version: 7
 Consumers: dispatch (#24), admission (#8), workflow (#6), broker (#7), artifacts (#12), observability (#13) and the characterization and soak epics (#16, #17).
 
 This directory pins the shape of the three table families of the platform, the retention windows of the safety net and the loader of those windows.
@@ -123,6 +123,36 @@ A retried submission reuses its job id and so links again, which moves `last_lin
 | `created_at` | `timestamptz` | When the job first linked the blob |
 | `last_linked_at` | `timestamptz` | When the job last linked the blob, never moved back |
 
+## Table `compile_claim`
+
+One row per cache key that a compile has claimed, so one build runs for a bundle whichever jobs submit it.
+It was added in version 7 and is a new table, so the previous release keeps working against the others.
+The row has no foreign key to `artifact` or `accepted_job`, because a claim is made before its entry exists and a job's row can outlive it.
+
+| Column | Type | Rule |
+| --- | --- | --- |
+| `cache_key` | `text` | The primary key, 64 lower-case hex characters, the key of the compile cache entry the claim is for |
+| `holder_job` | `uuid` | Null once the claim was released, otherwise the job whose compile holds it |
+| `holder_task` | `text` | Null exactly when `holder_job` is null, the compile task that holds the claim |
+| `held_until` | `timestamptz` | The lease end, null exactly when `holder_job` is null |
+| `failed_until` | `timestamptz` | Null, or the end of the window in which the key answers failed after a deterministic failure |
+
+A claim is held while `holder_job` is set, `held_until` is ahead and the row of the holder's job in `accepted_job` is not terminal.
+A claim whose lease ended, or whose holder is terminal, is free without any write, so a lost workflow frees it at the lease end and a cancelled or terminated job frees it through its terminal row.
+A job with no row in `accepted_job` holds nothing.
+A claim answers in this order, and the first rule that applies wins:
+
+1. A live entry of the key in `artifact`, where `kind = 'compile-cache'` and `deleted_at` is null, answers a hit, whatever the claim says.
+2. `failed_until` ahead answers failed, and the caller builds without a claim.
+3. A held claim of another holder answers held.
+4. Otherwise the caller takes the claim, sets the holder columns and the lease, and clears `failed_until`.
+
+The same holder claiming again renews its lease and keeps the claim.
+`failed_until` is set only by a release that reports a deterministic failure, and it is never moved back.
+A retryable failure, an exhausted retry budget, a pause and a withdrawal release the claim with `failed_until` unchanged, so the next compile of the key takes it.
+Recording the cache entry ends the claim in the transaction that inserts the entry, which locks the claim row before the artifact rows, so a claim racing a record resolves to a hit and never to a second build.
+Nothing deletes a claim row.
+
 ## Tables `reaper_job` and `reaper_cursor`
 
 The progress of the artifact reaper, written only by its role, so a pass is bounded and can be repeated.
@@ -158,6 +188,7 @@ A status value cannot be restricted by a grant, so the trigger and the library k
 | Claim a job, and set its receipt when it is still missing as the job's message arrives | admission, role `dsy_admission` | `transition(accepted, admitted)`, `mark_published`, and `insert_events` for the admitted event and, when the claim set the receipt, the published event |
 | Project running, paused and the terminal statuses | the workflow, role `dsy_workflow` | `transition` and `insert_events` for every event except submit, control and admission events |
 | Index a committed reference and a cache entry, link a job to a blob, retire a cache entry | the artifact client, role `dsy_artifacts` | `index_reference`, `record_cache_entry`, `touch_cache_entry`, `link_use`, `invalidate_cache_entry` |
+| Claim a cache key, release the claim, and end it with the cache entry | the artifact client, role `dsy_artifacts` | `claim_cache_key`, `release_cache_key`, and `record_cache_entry`, which ends the claim in its own transaction |
 | Soft delete an expired reference, expire cache entries, purge a tombstoned row, record progress | the reaper, role `dsy_reaper` | `mark_deleted`, `tombstone`, `expired_cache_entries`, `purge`, and the writes of `reaper_job` and `reaper_cursor` |
 
 `mark_published(conn, job_id)` sets the receipt only while it is null, and returns the receipt time when this call set it and `None` when a receipt was already there.
@@ -171,6 +202,11 @@ The grants refuse `set_pending_patch` to every role but `dsy_control`, the one r
 
 The artifact role holds `select` on `artifact` and `artifact_use`, `insert` on the columns of a reference and of a cache entry including `build_info_uri`, and `insert` on `artifact_use`.
 It updates `last_used_at`, `deleted_at`, `purged_at` and `cache_key` of `artifact`, which are a touch, a revive, a revive of a purged row and the retired key of an invalidation, and `last_linked_at` of `artifact_use`, which a retried link renews.
+For `compile_claim` the artifact role holds `select`, `insert` and `update` of the holder columns `holder_job`, `holder_task`, `held_until` and `failed_until`, and `insert` of `cache_key`.
+It also selects `job_id` and `status` of `accepted_job` and selects `job_status`, which `claim_cache_key` reads under the claim row's lock to see a terminal holder.
+`claim_cache_key` locks the row `FOR UPDATE` inside the caller's transaction after inserting it when absent, and then reads the live entry under that lock.
+`dsy_reader` selects `compile_claim`, and no role deletes from it.
+No other role has any grant on the table, and a test holds each of them to that.
 The dispatch API writes the index and use rows of its inputs through a second connection that logs in as a member of `dsy_artifacts`, because its own role `dsy_dispatch` has no grant on `artifact`.
 
 The reaper role reads `artifact`, `artifact_use`, `job_status` and the columns `job_id`, `tenant`, `batch_id`, `status`, `terminal_at`, `manifest_ref` and `pending_patch_ref` of `accepted_job`.

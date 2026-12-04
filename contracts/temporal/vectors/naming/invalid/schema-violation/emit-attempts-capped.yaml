@@ -28,6 +28,8 @@ activities:
     - {name: cache_lookup, retry: *control}
     - {name: cache_record, retry: *control}
     - {name: cache_invalidate, retry: *control}
+    - {name: cache_claim, retry: *control}
+    - {name: cache_release, retry: *control}
     - {name: commit, retry: *control}
     - {name: index_checkpoint, retry: *control}
     - {name: build_index, retry: *control}
