@@ -21,7 +21,7 @@ EXPECTED = {
     "long": ("aa42fc74848e45deb11dfc9711c680a992a3d185a85087b629ac8a94354b1586", 0),
     "mixed": ("4e6aa58c846b9af616a48e8cdef045bd51b29b59ac06b789b52b4ec06e370eb3", 0),
     "max-load": ("d0080a6cb540e0f985339122abd22f8f3bd1becbd6c2762e46b66048efc723e9", 0),
-    "burst-2k": ("4e0193b5c147df989c98eeb3243d55f6c3bbff79f9562b59b83f5ffbd7a3b22b", 0.01),
+    "burst-2k": ("3cf166f67f1a48046fbcde6d7c2be737d0c5e0e028bf885b4e579c581ed5056e", 0.01),
 }
 
 
@@ -72,11 +72,11 @@ def test_smoke_is_ten_level_0_jobs_in_one_call_with_a_digest_list():
     )
 
 
-def test_burst_2k_is_one_call_of_500_level_0_jobs_with_a_digest_list():
+def test_burst_2k_is_one_call_of_2000_level_0_jobs_with_a_digest_list():
     scenario = load("burst-2k")
     shape = scenario.shapes[0]
     assert (scenario.jobs, scenario.arrival.kind, shape.level, shape.aggregate) == (
-        500,
+        2000,
         "burst",
         0,
         "digest_list",
@@ -154,7 +154,7 @@ LEVEL_1_STRETCH = 31 / 30
 
 # name: the most seconds of simulate work the preset may hold, which `max-load` leaves out because
 # it keeps sending until it is stopped
-DRAIN_MAX_S = {"smoke": 60, "burst-2k": 600, "short": 3600, "long": 8000, "mixed": 1000}
+DRAIN_MAX_S = {"smoke": 60, "burst-2k": 2000, "short": 3600, "long": 8000, "mixed": 1000}
 
 
 def pool_work_s(scenario: Scenario) -> float:
@@ -180,18 +180,18 @@ def test_a_preset_holds_no_more_work_than_the_simulate_pool_drains_in_its_estima
 
 
 def test_the_pool_work_of_a_preset_is_the_jobs_times_the_task_time():
-    assert pool_work_s(load("burst-2k")) == pytest.approx(500 * LEVEL_0_TASK_S)
+    assert pool_work_s(load("burst-2k")) == pytest.approx(2000 * LEVEL_0_TASK_S)
     assert pool_work_s(load("short")) == pytest.approx(5 * 600 * LEVEL_1_STRETCH)
 
 
 # Wall seconds per job measured on a fresh `ci` cluster, with the simulate pool at 250m: `burst-2k`
-# drained 2,000 jobs in 6,577 s and `mixed` ended 40 jobs in 2,806 s. A later run on a faster pool
+# drained 2,000 jobs in 2,235 s and `mixed` ended 20 jobs in 1,045 s. A later run on a faster pool
 # may allow larger presets.
-MEASURED_S_PER_JOB = {"burst-2k": 6577 / 2000, "mixed": 2806 / 40}
+MEASURED_S_PER_JOB = {"burst-2k": 2235 / 2000, "mixed": 1045 / 20}
 MARGIN = 1.25
 
 # name: the seconds of drain the runbook states for the preset
-STATED_DRAIN_S = {"burst-2k": 35 * 60, "mixed": 30 * 60}
+STATED_DRAIN_S = {"burst-2k": 47 * 60, "mixed": 22 * 60}
 
 
 @pytest.mark.parametrize("name", STATED_DRAIN_S)

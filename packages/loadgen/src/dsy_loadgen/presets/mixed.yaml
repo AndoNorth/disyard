@@ -2,7 +2,7 @@
 # tenant use the bundle that has no Run class and end failed. The scheduled pause, resume and cancel
 # select only job numbers of the long tenant, which carries no fault: with 20 jobs split 3 to 1 the
 # short tenant holds jobs 0 to 14 and the long tenant jobs 15 to 19, and the two selectors are disjoint.
-# The size is 20 jobs because 40 jobs took 2,806 s on a fresh `ci` cluster, 70 s per job.
+# The size is 20 jobs: 20 jobs ended in 1,045 s on a fresh `ci` cluster, 52 s per job.
 schema: urn:dsy:schema:load:1.0
 name: mixed
 seed: 14

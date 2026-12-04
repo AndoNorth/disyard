@@ -572,8 +572,21 @@ Step 12 loads Postgres with 100,000 rows on the `ci` preset; it runs last on a c
 - Time cost of the exit test: steps 2, 3, 5, 6, 7, 10, 12 and 13 each wait on jobs, and step 4 on the reconciler; at admission's measured 10.6 jobs per second on `ci` (issue #518, with the intake queue pinned) 2,000 level 0 jobs take about 190 s (estimate), and the whole exit test measured 2 h 35 min of cluster time in one pytest run on `ci` (`mixed` 75 min, step 12 51 min of which the call was 19 min), see [the evidence](21-load-cli-evidence/README.md#cost); after the fixes of #951 to #956 the module took 1 h 19 min with 3 failed steps, the 100,000-entry call 267 s and `mixed` 47 min, see [the re-measurement](21-load-cli-evidence/rerun/README.md); #945 then resized `burst-2k` to 500 jobs and `mixed` to 20, both from the wall time per job of that session on a fresh cluster with a margin of a quarter, and a later cluster run may allow larger sizes.
 - The weekend soak is not part of this epic's cost; it is #16's.
 
-## 9. Closure (filled at close)
+## 9. Closure
 
-Commit sha, CI run url, the exit test run, what was learned (the measured client ceiling, the read rate of step 8's job reads, the time of step 4 for #518, whether a pause without `checkpoint` is refused), and what moved to which epic.
+- Commit: `c44bf04dbe139d14726549ee7ac8df1a028cd095` on `main`, CI run [47324697235](https://github.com/AndoNorth/disyard/actions/runs/47324697235).
+- Exit test: the cluster module passed all 13 steps in each of three runs: 13 passed at `8ea4e18a` (PR #973), 13 passed in 4,001 s and 13 passed in 4,205 s at `dde2b5a9`, see [the final session](21-load-cli-evidence/final/README.md#the-cluster-module-twice-965).
+- The measured client ceiling: `calibrate` drives a null server at 20,645.6 entries per second and the deployed API accepts 96.0 entries per second at 0.48 calls per second ([step 9](21-load-cli-evidence/README.md#the-thirteen-steps-of-the-single-run)).
+- The read rate of step 8: 114.1 reads per second for the 10 jobs of the aggregate-only job; the 2,000 reads of the final session ran at 600 to 700 reads per second and 100,000 reads took 158.6 s.
+- The time of step 4 for #518: 2,000 `accepted` then 2,000 `duplicate` took 193 s in the first full run and 210 s and 184 s in the final session, against the 190 s that admission's 10.6 jobs per second estimates.
+- A pause of a task without `checkpoint` is not refused: `control pause` answered `applied=1` and the job reached `paused` ([evidence](21-load-cli-evidence/README.md)).
+- Sizes: `burst-2k` is 2,000 jobs, drained in 2,235 s (1.12 s per job) and stated at about 47 min; `mixed` is 20 jobs, 52 s per job, stated at about 22 min. The 1,920 s drain estimate of #958 was wrong, not the code: the simulate pool at 250m averaged 0.89 tasks/s and 1.04 are needed.
+- Moved to #16: the weekend soak and the characterization sweeps.
+- Left open: duplicate compiles of one bundle, 138 builds in the final session, costing about 5 percent of the drain, are issue #975.
 
-Closure addenda: none.
+Closure addenda, one dated line each, added after close when a `revisit` child issue is filed against this epic:
+
+- 2026-12-03, #968: the admission pod releases proton deliveries in the container thread and arms `faulthandler`; the segfault of #965 was never reproduced, and 136.8 min of module runs in the final session (208.8 min with PR #973's session) showed no restart, fatal Python error or kernel segfault line.
+- 2026-12-03, #969: one insert for the rows of a chunk and one read of each event schema; the 100,000-entry call was accepted in 162.4 s.
+- 2026-12-03, #970: the reader pool holds 4 connections and queues reads above that; `appdb` CPU per read fell from about 1.5 ms to about 0.45 ms.
+- 2026-12-03, #973: re-measured at `8ea4e18a`, which met #944, #945 and #966 and closed them; #958's drain estimate remained unmet and was corrected here.
