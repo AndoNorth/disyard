@@ -1,6 +1,7 @@
 """The publisher and the reconciler against Postgres and the pinned RabbitMQ, publishing as the
 broker user `dispatch` with dsy_broker's own client."""
 
+import threading
 import time
 from datetime import timedelta
 
@@ -16,8 +17,10 @@ from dsy_events import to_bytes
 from dsy_events.metrics import registry
 from dsy_eventstore import insert_events
 from dsy_jobstate import JobRow, get_job, insert_accepted
+from dsy_jobstate.jobs import READ_COLUMNS
 from dsy_keys import batch_id, job_id
 from dsy_temporal import new_traceparent
+from psycopg.rows import dict_row
 
 pytestmark = [pytest.mark.integration, pytest.mark.pair]
 
@@ -63,10 +66,20 @@ def seed(conn, batch_key: str, count: int, priority_class: str = "standard") -> 
         )
         for index in range(count)
     ]
-    insert_accepted(conn, rows)
-    stored = [get_job(conn, row.job_id) for row in rows]
+    for start in range(0, count, 5000):
+        insert_accepted(conn, rows[start : start + 5000])
+    stored = [get_job(conn, row.job_id) for row in rows] if count <= 100 else bulk_read(conn, rows)
     insert_events(conn, [accepted_event(row, row.created_at) for row in stored])
     return [row.job_id for row in rows]
+
+
+def bulk_read(conn, rows: list[JobRow]) -> list[JobRow]:
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            f"SELECT {READ_COLUMNS} FROM accepted_job WHERE batch_id = %s::uuid",
+            (rows[0].batch_id,),
+        )
+        return [JobRow(**found) for found in cur.fetchall()]
 
 
 def test_publish_rabbitmq(rabbitmq, dispatch, db):
@@ -158,3 +171,39 @@ def test_reconciler_against_a_full_queue(rabbitmq, dispatch):
         assert unpublished() == 0
     finally:
         admission.close()
+
+
+def test_reconciler_refills_a_drained_queue_behind_a_backlog(rabbitmq, dispatch, logins):
+    """A queue over its length limit with 10,000 rows behind it is refilled by the reconciler loop
+    at its defaults soon enough that admission, pulling 50 messages a second for 60 s, receives at
+    least 95 % of them. A pass that walked every row behind the full queue once it rejected left
+    the queue empty for most of the window."""
+    dispatch.execute("UPDATE accepted_job SET published_at = now() WHERE published_at IS NULL")
+    rabbitmq.ctl("purge_queue", QUEUE)
+    limit = topology().intake_policy.definition.max_length.value
+    publisher = Publisher(
+        connect, rabbitmq.address, Credentials("dispatch", rabbitmq.passwords["dispatch"])
+    )
+    seed(dispatch, "fill", limit + 1)
+    Reconciler(publisher, grace=timedelta(0)).run_pass(dispatch)
+    seed(dispatch, "backlog", 10_000)
+    reconciler = Reconciler(publisher, grace=timedelta(0))
+    loop = threading.Thread(target=reconciler.run, args=(logins["dispatch"],), daemon=True)
+    admission = connect(rabbitmq.address, Credentials("admission", rabbitmq.passwords["admission"]))
+    consumer = admission.consumer(QUEUE)
+    received, polls, started = 0, 0, time.monotonic()
+    loop.start()
+    try:
+        while time.monotonic() - started < 60:
+            deliveries = consumer.pull(25, 0.5)
+            for delivery in deliveries:
+                delivery.ack()
+            received += len(deliveries)
+            polls += 1
+            time.sleep(max(0.0, polls * 0.5 - (time.monotonic() - started)))
+    finally:
+        reconciler.stop()
+        loop.join(timeout=30)
+        admission.close()
+
+    assert received >= 0.95 * 50 * 60

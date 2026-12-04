@@ -7,6 +7,7 @@ import threading
 from collections import Counter
 from datetime import timedelta
 
+import psycopg
 import pytest
 from dsy_broker.contract import topology
 from dsy_broker.models import Outcome, TopologyError
@@ -225,10 +226,10 @@ def test_reconciler_waits_out_the_grace(
 
 
 def test_reconciler_stops_offering_a_queue_that_rejected(
-    make_publisher, make_submit, call, template, entries, tenancy, db, reconcile
+    make_publisher, make_submit, call, template, entries, tenancy, db, logins
 ):
-    """A pass offers a queue that rejected a publish none of its later rows, and still publishes
-    the rows of another queue that follow them."""
+    """A pass offers a queue that rejected a publish none of its later rows, reads none of them
+    either, and still publishes the rows of another queue that sit on a later page."""
     offered = Counter()
 
     class Full:
@@ -236,16 +237,33 @@ def test_reconciler_stops_offering_a_queue_that_rejected(
             offered[routing_key] += 1
             return Outcome.REJECTED if routing_key == QUEUE else Outcome.ACCEPTED
 
+    class NoWait:
+        def is_set(self):
+            return False
+
+        def wait(self, timeout):
+            return False
+
     gold = tenancy.model_copy(update={"priority_classes": ["standard", "gold"]})
-    call(make_submit(tenancy=gold), body(template, entries, batch_key="full"))
+    call(make_submit(tenancy=gold), body(template, entries, count=5, batch_key="full"))
     call(
         make_submit(tenancy=gold), body(template, entries, batch_key="gold", priority_class="gold")
     )
+    publisher = make_publisher(lambda address, credentials: Full())
+    pages = []
+    publish = publisher.publish
+    publisher.publish = lambda conn, events, full=None: (
+        pages.append(len(events)) or publish(conn, events, full)
+    )
+    reconciler = Reconciler(publisher, timedelta(0), rows_per_s=2)
+    reconciler._stop = NoWait()
 
-    reconcile(make_publisher(lambda address, credentials: Full()))
+    with psycopg.connect(logins["dispatch"], autocommit=True) as connection:
+        reconciler.run_pass(connection)
 
     assert offered == {QUEUE: 1, "intake.acme.gold": 3}
     assert receipts(db) == 3
+    assert pages == [2, 2, 1]
 
 
 def test_submit_offers_a_full_queue_one_event_per_call(
