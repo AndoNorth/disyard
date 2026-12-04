@@ -31,13 +31,13 @@ The pool figures below come from the `task ended` lines of the simulate, compile
 | Simulate rate, average over the drain (includes the 66 s before the first simulate task ended and the 150 s after the last, when only the aggregate pool ran) | 0.89 tasks/s |
 | Simulate rate over its working time (first to last simulate task, 2,019 s) | 0.99 tasks/s |
 | Simulate rate, best 60 s window and best 300 s window | 1.10 and 1.08 tasks/s |
-| Simulate rate while compiles still ran (1,450 tasks up to the last compile, 1,568 s) and after (550 tasks in 519 s) | 0.97 and 1.06 tasks/s; mean task 1.04 s and 0.92 s |
+| Simulate rate while compiles still ran (1,450 tasks up to the last compile, 1,568 s) and after (550 tasks in 517 s) | 0.97 and 1.06 tasks/s; mean task 1.04 s and 0.92 s |
 | Compile pool tasks ended in the drain | 138, from 14 s to 1,568 s after the call, median 11.3 s, 1,565 s of work in all |
 | Simulate tasks of 34.6 s or more | 1 of 2,000 (42.4 s), median task 0.9 s |
 | Pods evicted, scratch volume peak of the simulate pod | 0 in 301 samples, 67 MiB |
 
 The 138 compile tasks agree with the 135 builds of the PR #973 session (three more here). The simulate pool, limited to 250m, averaged 0.89 tasks/s over the drain, a little under the 1.04 tasks/s that 1,920 s needs.
-The simulate pool was slower while compiles still ran: 1,450 tasks at a mean 1.04 s against 0.92 s for the last 550, which costs about 140 to 170 s over the 1,450 tasks (1,502 s at 0.97 tasks/s against 1,362 s at 1.06 tasks/s, or 1,450 times the 0.12 s difference in mean task time). That supports the earlier read's estimate of about 120 s for the duplicate compiles rather than refuting it; the host was shared and not controlled, so it is one measurement, not a proof of cause.
+The simulate pool was slower while compiles still ran: 1,450 tasks at a mean 1.04 s against 0.92 s for the last 550, which costs about 130 to 140 s over the 1,450 tasks (1,502 s at 0.97 tasks/s against 1,362 s at 1.06 tasks/s is 140 s; leaving out the one 42.4 s task that ran first, whatever the compiles, the mean while compiles ran is 1.01 s and the cost about 130 s). That supports the earlier read's estimate of about 120 s for the duplicate compiles rather than refuting it; the host was shared and not controlled, so it is one measurement, not a proof of cause.
 The drain is 100 s shorter than before; host load from other sessions was not controlled, so this is not evidence of a fix.
 
 ## The cluster module twice (#965)
