@@ -2,7 +2,6 @@
 as a marker and not called on replay, and a failed task that ends the job."""
 
 import asyncio
-import hashlib
 import json
 import time
 
@@ -11,7 +10,7 @@ from dsy_stages.recording import type_name
 from dsy_temporal import event_data_converter, tracing_interceptor
 from dsy_workflow.job import JobWorkflow
 from dsy_workflow.testing import Fail, Hang, Succeed, connect
-from dsy_workflow.testing.control import FakeControl
+from dsy_workflow.testing.control import FakeControl, fake_cache_key
 from temporalio.api.enums.v1 import EventType
 from temporalio.worker import Replayer
 
@@ -31,8 +30,7 @@ def unclaimable(
 ) -> FakeControl:
     """The control of a key that answers failed to every claim, so its compiles build without a
     claim and look the cache up again while they wait, as they did before the claim."""
-    key = hashlib.sha256(f"{source_hash} {entry}".encode()).hexdigest()
-    control.failed[key] = time.time() + 3600
+    control.failed[fake_cache_key(source_hash, entry)] = time.time() + 3600
     return control
 
 

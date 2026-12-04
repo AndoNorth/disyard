@@ -41,7 +41,10 @@ JOBS = 4
 async def claimed(this, count: int) -> None:
     """Waits until `count` compiles asked for their key, as jobs of one bundle released together
     do."""
-    while len(this.control.claim_requests) < count:
+    # A build without the claim looks the cache up where this one claims.
+    while (
+        this.control.calls.count("cache_claim") + this.control.calls.count("cache_lookup") < count
+    ):
         await asyncio.sleep(0.05)
 
 
@@ -81,14 +84,18 @@ def test_jobs_of_one_bundle_build_it_once(temporal, rig, plan, per_job, slots):
     assert sorted(e.jobid for e in skipped) == sorted(waiters)
     assert {e.data["reason"] for e in skipped} == {"compile-cache-hit"}
     # A waiter is never placed, so it never joined the pool queue.
-    placed = {e.jobid for e in this.control.events.values() if type_name(e.type) == "task.placed"}
+    placed = {
+        e.jobid
+        for e in this.control.events.values()
+        if type_name(e.type) == "task.placed" and e.taskid == "build"
+    }
+    assert placed == set(builds(this))
     for job in waiters:
         assert not any(
             e.jobid == job and e.taskid == "build" and type_name(e.type) == "task.placed"
             for e in this.control.events.values()
         )
     assert key in this.control.cache and this.control.claims == {}
-    assert placed  # the builder's compile and every simulate and aggregate task were placed
 
 
 def test_a_claim_lasts_one_attempt(temporal, rig, plan):
@@ -158,8 +165,10 @@ def test_a_deterministic_failure_lets_the_waiting_compile_build_on_its_own(
     assert len(taken) == 2
     [key] = this.control.cache
     assert key in this.control.failed
-    states = [r.job_id for r in this.control.claim_requests]
-    assert len(states) >= 2
+    # Only the first compile held a claim, and the second built and recorded without one.
+    assert this.control.calls.count("cache_release") == 1
+    assert this.control.claims == {}
+    assert this.control.calls.count("cache_record") == 1
 
 
 def test_a_manual_pause_frees_the_claim_of_a_compile_that_never_started(

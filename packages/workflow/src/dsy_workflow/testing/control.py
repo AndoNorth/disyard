@@ -41,7 +41,12 @@ JobId = Annotated[str, Field(pattern=UUID_PATTERN)]
 TaskId = Annotated[str, Field(pattern=TASK_ID_PATTERN)]
 CacheKey = Annotated[str, Field(pattern=SHA256_PATTERN)]
 Attempt = Annotated[str, Field(pattern="^r[0-9]+a[0-9]+$")]
-TERMINAL = frozenset({"succeeded", "partial", "failed", "cancelled", "terminated"})
+
+
+def fake_cache_key(source_sha256: str, entry: str) -> str:
+    """The cache key FakeControl gives a source and entry, which stands for the key of the real
+    activities, whose pins the fake does not have."""
+    return hashlib.sha256(f"{source_sha256} {entry}".encode()).hexdigest()
 
 
 class _Model(BaseModel):
@@ -275,7 +280,7 @@ class FakeControl:
         self._enter("cache_lookup")
         if request.source.uri in self.keyless:
             return CacheAnswer(key=None, component=None, build_info=None)
-        key = hashlib.sha256(f"{request.source.sha256} {request.entry}".encode()).hexdigest()
+        key = fake_cache_key(request.source.sha256, request.entry)
         if key not in self.cache:
             return CacheAnswer(key=key, component=None, build_info=None)
         component, build_info = self.cache[key]
@@ -283,7 +288,7 @@ class FakeControl:
         return CacheAnswer(key=key, component=component, build_info=build_info)
 
     def _key_of(self, request: CacheClaim) -> str:
-        return hashlib.sha256(f"{request.source.sha256} {request.entry}".encode()).hexdigest()
+        return fake_cache_key(request.source.sha256, request.entry)
 
     @activity.defn(name="cache_claim")
     async def cache_claim(self, request: CacheClaim) -> ClaimAnswer:
@@ -301,7 +306,7 @@ class FakeControl:
             return ClaimAnswer(state="failed", key=key)
         if key in self.claims:
             job, task, until = self.claims[key]
-            ended = self.job_rows.get(job) in TERMINAL
+            ended = self.job_rows.get(job) in status_vocabulary().terminal
             if (job, task) != (request.job_id, request.task) and until > now and not ended:
                 return ClaimAnswer(state="held", key=key)
         self.failed.pop(key, None)

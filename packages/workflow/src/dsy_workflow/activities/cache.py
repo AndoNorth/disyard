@@ -1,5 +1,5 @@
-"""The compile cache activities, `cache_lookup`, `cache_record` and `cache_invalidate`, under a
-login in `dsy_artifacts`."""
+"""The compile cache activities, `cache_lookup`, `cache_claim`, `cache_release`, `cache_record`
+and `cache_invalidate`, under a login in `dsy_artifacts`."""
 
 import tempfile
 from datetime import timedelta

@@ -116,7 +116,7 @@ class JobWorkflow:
         # The output references of each done task, by kind.
         self.outputs: dict[str, dict[str, Any]] = {}
         self.cache_keys: dict[str, str] = {}
-        # The compile tasks that hold the claim of their cache key, by the key.
+        # The cache key claimed by each compile task that holds one, by task id.
         self.claims: dict[str, str] = {}
         # The compile tasks a cache hit satisfied, the hits of each, and the rebuild of each lost
         # component.

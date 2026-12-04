@@ -1,7 +1,8 @@
-"""The path of one task through the job workflow: the compile cache lookup, `place` as a local
-activity, one `run_task` on the queue it returned, during which a compile looks the cache up again,
-then the commit of the accepted attempt and the cache record of a compile, attempt after attempt as
-the failure class table decides.
+"""The path of one task through the job workflow: the claim on a compile's cache key, which
+answers a cache hit, a wait or the build, `place` as a local activity, one `run_task` on the queue
+it returned, during which a claimless compile looks the cache up again, then the commit of the
+accepted attempt and the cache record of a compile, attempt after attempt as the failure class
+table decides.
 
 Workflow code, run inside the workflow sandbox with the platform libraries passed through.
 """
@@ -75,9 +76,6 @@ CLAIM_PATCH = "compile-cache-claim"
 # ceiling. Each ask adds about a dozen events to its job's history.
 CLAIM_WAIT = timedelta(seconds=10)
 CLAIM_WAIT_CEILING = timedelta(seconds=60)
-# How long the key answers failed after a compile of it failed deterministically, so its other
-# compiles build on their own as they did before the claim.
-CLAIM_FAILED_S = 600
 
 
 class Withdrawn(Exception):
@@ -452,9 +450,10 @@ async def claim_or_hit(job, task, after: Next) -> bool:
         wait = min(wait * 2, CLAIM_WAIT_CEILING)
 
 
-async def release_claim(job, task, *, deterministic: bool = False) -> None:
+async def release_claim(job, task, *, failed_s: int = 0) -> None:
     """Frees the claim the compile holds, when it holds one, and records a deterministic failure
-    of the key when `deterministic`.
+    of the key for `failed_s` seconds, the length of the lease, when it is above 0, so the other
+    compiles of the key build on their own as they did before the claim.
 
     A release that fails is left to the lease, which frees the key when it ends, since the compile
     is already ending its attempt.
@@ -466,7 +465,7 @@ async def release_claim(job, task, *, deterministic: bool = False) -> None:
         key=key,
         job_id=job.job_id,
         task=task.id,
-        failed_s=CLAIM_FAILED_S if deterministic else 0,
+        failed_s=failed_s,
     )
     try:
         await control("cache_release", release, bool)
@@ -550,7 +549,9 @@ async def _path(job, task) -> None:
             return
         except TaskFailed as failure:
             halt(job)
-            await release_claim(job, task, deterministic=bool(failure.deterministic))
+            await release_claim(
+                job, task, failed_s=claim_lease_s(task, after) if failure.deterministic else 0
+            )
             job.attempts[task.id] = attempt
             following = await _failed(job, task, failure, attempt)
         if following is None:
