@@ -83,6 +83,7 @@ def run(class_: str, budgets: Budgets | None = None, kind: str | None = None, **
 # The first failure of each class on a task with fresh budgets and two checkpoints: the decision,
 # the budget consumed and the backoff in seconds.
 CASES = {
+    "stopped": ("wait", None, 0),
     "timeout": ("retry", "guest", 0),
     "guest_memory_cap": ("end", None, 0),
     "guest_failed": ("retry", "guest", 0),
@@ -107,6 +108,9 @@ CASES = {
     "OUTPUT_UPLOAD_FAILED": ("retry", "infra", 10),
     "OUTPUT_MISSING": ("end", None, 0),
     "CHECKPOINT_CORRUPT": ("retry", None, 0),
+    "checkpoint_upload_failed": ("retry", "infra", 10),
+    "checkpoint_line_malformed": ("retry", "guest", 0),
+    "checkpoint_format_unreadable": ("end", None, 0),
     "operator_interrupt": ("wait", None, 0),
     "worker_shutdown": ("retry", "infra", 10),
     "heartbeat_timeout": ("retry", "infra", 10),
@@ -141,7 +145,7 @@ def test_every_class_row_has_a_case(class_):
 
 def test_deterministic_class_not_retried():
     deterministic = [c for c, row in failure_classes().items() if row.deterministic is True]
-    assert len(deterministic) == 13
+    assert len(deterministic) == 14
     for class_ in deterministic:
         before = started(failure_classes()[class_].pool or "simulate")
         decision = run(class_, before)

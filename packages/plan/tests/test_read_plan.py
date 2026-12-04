@@ -12,7 +12,7 @@ GOLDEN = sorted(
 
 
 def test_there_are_golden_plans_to_read():
-    assert len(GOLDEN) == 14
+    assert len(GOLDEN) == 16
 
 
 @pytest.mark.parametrize("path", GOLDEN, ids=lambda p: p.name)

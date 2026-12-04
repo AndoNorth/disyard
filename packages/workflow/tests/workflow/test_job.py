@@ -50,7 +50,11 @@ def test_fan_out_fan_in(temporal, rig, plan, fan):
     component = this.control.committed[(aggregate.request.jobid, "build")][0]
     for task in pools["simulate"].calls:
         assert task.request.data["inputs"] == [component.model_dump(mode="json")]
-        assert task.params.model_dump() == {"workload": "pi", "args": {"n": 1000}, "seed": 7}
+        assert task.params.model_dump() == {
+            "workload": "pi",
+            "args": {"n": 1000},
+            "seed": 7,
+        }
     # The aggregate reads the one index that build_index put over the four results.
     [index] = aggregate.request.data["inputs"]
     assert index["kind"] == "index"

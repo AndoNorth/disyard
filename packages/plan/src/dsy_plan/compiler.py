@@ -3,7 +3,12 @@
 import heapq
 
 from dsy_jobdoc import Document
-from dsy_jobdoc.models import CompileTask
+from dsy_jobdoc.models import (
+    DEFAULT_CHECKPOINT_INTERVAL_S,
+    DEFAULT_SEGMENT_S,
+    CompileTask,
+    SimulateTask,
+)
 from dsy_jobdoc.plan_models import PLAN_VERSION, Plan
 from dsy_jobdoc.registry import TASK_TYPES
 
@@ -84,12 +89,18 @@ def _plan_task(tid: str, task, needs: list[str], profile) -> dict:
             "run_timeout_s": profile.compile_run_timeout_s,
             "retries": profile.compile_retries,
         }
-    return common | {
+    resources = common | {
         "cpu_milli": task.cpu_milli,
         "memory_mib": task.memory_mib,
         "run_timeout_s": task.run_timeout_s,
         "retries": task.retries,
     }
+    if isinstance(task, SimulateTask) and task.checkpoint:
+        resources["checkpoint_interval_s"] = (
+            task.checkpoint_interval_s or DEFAULT_CHECKPOINT_INTERVAL_S
+        )
+        resources["segment_s"] = task.segment_s or DEFAULT_SEGMENT_S
+    return resources
 
 
 def task_request_fields(task) -> dict:

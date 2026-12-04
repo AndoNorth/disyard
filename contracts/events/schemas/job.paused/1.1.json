@@ -1,0 +1,29 @@
+{
+  "$id": "urn:dsy:schema:job.paused:1.1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Optional so that a 1.0 event stays valid; a writer of 1.1 always sets it.",
+  "properties": {
+    "reason": {
+      "anyOf": [
+        {
+          "enum": [
+            "operator",
+            "retries-exhausted",
+            "resume-compile-failed",
+            "checkpoint-format-unreadable",
+            "checkpoint-lost"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reason"
+    }
+  },
+  "title": "job.paused 1.1",
+  "type": "object"
+}

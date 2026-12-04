@@ -15,7 +15,7 @@ NAMES = [p.stem for p in sorted((VECTORS / "valid").glob("*.json"))]
 
 def test_examples_are_valid_vectors():
     assert examples() == NAMES
-    assert len(NAMES) == 7
+    assert len(NAMES) == 8
     for name in NAMES:
         done = subprocess.run(
             [CONTRACT / "check.sh", VECTORS / "valid" / f"{name}.json"],

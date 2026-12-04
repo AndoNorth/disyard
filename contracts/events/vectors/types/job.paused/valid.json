@@ -1,7 +1,9 @@
 {
-  "data": {},
+  "data": {
+    "reason": "operator"
+  },
   "datacontenttype": "application/json",
-  "dataschema": "urn:dsy:schema:job.paused:1.0",
+  "dataschema": "urn:dsy:schema:job.paused:1.1",
   "id": "30c66bd5-9eba-5417-940b-0eaf1816f648",
   "jobclass": "short",
   "jobid": "3a9617fa-df7c-5760-a644-42d559e0f433",

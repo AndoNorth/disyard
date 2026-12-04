@@ -1,5 +1,35 @@
 {
   "$defs": {
+    "CheckpointFormats": {
+      "additionalProperties": false,
+      "description": "The checkpoint format versions a module reads when it resumes and writes when it runs.",
+      "properties": {
+        "reads": {
+          "items": {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "minItems": 1,
+          "title": "Reads",
+          "type": "array"
+        },
+        "writes": {
+          "items": {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "minItems": 1,
+          "title": "Writes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "reads",
+        "writes"
+      ],
+      "title": "CheckpointFormats",
+      "type": "object"
+    },
     "Component": {
       "additionalProperties": false,
       "properties": {
@@ -137,6 +167,18 @@
       "pattern": "^[0-9a-f]{64}$",
       "title": "Cache Key",
       "type": "string"
+    },
+    "checkpoint_formats": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CheckpointFormats"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Declared by a module that checkpoints, and left out of the file otherwise."
     },
     "component": {
       "$ref": "#/$defs/Component"

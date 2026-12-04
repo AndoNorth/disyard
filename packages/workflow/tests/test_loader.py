@@ -170,6 +170,7 @@ def test_failure_table_covers_artifact_codes():
 
 # Every row of the pinned table: source, pool, deterministic, budget and action.
 ROWS = {
+    "stopped": ("workload", "simulate", False, "free", None),
     "timeout": ("workload", "simulate", False, "guest", None),
     "guest_memory_cap": ("workload", "simulate", True, "none", None),
     "guest_failed": ("workload", "simulate", "from-error-file", "guest", None),
@@ -194,6 +195,9 @@ ROWS = {
     "OUTPUT_UPLOAD_FAILED": ("artifact", None, False, "infra", None),
     "OUTPUT_MISSING": ("artifact", None, True, "none", None),
     "CHECKPOINT_CORRUPT": ("artifact", None, False, "infra", "previous-checkpoint"),
+    "checkpoint_upload_failed": ("runner", None, False, "infra", None),
+    "checkpoint_line_malformed": ("runner", None, False, "guest", None),
+    "checkpoint_format_unreadable": ("runner", None, True, "none", None),
     "operator_interrupt": ("runner", None, False, "free", None),
     "worker_shutdown": ("runner", None, False, "infra", None),
     "heartbeat_timeout": ("temporal", None, False, "infra", None),

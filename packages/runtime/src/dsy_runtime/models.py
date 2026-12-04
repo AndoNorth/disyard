@@ -18,6 +18,7 @@ from pydantic import (
     StrictFloat,
     StrictInt,
     StrictStr,
+    model_serializer,
 )
 
 # The contract files the runtime reads ship inside the package, as links to the repository files.
@@ -41,7 +42,28 @@ class _Model(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
 
-class Input(_Model):
+class _OmitsNull(_Model):
+    """A model whose optional fields that default to null are left out of its file when null."""
+
+    @model_serializer(mode="wrap")
+    def _leave_out_null(self, handler):
+        fields = type(self).model_fields
+        return {
+            key: value
+            for key, value in handler(self).items()
+            if value is not None or key not in fields or fields[key].default is not None
+        }
+
+
+class CheckpointInput(_Model):
+    """What a checkpointing guest learns from the worker, absent without checkpointing."""
+
+    interval_s: PositiveInt = Field(
+        description="The real seconds between two checkpoints the guest writes."
+    )
+
+
+class Input(_OmitsNull):
     """input.json: the bound params of a simulate task, written canonical to /in/input.json."""
 
     args: dict[ArgName, Scalar | list[Scalar]] = Field(
@@ -49,6 +71,10 @@ class Input(_Model):
     )
     seed: Seed
     workload: StrictStr = Field(min_length=1, max_length=128)
+    checkpoint: CheckpointInput | None = Field(
+        default=None,
+        description="Present only for a checkpointed task, and left out of the file otherwise.",
+    )
 
 
 class Error(_Model):
@@ -189,7 +215,14 @@ class Timings(_Model):
     check: NonNegativeFloat
 
 
-class BuildInfo(_Model):
+class CheckpointFormats(_Model):
+    """The checkpoint format versions a module reads when it resumes and writes when it runs."""
+
+    reads: list[PositiveInt] = Field(min_length=1)
+    writes: list[PositiveInt] = Field(min_length=1)
+
+
+class BuildInfo(_OmitsNull):
     """build-info.json: what a compile task built, from what and with which tools."""
 
     schema_: Literal["dsy.build-info/1"] = Field(alias="schema")
@@ -204,6 +237,10 @@ class BuildInfo(_Model):
         description="The exports of the component as wasm-tools reports them."
     )
     timings_s: Timings
+    checkpoint_formats: CheckpointFormats | None = Field(
+        default=None,
+        description="Declared by a module that checkpoints, and left out of the file otherwise.",
+    )
 
 
 # Each contract file with its model and the schema generated from it.

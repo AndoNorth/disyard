@@ -5,6 +5,7 @@
 # budget: guest and infra consume one attempt of that budget, free consumes nothing, none ends the task at once.
 # An action replaces the budget rule for the occurrence it applies to.
 classes:
+  - {class: stopped, source: workload, pool: simulate, deterministic: false, budget: free}
   - {class: timeout, source: workload, pool: simulate, deterministic: false, budget: guest}
   - {class: guest_memory_cap, source: workload, pool: simulate, deterministic: true, budget: none}
   # The budget is none instead when the failure details say deterministic.

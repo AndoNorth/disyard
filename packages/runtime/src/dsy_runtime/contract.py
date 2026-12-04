@@ -184,6 +184,12 @@ def check_build_info(model: BuildInfo) -> None:
     )
     if model.cache_key != key:
         raise Refused("schema-violation", f"cache_key is not the key of the inputs, {key}")
+    formats = model.checkpoint_formats
+    if formats is not None and not set(formats.writes) <= set(formats.reads):
+        raise Refused(
+            "schema-violation",
+            f"writes {formats.writes} holds a format that reads {formats.reads} does not",
+        )
 
 
 CHECKS = {

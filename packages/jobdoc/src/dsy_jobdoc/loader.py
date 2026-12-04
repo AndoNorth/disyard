@@ -176,7 +176,9 @@ def _clean_loc(loc, raw) -> tuple:
     if len(parts) >= 3 and parts[0] == "tasks" and parts[2] in _TASK_TYPES:
         del parts[2]
         # The aggregate params are a union tagged by the aggregation, which sits after `params`.
-        is_aggregate = parts[2] == "params" and _task_type(parts, raw) == "aggregate"
+        is_aggregate = (
+            len(parts) > 2 and parts[2] == "params" and _task_type(parts, raw) == "aggregate"
+        )
         if len(parts) >= 4 and is_aggregate and parts[3] in AGGREGATIONS:
             del parts[3]
     return tuple(parts)

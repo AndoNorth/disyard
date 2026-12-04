@@ -69,6 +69,8 @@ cells:
      refusal: PATCH_NOT_STARTED}
 
   # A paused job with a workflow, which admission resumes.
+  # The workflow refuses the resume later, with CHECKPOINT_FORMAT_UNREADABLE, when the patched module
+  # cannot read the checkpoint format, and the job stays paused.
   - {status: [paused], workflow: with, action: cancel, outcome: requested, request: true,
      events: [job.cancel.requested]}
   - {status: [paused], workflow: with, action: terminate, outcome: requested, request: true,

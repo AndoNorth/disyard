@@ -1,4 +1,23 @@
 {
+  "$defs": {
+    "CheckpointInput": {
+      "additionalProperties": false,
+      "description": "What a checkpointing guest learns from the worker, absent without checkpointing.",
+      "properties": {
+        "interval_s": {
+          "description": "The real seconds between two checkpoints the guest writes.",
+          "exclusiveMinimum": 0,
+          "title": "Interval S",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "interval_s"
+      ],
+      "title": "CheckpointInput",
+      "type": "object"
+    }
+  },
   "$id": "urn:dsy:schema:workload:input:1",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
@@ -39,6 +58,18 @@
       },
       "title": "Args",
       "type": "object"
+    },
+    "checkpoint": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CheckpointInput"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Present only for a checkpointed task, and left out of the file otherwise."
     },
     "seed": {
       "exclusiveMaximum": 9007199254740992,

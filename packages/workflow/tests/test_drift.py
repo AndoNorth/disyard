@@ -1,11 +1,13 @@
 """The committed schemas must equal what the models generate."""
 
+import json
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+import yaml
 from dsy_workflow.models import FILES, schema_path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -85,3 +87,61 @@ def test_generation_rewrites_a_drifted_file(tmp_path):
         (tmp_path / name).write_text("{}\n")
     assert run("--root", str(tmp_path)).returncode == 0
     assert run("--check", "--root", str(tmp_path)).returncode == 0
+
+
+def vectors_with_workloads(root=ROOT):
+    """Each simulate params of the activity vectors, with the workload it names."""
+    for path in sorted((root / "contracts/activity/vectors/task-input").glob("*/*.json")):
+        params = json.loads(path.read_text()).get("params", {})
+        if "workload" in params:
+            yield path, params["workload"]
+
+
+# paced_sim is the workload of the checkpoint contract and joins the registry with its guest.
+PLANNED = {"paced_sim"}
+
+
+def unknown_workloads(root=ROOT):
+    from dsy_workloads.main import WORKLOADS
+
+    known = set(WORKLOADS) | PLANNED
+    return {
+        f"{path.relative_to(root)}: {name}"
+        for path, name in vectors_with_workloads(root)
+        if name not in known
+    }
+
+
+def test_every_simulate_vector_names_a_workload_of_the_registry():
+    assert not unknown_workloads()
+
+
+def test_the_registry_check_refuses_a_workload_that_does_not_exist(tmp_path):
+    vector = tmp_path / "contracts/activity/vectors/task-input/invalid/simulate.json"
+    vector.parent.mkdir(parents=True)
+    vector.write_text(json.dumps({"params": {"workload": "no-such-workload"}}))
+    assert unknown_workloads(tmp_path) == {
+        "contracts/activity/vectors/task-input/invalid/simulate.json: no-such-workload"
+    }
+
+
+def test_every_checkpoint_in_the_vectors_has_the_object_name_of_the_layout():
+    layout = yaml.safe_load((ROOT / "contracts/checkpoint/layout.yaml").read_text())
+    names = {
+        reference["name"]
+        for path in sorted((ROOT / "contracts").glob("*/vectors/**/*"))
+        if path.suffix in (".json", ".yaml") and "checkpoint" in path.read_text()
+        for reference in walk_checkpoints(yaml.safe_load(path.read_text()))
+    }
+    assert names == {layout["object_name"]}
+
+
+def walk_checkpoints(node):
+    if isinstance(node, dict):
+        if node.get("kind") == "checkpoint" and "name" in node:
+            yield node
+        for value in node.values():
+            yield from walk_checkpoints(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from walk_checkpoints(value)

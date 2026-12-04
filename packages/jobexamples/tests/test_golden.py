@@ -26,7 +26,7 @@ def test_golden_hashes_file_is_what_a_compile_writes():
 
 def test_every_example_has_a_manifest_and_a_bound_plan():
     names = golden.examples()
-    assert len(names) == 7
+    assert len(names) == 8
     for name in names:
         assert (PLANS / f"{name}.manifest.json").is_file()
         assert (PLANS / f"{name}.seed-7.plan.json").is_file()

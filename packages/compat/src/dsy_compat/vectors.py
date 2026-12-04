@@ -20,12 +20,14 @@ POISON = VECTORS / "poison"
 MANIFEST = "MANIFEST.sha256"
 
 
-def _fixed_facts(name: str) -> dict:
+def _fixed_facts(name: str, version: str = "1.0") -> dict:
     """The facts of the contract's valid vector of a type, which stay fixed once pinned."""
     vector = VECTORS / (
         "accepted/valid/accepted.json" if name == "job.accepted" else f"types/{name}/valid.json"
     )
     document = json.loads(vector.read_text())
+    fields = DATA_MODELS[(name, version)].model_fields
+    document["data"] = {k: v for k, v in document["data"].items() if k in fields}
     return dict(
         source=document["source"],
         tenant=document["tenant"],
@@ -43,7 +45,9 @@ def _fixed_facts(name: str) -> dict:
 def golden_files() -> dict[str, bytes]:
     """The canonical bytes of one event per type and minor, keyed by path under `golden/`."""
     return {
-        f"{name}/{version}.json": to_bytes(build_event(name, **_fixed_facts(name)))
+        f"{name}/{version}.json": to_bytes(
+            build_event(name, minor=int(version.split(".")[1]), **_fixed_facts(name, version))
+        )
         for name, version in sorted(DATA_MODELS)
     }
 

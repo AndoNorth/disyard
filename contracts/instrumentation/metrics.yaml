@@ -215,6 +215,18 @@ metrics:
     labels:
       budget:
         values: [guest, infra, free]
+  dsy_workflow_checkpoint_fallbacks_total:
+    type: counter
+    help: Resumes that fell back from the newest checkpoint, by what they fell back to.
+    conditional: true
+    labels:
+      to:
+        values: [previous, start]
+  dsy_workflow_pause_half_limit_total:
+    type: counter
+    help: Paused jobs that reached half of the time the checkpoints are kept.
+    conditional: true
+    labels: {}
   dsy_workflow_reschedules_total:
     type: counter
     help: Schedule-to-start timeouts followed by a new place.
@@ -276,6 +288,7 @@ metrics:
       exit_class:
         values: &exit_classes
           - ok
+          - stopped
           - timeout
           - guest_memory_cap
           - guest_failed
@@ -310,6 +323,17 @@ metrics:
     labels:
       pool:
         values: [compile, simulate, aggregate]
+  dsy_worker_checkpoint_upload_seconds:
+    type: histogram
+    unit: seconds
+    help: Time to verify and upload one checkpoint of a simulate task.
+    buckets: [0.1, 0.5, 1, 2, 5, 15, 30, 60]
+    labels: {}
+  dsy_worker_checkpoint_upload_failures_total:
+    type: counter
+    help: Checkpoint uploads that failed.
+    conditional: true
+    labels: {}
   dsy_worker_aggregate_inputs_total:
     type: counter
     help: Result files read by the aggregate pool.

@@ -65,6 +65,7 @@ A `.json` file is the JSON after the word of one line, a `.stderr` file is guest
 | `path-not-relative` | the path is absolute, leaves `/ckpt`, or names a temp file or the marker |
 | `sequence-order` | the sequences of a guest's lines do not run from 1 by one |
 | `cap-mismatch` | the layout's object cap is not the checkpoint cap of the artifact contract |
+| `unknown-exit-class` | the layout names an exit class that the workload table lacks, which no layout file can show, so a test of the loader covers it and no vector does |
 
 `vectors/line/`, `vectors/stderr/` and `vectors/meta/` hold valid files and invalid ones in a directory named after the reason.
 `packages/runtime/tests/test_checkpoint_contract.py` runs every one, and fails when a vector stops giving its result.

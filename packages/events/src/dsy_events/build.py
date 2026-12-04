@@ -24,6 +24,7 @@ def build_event(
     attempt: int | None = None,
     resume_counter: int = 0,
     sequence: int = 0,
+    minor: int = 0,
     tracestate: str | None = None,
 ) -> Event:
     """An event of type `dev.dsy.<name>.v1`.
@@ -32,9 +33,10 @@ def build_event(
     The id derives from the job, the task, the attempt identity, the type and the sequence, so the
     same facts give the same id.
     A checkpoint's sequence is the one in its data.
+    `minor` picks the data schema of the type among those the contract has.
     """
-    if (name, "1.0") not in DATA_MODELS:
-        raise ValueError(f"unknown event type {name}")
+    if (name, f"1.{minor}") not in DATA_MODELS:
+        raise ValueError(f"unknown event type {name} 1.{minor}")
     task = name.startswith("task.")
     if task != (taskid is not None):
         raise ValueError(f"{name} {'needs' if task else 'takes no'} a taskid")
@@ -52,7 +54,7 @@ def build_event(
             "type": f"dev.dsy.{name}.v1",
             "time": format_time(time),
             "datacontenttype": "application/json",
-            "dataschema": f"urn:dsy:schema:{name}:1.0",
+            "dataschema": f"urn:dsy:schema:{name}:1.{minor}",
             "subject": f"{jobid}/{taskid}" if task else jobid,
             "tenant": tenant,
             "jobid": jobid,

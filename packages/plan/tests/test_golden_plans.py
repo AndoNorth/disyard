@@ -11,7 +11,7 @@ EXAMPLES = sorted(p.stem for p in (VECTORS / "valid").glob("*.json"))
 
 
 def test_there_are_examples_to_compile():
-    assert len(EXAMPLES) == 7
+    assert len(EXAMPLES) == 8
 
 
 @pytest.mark.parametrize("name", EXAMPLES)

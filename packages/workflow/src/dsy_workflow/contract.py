@@ -149,6 +149,17 @@ def check_task_input(task: TaskInput) -> None:
             "params-type-mismatch",
             f"a {task_type} task has params of the shape {shape.__name__}",
         )
+    if task.segment_s is not None and task_type != "simulate":
+        raise Refused(
+            "params-type-mismatch", f"a {task_type} task carries a segment and an interval"
+        )
+    declared = getattr(task.params, "checkpoint", None)
+    if declared is not None and declared.interval_s != task.checkpoint_interval_s:
+        raise Refused(
+            "params-type-mismatch",
+            f"the params interval {declared.interval_s} is not the task interval "
+            f"{task.checkpoint_interval_s}",
+        )
     if task.cache_key is not None and task_type != "compile":
         raise Refused("cache-key-mismatch", f"a {task_type} task carries a cache key")
     kinds = [reference.kind for reference in typed.data.inputs]

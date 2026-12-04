@@ -1,0 +1,70 @@
+{
+  "control_seq": 0,
+  "job_status": "paused",
+  "last_refusal": "RESUME_PENDING",
+  "pause_reason": "checkpoint-format-unreadable",
+  "resume_counter": 1,
+  "tasks": [
+    {
+      "checkpoint": null,
+      "guest_left": 1,
+      "id": "agg",
+      "infra_left": 10,
+      "last_class": null,
+      "reschedules": 0,
+      "state": "blocked",
+      "task_attempt": 0
+    },
+    {
+      "checkpoint": null,
+      "guest_left": 1,
+      "id": "build",
+      "infra_left": 10,
+      "last_class": null,
+      "reschedules": 0,
+      "state": "succeeded",
+      "task_attempt": 1
+    },
+    {
+      "checkpoint": {
+        "kind": "checkpoint",
+        "name": "checkpoint.json",
+        "producer": {
+          "attempt": "r0a2",
+          "job": "3a9617fa-df7c-5760-a644-42d559e0f433",
+          "task": "sim-0"
+        },
+        "sha256": "e5b70bae2baffd3c434eee0891b7364ee994e2e22e22e01506847be1adc7b75c",
+        "size": 65536,
+        "uri": "s3://dsy-checkpoints/acme/5b1f0c3e-8a2d-4e6f-9b7a-1c2d3e4f5a6b/3a9617fa-df7c-5760-a644-42d559e0f433/7/sim-0/r0a2/0/checkpoint.json"
+      },
+      "guest_left": 0,
+      "id": "sim-0",
+      "infra_left": 10,
+      "last_class": "timeout",
+      "reschedules": 0,
+      "state": "paused",
+      "task_attempt": 2
+    },
+    {
+      "checkpoint": null,
+      "guest_left": 1,
+      "id": "sim-1",
+      "infra_left": 10,
+      "last_class": null,
+      "reschedules": 0,
+      "state": "succeeded",
+      "task_attempt": 1
+    },
+    {
+      "checkpoint": null,
+      "guest_left": 1,
+      "id": "sim-2",
+      "infra_left": 10,
+      "last_class": null,
+      "reschedules": 0,
+      "state": "succeeded",
+      "task_attempt": 1
+    }
+  ]
+}

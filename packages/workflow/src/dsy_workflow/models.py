@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 
 from dsy_events import Event
 from dsy_events.models import (
+    PAUSE_REASONS,
     TIME_PATTERN,
     UUID_PATTERN,
     ArtifactReference,
@@ -95,6 +96,22 @@ class TaskInput(_Model):
     cache_key: str | None = Field(
         pattern=SHA256_PATTERN, description="The compile cache key, null on any other task."
     )
+    segment_s: PositiveInt | None = Field(
+        default=None,
+        description="The run time after which the worker ends the segment, set on a checkpointed "
+        "simulate task together with checkpoint_interval_s and null on any other task.",
+    )
+    checkpoint_interval_s: PositiveInt | None = Field(
+        default=None, description="The real seconds between two checkpoints of the guest."
+    )
+
+    @model_validator(mode="after")
+    def _segment_and_interval_go_together(self):
+        if (self.segment_s is None) != (self.checkpoint_interval_s is None):
+            raise ValueError("segment_s and checkpoint_interval_s are both set or both null")
+        if self.segment_s is not None and self.checkpoint_interval_s > self.segment_s:
+            raise ValueError("the checkpoint interval is above the segment")
+        return self
 
     @field_serializer("request")
     def _canonical_request(self, request: Event) -> dict:
@@ -335,7 +352,14 @@ class StatusQuery(_Model):
     """The result of the query status."""
 
     job_status: str = Field(description="A status of contracts/status/status.yaml.")
-    pause_reason: Literal["operator", "retries-exhausted", "resume-compile-failed"] | None
+    pause_reason: Literal[*PAUSE_REASONS] | None = Field(
+        description="The reason of the job.paused event, set exactly when the job is paused."
+    )
+    last_refusal: Literal["CHECKPOINT_FORMAT_UNREADABLE"] | None = Field(
+        default=None,
+        description="The code of contracts/api/reasons.yaml of the last resume the workflow "
+        "refused, kept until the next resume is accepted.",
+    )
     resume_counter: StrictInt = Field(ge=0)
     control_seq: StrictInt = Field(ge=0, le=CONTROL_SEQ_MAX)
     tasks: list[TaskStatus] = Field(min_length=1, description="In ascending task id.")

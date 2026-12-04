@@ -35,6 +35,10 @@ SHA256_PATTERN = "^[0-9a-f]{64}$"
 
 # Seeds stay below 2**53, so no JSON reader rounds one.
 SEED_LIMIT = 2**53
+
+# The real seconds between two checkpoints and the run time of one segment of a checkpointed task.
+DEFAULT_CHECKPOINT_INTERVAL_S = 600
+DEFAULT_SEGMENT_S = 21600
 # Cores are bounded so that the integer millicore value of a plan stays small whatever the exponent.
 MAX_CPU_CORES = 1_000_000
 
@@ -289,7 +293,21 @@ class SimulateTask(_Resourced):
     type: Literal["simulate"]
     retries: StrictInt = Field(ge=0)
     checkpoint: StrictBool = False
+    checkpoint_interval_s: StrictInt | None = Field(default=None, ge=1)
+    segment_s: StrictInt | None = Field(default=None, ge=1)
     params: SimulateParams
+
+    @model_validator(mode="after")
+    def _segments_need_a_checkpoint(self):
+        if not self.checkpoint and (self.checkpoint_interval_s or self.segment_s):
+            raise ValueError("checkpoint_interval_s and segment_s need checkpoint true")
+        interval = self.checkpoint_interval_s or DEFAULT_CHECKPOINT_INTERVAL_S
+        segment = self.segment_s or DEFAULT_SEGMENT_S
+        if self.checkpoint and interval > segment:
+            raise ValueError(
+                f"the checkpoint interval {interval} s is above the segment {segment} s"
+            )
+        return self
 
 
 class AggregateTask(_Resourced):

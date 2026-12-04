@@ -95,7 +95,16 @@ CASES = {
         (137, "", None, Facts(oom_event=True), "oom_killed: exit 137 with a node OOM event"),
     ],
 }
-ROWS = yaml.safe_load((CONTRACT / "exit-classes.yaml").read_text())["pools"]["simulate"]["classes"]
+# A stopped guest exits 0 like a finished one, and the worker tells them apart by the stop marker it
+# raised, which no exit code or stderr tail carries.
+NOT_FROM_AN_EXIT = {"stopped"}
+ROWS = [
+    row
+    for row in yaml.safe_load((CONTRACT / "exit-classes.yaml").read_text())["pools"]["simulate"][
+        "classes"
+    ]
+    if row["class"] not in NOT_FROM_AN_EXIT
+]
 CASE_LIST = [(cls, *case) for cls, cases in CASES.items() for case in cases]
 
 

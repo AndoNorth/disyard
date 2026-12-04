@@ -66,6 +66,23 @@
       "title": "BoundSummaryStatsParams",
       "type": "object"
     },
+    "CheckpointInput": {
+      "additionalProperties": false,
+      "description": "What a checkpointing guest learns from the worker, absent without checkpointing.",
+      "properties": {
+        "interval_s": {
+          "description": "The real seconds between two checkpoints the guest writes.",
+          "exclusiveMinimum": 0,
+          "title": "Interval S",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "interval_s"
+      ],
+      "title": "CheckpointInput",
+      "type": "object"
+    },
     "CompileParams": {
       "additionalProperties": false,
       "properties": {
@@ -322,6 +339,18 @@
           "title": "Args",
           "type": "object"
         },
+        "checkpoint": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CheckpointInput"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Present only for a checkpointed task, and left out of the file otherwise."
+        },
         "seed": {
           "exclusiveMaximum": 9007199254740992,
           "minimum": 0,
@@ -409,6 +438,20 @@
       "description": "The compile cache key, null on any other task.",
       "title": "Cache Key"
     },
+    "checkpoint_interval_s": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The real seconds between two checkpoints of the guest.",
+      "title": "Checkpoint Interval S"
+    },
     "params": {
       "anyOf": [
         {
@@ -452,6 +495,20 @@
       "minimum": 0,
       "title": "Seed",
       "type": "integer"
+    },
+    "segment_s": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The run time after which the worker ends the segment, set on a checkpointed simulate task together with checkpoint_interval_s and null on any other task.",
+      "title": "Segment S"
     },
     "task_attempt": {
       "minimum": 1,

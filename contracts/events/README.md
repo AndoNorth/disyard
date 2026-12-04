@@ -1,7 +1,7 @@
 # Events contract
 
 Owner epic: #4 (job event envelope and state propagation).
-Version: 6
+Version: 7
 Consumers: every epic.
 Storage (#3), validator (#5), workflow (#6), broker (#7), admission (#8), placement (#9), workers (#10), toolchain (#11), artifacts (#12), observability (#13), dispatch (#24) and the checkpoint epic (#18) read it.
 
@@ -66,6 +66,13 @@ A reader resolves an event like this:
 
 The type carries only the major.
 A compatible change keeps the type and bumps the minor in `dataschema`, and an incompatible change is a new type.
+
+## Pause and checkpoint data
+
+`job.paused` 1.1 adds the optional `reason`, one of `operator`, `retries-exhausted`, `resume-compile-failed`, `checkpoint-format-unreadable` and `checkpoint-lost`, and a 1.0 event stays valid.
+A writer of 1.1 always sets it, and `build_event` takes the minor of the data schema.
+`task.checkpoint.committed` keeps its 1.0 schema, and its `sequence` is the `sequence` of the `CHECKPOINT` line of [contracts/checkpoint](../checkpoint/README.md) that the indexed checkpoint came from, which starts at 1.
+A job that stays paused to the end of the time its checkpoints are kept ends `failed` with the `job.failed` reason `pause-expired`.
 
 ## Keys
 
