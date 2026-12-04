@@ -24,7 +24,7 @@ from temporalio.service import RPCError
 
 HASH = "a" * 64
 # One compile task, whose path runs a control activity of each kind it needs on the control
-# queue: load_plan, cache_lookup, commit and cache_record.
+# queue: load_plan, cache_claim, commit and cache_record.
 PLAN = Plan.model_validate(
     {
         "plan_version": 1,
