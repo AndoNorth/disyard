@@ -228,10 +228,11 @@ def _rig(
     control: FakeControl | None = None,
     placer: CountingPlacer | None = None,
     idle: frozenset[str] = frozenset(),
+    slots: dict[str, int] | None = None,
 ):
     """An async context of a Rig whose pools run `scripts`, each succeeding by default, the pools
-    of `idle` waiting to be served, and whose workers carry the tracing interceptor of
-    dsy_temporal."""
+    of `idle` waiting to be served, the pools of `slots` running that many tasks at once, and
+    whose workers carry the tracing interceptor of dsy_temporal."""
     scripts = {pool: lambda task: Succeed() for pool in naming().pools} | (scripts or {})
     this = Rig(client, control or RecordingControl(), placer or CountingPlacer())
     workflow = workflow_worker(
@@ -244,7 +245,10 @@ def _rig(
     control_side = control_worker(
         client, this.control, BUILD_ID, interceptors=[tracing_interceptor()]
     )
-    pools = {pool: FakePool(client, pool, script) for pool, script in scripts.items()}
+    pools = {
+        pool: FakePool(client, pool, script, slots=(slots or {}).get(pool))
+        for pool, script in scripts.items()
+    }
     this.pools = {pool: fake for pool, fake in pools.items() if pool not in idle}
     this.idle = {pool: fake for pool, fake in pools.items() if pool in idle}
     return Running(this, [workflow, control_side, *this.pools.values()])
