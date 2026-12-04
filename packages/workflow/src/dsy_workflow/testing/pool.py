@@ -69,6 +69,13 @@ class Interruptible:
 
 
 @dataclass(frozen=True)
+class Slow:
+    """Heartbeats for `seconds`, as a long build does, then succeeds as Succeed does."""
+
+    seconds: float
+
+
+@dataclass(frozen=True)
 class Hang:
     """Heartbeats without progress, with a new checkpoint each beat when asked, never completes,
     and answers a cancel by being cancelled."""
@@ -88,7 +95,7 @@ class Zombie:
     after_s: float
 
 
-Outcome = Succeed | Fail | Interruptible | Hang | Die | Zombie
+Outcome = Succeed | Fail | Interruptible | Slow | Hang | Die | Zombie
 
 
 @cache
@@ -258,6 +265,12 @@ class FakePool:
                 except asyncio.CancelledError:
                     final = await self._checkpoint(task, sequence)
                     await self._fail(task, "operator_interrupt", started_at, False, final)
+                return await self._succeed(task, started_at)
+            case Slow(seconds):
+                end = asyncio.get_running_loop().time() + seconds
+                while asyncio.get_running_loop().time() < end:
+                    self._beat(started_at, None)
+                    await asyncio.sleep(self.beat_s)
                 return await self._succeed(task, started_at)
             case Hang(checkpoint):
                 sequence = 0

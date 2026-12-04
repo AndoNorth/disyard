@@ -35,6 +35,7 @@ from dsy_workflow.testing import (
     FakeControl,
     FakePool,
     Hang,
+    Slow,
     Succeed,
     control_worker,
     dev_server,
@@ -260,20 +261,39 @@ async def pause_resume(rig: Rig) -> WorkflowHandle:
     return handle
 
 
+async def compile_claim(rig: Rig) -> WorkflowHandle:
+    """Two compiles of one bundle: the first takes the claim and builds for longer than a wait of
+    the second, which asks again, and is skipped on the entry the first recorded."""
+    taken = []
+
+    def compile(task):
+        taken.append(task)
+        return Slow(12) if len(taken) == 1 else Succeed()
+
+    rig.scripts["compile"] = compile
+    return await rig.start(plan(PAIR))
+
+
 RECORDINGS: dict[str, Callable[[Rig], Awaitable[WorkflowHandle]]] = {
     "plain": plain,
     "retry": retry,
     "cache-hit": cache_hit,
     "compile-recheck": compile_recheck,
+    "compile-claim": compile_claim,
     "partial-aggregate": partial,
     "cancel": cancel,
     "pause-resume": pause_resume,
 }
+# The releases a behaviour is recorded for: the compiles of `compile-recheck` that miss together are
+# held by the claim from v3 on, so that behaviour no longer ends, and `compile-claim` is v3's own.
+THROUGH = {"compile-recheck": 2}
+SINCE = {"compile-claim": 3}
 ENDS = {
     "plain": "succeeded",
     "retry": "succeeded",
     "cache-hit": "succeeded",
     "compile-recheck": "succeeded",
+    "compile-claim": "succeeded",
     "partial-aggregate": "partial",
     "cancel": "cancelled",
     "pause-resume": "succeeded",
@@ -307,7 +327,10 @@ async def _record(address: str, directory: Path, build: str) -> list[Path]:
     if client is None:
         raise RuntimeError("the Temporal server did not answer")
     written = []
+    number = int(directory.name.removeprefix("v"))
     for name, scenario in RECORDINGS.items():
+        if not SINCE.get(name, 0) <= number <= THROUGH.get(name, number):
+            continue
         rig = Rig(client, build)
         async with AsyncExitStack() as stack, asyncio.timeout(LIMIT_S):
             for worker in rig.workers:

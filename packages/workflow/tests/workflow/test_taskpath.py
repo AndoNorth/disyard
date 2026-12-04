@@ -3,12 +3,14 @@ as a marker and not called on replay, and a failed task that ends the job."""
 
 import asyncio
 import json
+import time
 
 import pytest
 from dsy_stages.recording import type_name
 from dsy_temporal import event_data_converter, tracing_interceptor
 from dsy_workflow.job import JobWorkflow
 from dsy_workflow.testing import Fail, Hang, Succeed, connect
+from dsy_workflow.testing.control import FakeControl, fake_cache_key
 from temporalio.api.enums.v1 import EventType
 from temporalio.worker import Replayer
 
@@ -21,6 +23,15 @@ RECHECKED_S = 30
 # The name Temporal's core SDK gives a local activity's marker, which the Python SDK does not
 # export; a patch is recorded as a marker of another name.
 LOCAL_ACTIVITY_MARKER = "core_local_activity"
+
+
+def unclaimable(
+    control: FakeControl, source_hash: str = "a" * 64, entry: str = "sim"
+) -> FakeControl:
+    """The control of a key that answers failed to every claim, so its compiles build without a
+    claim and look the cache up again while they wait, as they did before the claim."""
+    control.failed[fake_cache_key(source_hash, entry)] = time.time() + 3600
+    return control
 
 
 def test_cache_hit_skips(temporal, rig, plan, fan):
@@ -59,7 +70,7 @@ def test_cache_hit_skips(temporal, rig, plan, fan):
     assert this.control.calls.count("cache_record") == 1
 
 
-def test_lost_race_compile_takes_the_winners_component(temporal, rig, plan):
+def test_lost_race_compile_takes_the_winners_component(temporal, rig, plan, recording):
     race = {
         "build-a": ("compile", []),
         "build-b": ("compile", []),
@@ -70,10 +81,12 @@ def test_lost_race_compile_takes_the_winners_component(temporal, rig, plan):
 
     async def body():
         client = await connect(temporal)
-        async with rig(client, idle=frozenset({"compile"})) as this:
+        async with rig(
+            client, control=unclaimable(recording()), idle=frozenset({"compile"})
+        ) as this:
             handle = await this.start(plan(race))
             # Both compiles miss the cache before either builds, as two jobs of one bundle do.
-            while this.control.calls.count("cache_lookup") < 2:
+            while this.control.calls.count("cache_claim") < 2:
                 await asyncio.sleep(0.05)
             await this.serve("compile")
             return this, await handle.result()
@@ -91,7 +104,7 @@ def test_lost_race_compile_takes_the_winners_component(temporal, rig, plan):
         assert task.request.data["inputs"] == [winner.model_dump(mode="json")]
 
 
-def test_compiles_queued_behind_their_bundles_build_take_its_entry(temporal, rig, plan):
+def test_compiles_queued_behind_their_bundles_build_take_its_entry(temporal, rig, plan, recording):
     """Compiles of one bundle that wait on a one-slot compile pool while the first of them builds
     are withdrawn once its cache entry is recorded, whether the pool took them since or not, so
     the bundle is built once."""
@@ -117,13 +130,14 @@ def test_compiles_queued_behind_their_bundles_build_take_its_entry(temporal, rig
         async with rig(
             client,
             scripts={"compile": first_builds},
+            control=unclaimable(recording()),
             idle=frozenset({"compile"}),
             slots={"compile": 1},
         ) as this:
             handle = await this.start(plan(queued))
             # Every compile misses the cache before any builds, as jobs of one bundle released
             # together do.
-            while this.control.calls.count("cache_lookup") < 3:
+            while this.control.calls.count("cache_claim") < 3:
                 await asyncio.sleep(0.05)
             await this.serve("compile")
             try:

@@ -8,11 +8,12 @@ and raises only the ApplicationError types of `error_types()`.
 import hashlib
 import inspect
 import json
+import time
 import typing
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from functools import cache
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from dsy_artifactclient.keys import content_key, uri_of
 from dsy_artifactclient.models import IndexEntry
@@ -40,6 +41,12 @@ JobId = Annotated[str, Field(pattern=UUID_PATTERN)]
 TaskId = Annotated[str, Field(pattern=TASK_ID_PATTERN)]
 CacheKey = Annotated[str, Field(pattern=SHA256_PATTERN)]
 Attempt = Annotated[str, Field(pattern="^r[0-9]+a[0-9]+$")]
+
+
+def fake_cache_key(source_sha256: str, entry: str) -> str:
+    """The cache key FakeControl gives a source and entry, which stands for the key of the real
+    activities, whose pins the fake does not have."""
+    return hashlib.sha256(f"{source_sha256} {entry}".encode()).hexdigest()
 
 
 class _Model(BaseModel):
@@ -73,11 +80,46 @@ class CacheAnswer(_Model):
     build_info: ContentReference | None
 
 
+class CacheClaim(_Model):
+    """A compile of a source and entry asking whether it builds, holding the claim for `lease_s`
+    seconds when it does."""
+
+    source: ContentReference
+    entry: str = Field(min_length=1)
+    job_id: JobId
+    task: TaskId
+    lease_s: PositiveInt
+
+
+class ClaimAnswer(_Model):
+    """What a compile does about its key: `hit` takes the entry named by `component` and
+    `build_info`, `claimed` builds as the holder, `held` waits for the holder, and `failed` and
+    `keyless` build without a claim, since a deterministic failure is recorded for the key or the
+    bundle has no key."""
+
+    state: Literal["hit", "claimed", "held", "failed", "keyless"]
+    key: CacheKey | None
+    component: ContentReference | None = None
+    build_info: ContentReference | None = None
+
+
+class CacheRelease(_Model):
+    """Frees the claim of a key for its holder. A `failed_s` above 0 records a deterministic
+    failure of the key for that many seconds, so its compiles build without a claim."""
+
+    key: CacheKey
+    job_id: JobId
+    task: TaskId
+    failed_s: NonNegativeInt = 0
+
+
 class CacheRecord(_Model):
     key: CacheKey
     component: ContentReference
     build_info: ContentReference
     job_id: JobId
+    # The compile that holds the key's claim, which a record that makes no entry frees.
+    task: TaskId | None = None
 
 
 class CacheInvalidate(_Model):
@@ -138,6 +180,8 @@ SIGNATURES: dict[str, tuple[type, Any]] = {
     "cache_lookup": (CacheLookup, CacheAnswer),
     "cache_record": (CacheRecord, CacheAnswer | None),
     "cache_invalidate": (CacheInvalidate, bool),
+    "cache_claim": (CacheClaim, ClaimAnswer),
+    "cache_release": (CacheRelease, bool),
     "commit": (Commit, None),
     "index_checkpoint": (IndexCheckpoint, None),
     "build_index": (BuildIndex, ContentReference),
@@ -205,6 +249,14 @@ class FakeControl:
         self.errors = {name: list(types) for name, types in (errors or {}).items()}
         self.keyless = set(keyless or ())
         self.cache: dict[str, tuple[ContentReference, ContentReference]] = {}
+        # The claim of each key as `(job, task, lease end)` on the clock of `time.time`, and the end
+        # of the failure window of each key, as the table `compile_claim` holds them.
+        self.claims: dict[str, tuple[str, str, float]] = {}
+        self.failed: dict[str, float] = {}
+        # The status each job's row last moved to, which says whether a claim's holder is terminal.
+        self.job_rows: dict[str, str] = {}
+        # Every claim request, in order.
+        self.claim_requests: list[CacheClaim] = []
         self.uses: list[tuple[str, str]] = []
         self.committed: dict[tuple[str, str], list] = {}
         self.checkpoints: list[CheckpointReference] = []
@@ -228,16 +280,54 @@ class FakeControl:
         self._enter("cache_lookup")
         if request.source.uri in self.keyless:
             return CacheAnswer(key=None, component=None, build_info=None)
-        key = hashlib.sha256(f"{request.source.sha256} {request.entry}".encode()).hexdigest()
+        key = fake_cache_key(request.source.sha256, request.entry)
         if key not in self.cache:
             return CacheAnswer(key=key, component=None, build_info=None)
         component, build_info = self.cache[key]
         self.uses.append((request.job_id, component.uri))
         return CacheAnswer(key=key, component=component, build_info=build_info)
 
+    def _key_of(self, request: CacheClaim) -> str:
+        return fake_cache_key(request.source.sha256, request.entry)
+
+    @activity.defn(name="cache_claim")
+    async def cache_claim(self, request: CacheClaim) -> ClaimAnswer:
+        self._enter("cache_claim")
+        self.claim_requests.append(request)
+        if request.source.uri in self.keyless:
+            return ClaimAnswer(state="keyless", key=None)
+        key = self._key_of(request)
+        if key in self.cache:
+            component, build_info = self.cache[key]
+            self.uses.append((request.job_id, component.uri))
+            return ClaimAnswer(state="hit", key=key, component=component, build_info=build_info)
+        now = time.time()
+        if self.failed.get(key, 0) > now:
+            return ClaimAnswer(state="failed", key=key)
+        if key in self.claims:
+            job, task, until = self.claims[key]
+            ended = self.job_rows.get(job) in status_vocabulary().terminal
+            if (job, task) != (request.job_id, request.task) and until > now and not ended:
+                return ClaimAnswer(state="held", key=key)
+        self.failed.pop(key, None)
+        self.claims[key] = (request.job_id, request.task, now + request.lease_s)
+        return ClaimAnswer(state="claimed", key=key)
+
+    @activity.defn(name="cache_release")
+    async def cache_release(self, request: CacheRelease) -> bool:
+        self._enter("cache_release")
+        held = self.claims.get(request.key)
+        if held is None or held[:2] != (request.job_id, request.task):
+            return False
+        del self.claims[request.key]
+        if request.failed_s:
+            self.failed[request.key] = time.time() + request.failed_s
+        return True
+
     @activity.defn(name="cache_record")
     async def cache_record(self, request: CacheRecord) -> CacheAnswer | None:
         self._enter("cache_record")
+        self.claims.pop(request.key, None)
         component, build_info = self.cache.setdefault(
             request.key, (request.component, request.build_info)
         )
@@ -292,6 +382,7 @@ class FakeControl:
             if self.status != move.expected:
                 return Emitted(inserted=0, lost=self.status)
             self.status = move.to
+            self.job_rows[request.job_id] = move.to
         new = [event for event in request.events if event.id not in self.events]
         self.events.update((event.id, event) for event in new)
         return Emitted(inserted=len(new), lost=None)
@@ -303,6 +394,8 @@ class FakeControl:
             self.cache_lookup,
             self.cache_record,
             self.cache_invalidate,
+            self.cache_claim,
+            self.cache_release,
             self.commit,
             self.index_checkpoint,
             self.build_index,

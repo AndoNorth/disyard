@@ -57,7 +57,7 @@ def test_service_starts_three_workers(temporal, config, running, start_job, reap
 
     status, report = asyncio.run(asyncio.wait_for(body(), LIMIT_S))
     assert status == "succeeded"
-    assert {"load_plan", "cache_lookup", "commit", "cache_record", "emit"} <= set(control.calls)
+    assert {"load_plan", "cache_claim", "commit", "cache_record", "emit"} <= set(control.calls)
     assert report == reap_report
     assert (
         "polling in namespace dsy: dsy-workflow as build three of dsy-workflow-worker,"

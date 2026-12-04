@@ -13,9 +13,11 @@ from dsy_compile import bundle
 from dsy_workflow.activities import Committer, CompileCache
 from dsy_workflow.activities import cache as cache_module
 from dsy_workflow.testing.control import (
+    CacheClaim,
     CacheInvalidate,
     CacheLookup,
     CacheRecord,
+    CacheRelease,
     Commit,
     ControlCase,
     control_activity_contract,
@@ -88,6 +90,16 @@ def record(cache, key, outputs, job_id: str):
     cache.cache_record(
         CacheRecord(key=key, component=component, build_info=build_info, job_id=job_id)
     )
+
+
+def claim(cache, source, job_id: str, task: str = "build", entry: str = "app", lease_s: int = 600):
+    return cache.cache_claim(
+        CacheClaim(source=source, entry=entry, job_id=job_id, task=task, lease_s=lease_s)
+    )
+
+
+def release(cache, key: str, job_id: str, task: str = "build", failed_s: int = 0) -> bool:
+    return cache.cache_release(CacheRelease(key=key, job_id=job_id, task=task, failed_s=failed_s))
 
 
 def raised(call, request) -> ApplicationError:
@@ -279,6 +291,7 @@ def test_cache_activities_pass_control_contract(cache, source, built):
     key = lookup(cache, src, job_id).key
     component, build_info = built(key, "contract", job_id)
     other = built("f" * 64, "contract-other", job_id)
+    claim_request = CacheClaim(source=src, entry="app", job_id=job_id, task="build", lease_s=600)
     cases = [
         ControlCase("cache_lookup", CacheLookup(source=src, entry="app", job_id=job_id)),
         ControlCase(
@@ -293,10 +306,74 @@ def test_cache_activities_pass_control_contract(cache, source, built):
         ControlCase("cache_lookup", CacheLookup(source=src, entry="app", job_id=job_id)),
         ControlCase("cache_invalidate", CacheInvalidate(key=key, component=other[0])),
         ControlCase("cache_invalidate", CacheInvalidate(key=key, component=component)),
+        ControlCase("cache_claim", claim_request),
+        ControlCase("cache_release", CacheRelease(key=key, job_id=job_id, task="build")),
     ]
     impl = {
         "cache_lookup": cache.cache_lookup,
         "cache_record": cache.cache_record,
         "cache_invalidate": cache.cache_invalidate,
+        "cache_claim": cache.cache_claim,
+        "cache_release": cache.cache_release,
     }
     asyncio.run(control_activity_contract(impl, cases))
+
+
+def test_cache_claim_gives_one_build_to_one_compile_and_the_entry_to_the_rest(
+    cache, source, built, job, uses
+):
+    src = source("claim")
+    holder, waiter = job("admitted", "running"), job("admitted", "running")
+    first = claim(cache, src, holder)
+    assert first.state == "claimed" and first.component is None
+    assert claim(cache, src, waiter).state == "held"
+    # The holder asking again renews its own claim.
+    assert claim(cache, src, holder).state == "claimed"
+
+    outputs = built(first.key, "claim", holder)
+    record(cache, first.key, outputs, holder)
+    hit = claim(cache, src, waiter)
+    assert (hit.state, hit.key, hit.component, hit.build_info) == ("hit", first.key, *outputs)
+    assert uses(waiter) == sorted(reference.uri for reference in outputs)
+
+
+def test_cache_release_frees_a_claim_for_its_holder_and_a_failure_hides_the_claim(
+    cache, source, job
+):
+    src = source("release")
+    holder, other = job("admitted", "running"), job("admitted", "running")
+    key = claim(cache, src, holder).key
+    assert release(cache, key, other) is False
+    assert claim(cache, src, other).state == "held"
+    assert release(cache, key, holder) is True
+    assert claim(cache, src, other).state == "claimed"
+    # A deterministic failure answers failed, so the compiles build without a claim.
+    assert release(cache, key, other, failed_s=600) is True
+    assert claim(cache, src, holder).state == "failed"
+
+
+def test_cache_claim_of_a_terminal_holder_is_free(cache, source, job, db):
+    src = source("terminal")
+    holder, other = job("admitted", "running"), job("admitted", "running")
+    assert claim(cache, src, holder).state == "claimed"
+    db.execute("UPDATE accepted_job SET status = 'cancelled' WHERE job_id = %s", (holder,))
+    assert claim(cache, src, other).state == "claimed"
+
+
+def test_cache_claim_of_a_bundle_without_a_key_is_keyless(cache, source, job):
+    answer = claim(cache, source("unlocked-claim", lockfile=False), job("admitted", "running"))
+    assert (answer.state, answer.key) == ("keyless", None)
+
+
+def test_cache_record_without_an_entry_frees_the_claim_of_its_task(cache, source, built, job, db):
+    src = source("gone")
+    holder, other = job("admitted", "running"), job("admitted", "running")
+    key = claim(cache, src, holder).key
+    component, build_info = built(key, "gone", holder)
+    db.execute("UPDATE artifact SET deleted_at = now() WHERE uri = %s", (component.uri,))
+    request = CacheRecord(
+        key=key, component=component, build_info=build_info, job_id=holder, task="build"
+    )
+    assert cache.cache_record(request) is None
+    # No entry ended the claim, so the record freed it for the next compile.
+    assert claim(cache, src, other).state == "claimed"

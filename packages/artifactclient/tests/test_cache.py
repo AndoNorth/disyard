@@ -233,3 +233,23 @@ def test_cache_hit_links_wasm_and_build_info_to_the_job(role, artifacts, job):
         "SELECT last_used_at FROM artifact WHERE cache_key = %s", (key,)
     ).fetchone()[0]
     assert after > before
+
+
+def test_claim_takes_the_key_once_and_answers_a_hit_after_the_record(role, artifacts, job):
+    key = key_of("claim")
+    until = datetime.now(UTC) + timedelta(hours=1)
+    assert cache.claim(artifacts, role("workflow"), key, job, "compile-0", until) == cache.Claimed()
+    assert cache.release(artifacts, key, job, "compile-0") is True
+    assert cache.claim(artifacts, role("workflow"), key, job, "compile-0", until) == cache.Claimed()
+    recorded(role, artifacts, job, "claim", key)
+    hit = cache.claim(artifacts, role("workflow"), key, str(uuid.uuid4()), "compile-0", until)
+    assert isinstance(hit, Hit) and hit.key == key
+
+
+def test_claim_of_an_entry_whose_wasm_is_gone_is_stale_and_never_a_hit(role, artifacts, admin, job):
+    key, wasm, _ = recorded(role, artifacts, job, "claim gone")
+    bucket, object_key = split_uri(wasm.uri)
+    admin.delete_object(Bucket=bucket, Key=object_key)
+    until = datetime.now(UTC) + timedelta(hours=1)
+    answer = cache.claim(artifacts, role("workflow"), key, job, "compile-0", until)
+    assert isinstance(answer, cache.Stale) and answer.entry.wasm_uri == wasm.uri

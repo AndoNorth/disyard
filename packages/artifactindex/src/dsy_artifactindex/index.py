@@ -95,6 +95,35 @@ class WasmGone:
     """The wasm or build-info row is missing or soft deleted, so nothing changed."""
 
 
+@dataclass(frozen=True)
+class Hit:
+    """A live entry of the key exists, whatever the claim says."""
+
+    entry: "CacheEntry"
+
+
+@dataclass(frozen=True)
+class Claimed:
+    """The caller holds the claim until the lease ends, and builds."""
+
+
+@dataclass(frozen=True)
+class Held:
+    """Another compile holds the claim, so the caller waits and asks again."""
+
+    holder_job: str
+    holder_task: str
+    held_until: datetime
+
+
+@dataclass(frozen=True)
+class Failed:
+    """A deterministic failure is recorded for the key until `failed_until`, so the caller builds
+    without a claim."""
+
+    failed_until: datetime
+
+
 class CacheEntry(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -184,15 +213,100 @@ def references_to(conn: Any, uri: str) -> list[str]:
         return [row[0] for row in cur.fetchall()]
 
 
-def record_cache_entry(conn: Any, entry: Any) -> Won | Lost | WasmGone:
-    """Writes a cache entry for a live wasm and build-info, the first writer of a key winning.
+def _lock_claim(conn: Any, key: str) -> tuple | None:
+    """Locks the claim row of the key, inserting it when absent so that the lock exists to wait on.
 
-    The check of the objects, their `FOR SHARE` lock and the insert are one statement, so a soft
-    delete that commits first is seen and one that comes later waits for this transaction.
+    A claim and a record both insert before they lock, so one of them waits for the other's
+    transaction whether or not the row existed, and the second always sees what the first wrote.
+    """
+    conn.execute("INSERT INTO compile_claim (cache_key) VALUES (%s) ON CONFLICT DO NOTHING", (key,))
+    return _one(
+        conn,
+        "SELECT holder_job::text, holder_task, held_until, failed_until FROM compile_claim"
+        " WHERE cache_key = %s FOR UPDATE",
+        (key,),
+    )
+
+
+def claim_cache_key(
+    conn: Any, key: str, job: str, task: str, until: datetime
+) -> Hit | Claimed | Held | Failed:
+    """Answers a compile of the key whether it builds: the live entry, a claim taken until the
+    lease end, the other holder, or a recorded deterministic failure.
+
+    The first rule that applies wins. A live entry answers `Hit` whatever the claim says, a
+    `failed_until` ahead answers `Failed`, and a claim of another holder whose lease is ahead and
+    whose job row is not terminal answers `Held`. Otherwise the caller takes the claim, which a
+    claim of the same holder only renews. The claim row's lock is held to the end of the
+    caller's transaction, so the answer is final for a record that commits after it. A caller on an
+    autocommit connection opens the transaction itself.
+    """
+    holder_job, holder_task, held_until, failed_until = _lock_claim(conn, key)
+    entry = lookup_cache_entry(conn, key)
+    if entry is not None:
+        return Hit(entry)
+    now = _one(conn, "SELECT clock_timestamp()", ())[0]
+    if failed_until is not None and failed_until > now:
+        return Failed(failed_until)
+    if (
+        holder_job is not None
+        and (holder_job, holder_task) != (job, task)
+        and held_until > now
+        and _live_job(conn, holder_job)
+    ):
+        return Held(holder_job, holder_task, held_until)
+    conn.execute(
+        "UPDATE compile_claim SET holder_job = %s, holder_task = %s, held_until = %s,"
+        " failed_until = NULL WHERE cache_key = %s",
+        (job, task, until, key),
+    )
+    return Claimed()
+
+
+def _live_job(conn: Any, job: str) -> bool:
+    """Whether the job has a row that is not terminal: a job with no row holds nothing."""
+    row = _one(
+        conn,
+        "SELECT NOT s.terminal FROM accepted_job j JOIN job_status s ON s.status = j.status"
+        " WHERE j.job_id = %s",
+        (job,),
+    )
+    return bool(row and row[0])
+
+
+def release_cache_key(
+    conn: Any, key: str, job: str, task: str, failed_until: datetime | None = None
+) -> bool:
+    """Frees the claim of the key for its holder only, and reports whether it did.
+
+    A release that reports a deterministic failure sets `failed_until`, which is never moved back.
+    Any other release leaves it as it was, so the next compile of the key takes the claim.
+    """
+    row = _one(
+        conn,
+        "UPDATE compile_claim SET holder_job = NULL, holder_task = NULL, held_until = NULL,"
+        " failed_until = CASE WHEN %(failed)s::timestamptz IS NULL THEN failed_until"
+        " ELSE GREATEST(failed_until, %(failed)s) END"
+        " WHERE cache_key = %(key)s AND holder_job = %(job)s AND holder_task = %(task)s"
+        " RETURNING 1",
+        {"key": key, "job": job, "task": task, "failed": failed_until},
+    )
+    return row is not None
+
+
+def record_cache_entry(conn: Any, entry: Any) -> Won | Lost | WasmGone:
+    """Writes a cache entry for a live wasm and build-info, the first writer of a key winning,
+    and ends the key's claim in the caller's transaction.
+
+    The claim row is locked before the artifact rows, so a claim racing this record answers a hit
+    and never takes the key for a second build. The check of the objects, their `FOR SHARE` lock
+    and the insert are one statement, so a soft delete that commits first is seen and one that
+    comes later waits for this transaction.
     """
     e = entry if isinstance(entry, CacheEntry) else CacheEntry.model_validate(entry)
     # The column is named only when set, so a role without the grant still records a plain entry.
     column, value = ("build_info_uri, ", "%(build_info_uri)s,") if e.build_info_uri else ("", "")
+    _lock_claim(conn, e.cache_key)
     live, row_id = _one(
         conn,
         "WITH pinned AS ("
@@ -213,6 +327,11 @@ def record_cache_entry(conn: Any, entry: Any) -> Won | Lost | WasmGone:
     )
     if not live:
         return WasmGone()
+    conn.execute(
+        "UPDATE compile_claim SET holder_job = NULL, holder_task = NULL, held_until = NULL"
+        " WHERE cache_key = %s AND holder_job IS NOT NULL",
+        (e.cache_key,),
+    )
     return Won(row_id) if row_id is not None else Lost()
 
 

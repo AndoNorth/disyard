@@ -1,7 +1,8 @@
-"""The compile cache activities, `cache_lookup`, `cache_record` and `cache_invalidate`, under a
-login in `dsy_artifacts`."""
+"""The compile cache activities, `cache_lookup`, `cache_claim`, `cache_release`, `cache_record`
+and `cache_invalidate`, under a login in `dsy_artifacts`."""
 
 import tempfile
+from datetime import timedelta
 from pathlib import Path
 
 from dsy_artifactclient import cache
@@ -16,9 +17,12 @@ from temporalio import activity
 
 from ..testing.control import (
     CacheAnswer,
+    CacheClaim,
     CacheInvalidate,
     CacheLookup,
     CacheRecord,
+    CacheRelease,
+    ClaimAnswer,
     control_error,
 )
 from .db import connect, typed_errors
@@ -64,7 +68,7 @@ class CompileCache:
         # ponytail: unbounded, one key per distinct source and entry, an LRU if that grows
         self.keys: dict[tuple[str, str], str | None] = {}
 
-    def _key(self, request: CacheLookup) -> str | None:
+    def _key(self, request: CacheLookup | CacheClaim) -> str | None:
         memo = (request.source.sha256, request.entry)
         if memo not in self.keys:
             with tempfile.TemporaryDirectory(prefix="dsy-cache-") as work:
@@ -93,6 +97,50 @@ class CompileCache:
                     return CacheAnswer(key=key, component=None, build_info=None)
                 cache.use(conn, found, request.job_id)
         return CacheAnswer(key=key, component=found.wasm, build_info=found.build_info)
+
+    @activity.defn(name="cache_claim")
+    def cache_claim(self, request: CacheClaim) -> ClaimAnswer:
+        """The key of the source and entry and what the compile does about it: take the live entry
+        linked to its job, build as the holder of the key's claim, or, when another compile holds
+        the claim, wait.
+
+        A fault of the store or the database is raised and is never an answer to build, so an
+        outage cannot start a build for every compile.
+        """
+        with typed_errors():
+            key = self._key(request)
+            if key is None:
+                return ClaimAnswer(state="keyless", key=None)
+            until = wall_now() + timedelta(seconds=request.lease_s)
+            with connect(self.dsn, autocommit=True) as conn:
+                while True:
+                    answer = cache.claim(conn, self.store, key, request.job_id, request.task, until)
+                    if isinstance(answer, cache.Stale):
+                        # A live entry whose wasm is gone is retired, as a lookup does, so the
+                        # rebuild can record, and the claim is asked for again.
+                        _retire(conn, key, answer.entry.wasm_uri)
+                        continue
+                    if isinstance(answer, cache.Hit):
+                        cache.use(conn, answer, request.job_id)
+                        return ClaimAnswer(
+                            state="hit",
+                            key=key,
+                            component=answer.wasm,
+                            build_info=answer.build_info,
+                        )
+                    if isinstance(answer, cache.Claimed):
+                        return ClaimAnswer(state="claimed", key=key)
+                    state = "held" if isinstance(answer, cache.Held) else "failed"
+                    return ClaimAnswer(state=state, key=key)
+
+    @activity.defn(name="cache_release")
+    def cache_release(self, request: CacheRelease) -> bool:
+        """Frees the claim of the key for its holder, and reports whether it was the holder."""
+        failed_until = (
+            wall_now() + timedelta(seconds=request.failed_s) if request.failed_s else None
+        )
+        with connect(self.dsn, autocommit=True) as conn:
+            return cache.release(conn, request.key, request.job_id, request.task, failed_until)
 
     @activity.defn(name="cache_record")
     def cache_record(self, request: CacheRecord) -> CacheAnswer | None:
@@ -138,6 +186,10 @@ class CompileCache:
                     return CacheAnswer(
                         key=request.key, component=found.wasm, build_info=found.build_info
                     )
+            if isinstance(recorded, WasmGone) and request.task is not None:
+                # No entry was made, so nothing ended the claim, and the lease would hold every
+                # waiter for its whole length.
+                cache.release(conn, request.key, request.job_id, request.task)
         if isinstance(recorded, WasmGone):
             # The job holds its own links to the component, so only later jobs lose the hit.
             activity.logger.warning(
