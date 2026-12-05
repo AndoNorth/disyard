@@ -6,7 +6,7 @@ The [Consumers](#consumers) section names who reads each part.
 
 A baseline here is a measured report of the platform on one preset and one host class: the numbers, the settings they were measured under, and whether the platform stayed correct while they were taken.
 Three files carry it: a report of one characterization point or node-size row, the result of a soak run with its 15 criteria, and the timetable of the soak's disruptions.
-The schemas and the model in `packages/characterize` are written by hand beside each other, and a test reads every valid report and soak vector through the model and back, so neither drifts.
+The report and soak result schemas are generated from the models of `packages/characterize` by `python -m dsy_characterize.gen`, which a test runs with `--check` so that a committed schema cannot drift, and a test reads every valid report and soak vector through the model and back. The timetable has no model, so its schema is written by hand.
 Every object refuses a key it does not name.
 The vectors hold the shapes of the formats, not measurements: their numbers are worked examples, and a real report comes from a run.
 

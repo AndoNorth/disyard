@@ -14,7 +14,7 @@ A run compares only with a run of the same preset and the same host class, so a 
 
 | File | Holds | Written by |
 | --- | --- | --- |
-| `<date>-<preset>-<git sha>.json` and `.md` | one report, and its Markdown render | the run that measured it, committed in its pull request and not edited afterwards |
+| `<date>-<preset>-<point>-<git sha>.json` and `.md` | one report, and its Markdown render | the run that measured it, committed in its pull request and not edited afterwards |
 | `node-sizes.md` | the node-size table and the host statement | the node-size lane |
 | `points.md` | what each characterization point measures | the points lane |
 | `baselines.md` | the accepted baseline for each preset and host class | the first baseline run |

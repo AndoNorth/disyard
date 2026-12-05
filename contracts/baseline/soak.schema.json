@@ -1,66 +1,82 @@
 {
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:dsy:schema:baseline:soak:1.0",
-  "title": "Soak result",
-  "type": "object",
-  "additionalProperties": false,
-  "required": [
-    "schema",
-    "header",
-    "criteria",
-    "abort"
-  ],
-  "properties": {
-    "schema": {
-      "const": "urn:dsy:schema:baseline:soak:1.0"
-    },
-    "header": {
-      "type": "object",
+  "$defs": {
+    "Abort": {
       "additionalProperties": false,
-      "required": [
-        "run_id",
-        "date",
-        "git_sha",
-        "preset",
-        "host_class",
-        "rehearsal",
-        "duration_s"
-      ],
       "properties": {
-        "run_id": {
-          "type": "string",
-          "pattern": "^[a-z0-9][a-z0-9._-]{2,}$"
-        },
-        "date": {
-          "type": "string",
-          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
-        },
-        "git_sha": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{40}$"
-        },
-        "preset": {
+        "cause": {
           "enum": [
-            "ci",
-            "soak"
-          ]
+            "infrastructure",
+            "none"
+          ],
+          "title": "Cause",
+          "type": "string"
         },
-        "host_class": {
-          "type": "string",
-          "pattern": "^[a-z0-9][a-z0-9._-]*$"
-        },
-        "rehearsal": {
-          "type": "boolean"
-        },
-        "duration_s": {
-          "type": "number",
-          "exclusiveMinimum": 0
+        "evidence": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Evidence",
+          "type": "array"
         }
-      }
+      },
+      "required": [
+        "cause",
+        "evidence"
+      ],
+      "title": "Abort",
+      "type": "object"
     },
-    "criteria": {
-      "type": "object",
+    "Criteria": {
       "additionalProperties": false,
+      "description": "C1 to C15, each with the direction the README's table gives it.",
+      "properties": {
+        "C1": {
+          "$ref": "#/$defs/CriterionMax"
+        },
+        "C10": {
+          "$ref": "#/$defs/CriterionMax"
+        },
+        "C11": {
+          "$ref": "#/$defs/CriterionMin"
+        },
+        "C12": {
+          "$ref": "#/$defs/CriterionMin"
+        },
+        "C13": {
+          "$ref": "#/$defs/CriterionMax"
+        },
+        "C14": {
+          "$ref": "#/$defs/CriterionMax"
+        },
+        "C15": {
+          "$ref": "#/$defs/CriterionMax"
+        },
+        "C2": {
+          "$ref": "#/$defs/CriterionMax"
+        },
+        "C3": {
+          "$ref": "#/$defs/CriterionMax"
+        },
+        "C4": {
+          "$ref": "#/$defs/CriterionMax"
+        },
+        "C5": {
+          "$ref": "#/$defs/CriterionMax"
+        },
+        "C6": {
+          "$ref": "#/$defs/CriterionMax"
+        },
+        "C7": {
+          "$ref": "#/$defs/CriterionMax"
+        },
+        "C8": {
+          "$ref": "#/$defs/CriterionMax"
+        },
+        "C9": {
+          "$ref": "#/$defs/CriterionMax"
+        }
+      },
       "required": [
         "C1",
         "C2",
@@ -78,174 +94,205 @@
         "C14",
         "C15"
       ],
-      "properties": {
-        "C1": {
-          "$ref": "#/$defs/criterion_max"
-        },
-        "C2": {
-          "$ref": "#/$defs/criterion_max"
-        },
-        "C3": {
-          "$ref": "#/$defs/criterion_max"
-        },
-        "C4": {
-          "$ref": "#/$defs/criterion_max"
-        },
-        "C5": {
-          "$ref": "#/$defs/criterion_max"
-        },
-        "C6": {
-          "$ref": "#/$defs/criterion_max"
-        },
-        "C7": {
-          "$ref": "#/$defs/criterion_max"
-        },
-        "C8": {
-          "$ref": "#/$defs/criterion_max"
-        },
-        "C9": {
-          "$ref": "#/$defs/criterion_max"
-        },
-        "C10": {
-          "$ref": "#/$defs/criterion_max"
-        },
-        "C11": {
-          "$ref": "#/$defs/criterion_min"
-        },
-        "C12": {
-          "$ref": "#/$defs/criterion_min"
-        },
-        "C13": {
-          "$ref": "#/$defs/criterion_max"
-        },
-        "C14": {
-          "$ref": "#/$defs/criterion_max"
-        },
-        "C15": {
-          "$ref": "#/$defs/criterion_max"
-        }
-      }
+      "title": "Criteria",
+      "type": "object"
     },
-    "abort": {
-      "type": "object",
+    "CriterionMax": {
       "additionalProperties": false,
-      "required": [
-        "cause",
-        "evidence"
-      ],
       "properties": {
-        "cause": {
-          "enum": [
-            "infrastructure",
-            "none"
-          ]
+        "bound": {
+          "title": "Bound",
+          "type": "number"
         },
-        "evidence": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "minLength": 1
-          }
+        "direction": {
+          "const": "max",
+          "title": "Direction",
+          "type": "string"
+        },
+        "source": {
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        },
+        "triage": {
+          "enum": [
+            "explained",
+            "defect",
+            "none"
+          ],
+          "title": "Triage",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        },
+        "verdict": {
+          "enum": [
+            "pass",
+            "fail",
+            "abort"
+          ],
+          "title": "Verdict",
+          "type": "string"
         }
-      }
+      },
+      "required": [
+        "verdict",
+        "value",
+        "bound",
+        "source",
+        "triage",
+        "direction"
+      ],
+      "title": "CriterionMax",
+      "type": "object"
+    },
+    "CriterionMin": {
+      "additionalProperties": false,
+      "properties": {
+        "bound": {
+          "title": "Bound",
+          "type": "number"
+        },
+        "direction": {
+          "const": "min",
+          "title": "Direction",
+          "type": "string"
+        },
+        "source": {
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        },
+        "triage": {
+          "enum": [
+            "explained",
+            "defect",
+            "none"
+          ],
+          "title": "Triage",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        },
+        "verdict": {
+          "enum": [
+            "pass",
+            "fail",
+            "abort"
+          ],
+          "title": "Verdict",
+          "type": "string"
+        }
+      },
+      "required": [
+        "verdict",
+        "value",
+        "bound",
+        "source",
+        "triage",
+        "direction"
+      ],
+      "title": "CriterionMin",
+      "type": "object"
+    },
+    "SoakHeader": {
+      "additionalProperties": false,
+      "properties": {
+        "date": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "title": "Date",
+          "type": "string"
+        },
+        "duration_s": {
+          "exclusiveMinimum": 0,
+          "title": "Duration S",
+          "type": "number"
+        },
+        "git_sha": {
+          "pattern": "^[0-9a-f]{40}$",
+          "title": "Git Sha",
+          "type": "string"
+        },
+        "host_class": {
+          "pattern": "^[a-z0-9][a-z0-9._-]*$",
+          "title": "Host Class",
+          "type": "string"
+        },
+        "preset": {
+          "enum": [
+            "ci",
+            "soak"
+          ],
+          "title": "Preset",
+          "type": "string"
+        },
+        "rehearsal": {
+          "title": "Rehearsal",
+          "type": "boolean"
+        },
+        "run_id": {
+          "pattern": "^[a-z0-9][a-z0-9._-]{2,}$",
+          "title": "Run Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id",
+        "date",
+        "git_sha",
+        "preset",
+        "host_class",
+        "rehearsal",
+        "duration_s"
+      ],
+      "title": "SoakHeader",
+      "type": "object"
     }
   },
-  "$defs": {
-    "criterion_max": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "verdict",
-        "value",
-        "bound",
-        "direction",
-        "source",
-        "triage"
-      ],
-      "properties": {
-        "verdict": {
-          "enum": [
-            "pass",
-            "fail",
-            "abort"
-          ]
-        },
-        "value": {
-          "anyOf": [
-            {
-              "type": "null"
-            },
-            {
-              "type": "number"
-            }
-          ]
-        },
-        "bound": {
-          "type": "number"
-        },
-        "direction": {
-          "const": "max"
-        },
-        "source": {
-          "type": "string",
-          "minLength": 1
-        },
-        "triage": {
-          "enum": [
-            "explained",
-            "defect",
-            "none"
-          ]
-        }
-      }
+  "$id": "urn:dsy:schema:baseline:soak:1.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "abort": {
+      "$ref": "#/$defs/Abort"
     },
-    "criterion_min": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "verdict",
-        "value",
-        "bound",
-        "direction",
-        "source",
-        "triage"
-      ],
-      "properties": {
-        "verdict": {
-          "enum": [
-            "pass",
-            "fail",
-            "abort"
-          ]
-        },
-        "value": {
-          "anyOf": [
-            {
-              "type": "null"
-            },
-            {
-              "type": "number"
-            }
-          ]
-        },
-        "bound": {
-          "type": "number"
-        },
-        "direction": {
-          "const": "min"
-        },
-        "source": {
-          "type": "string",
-          "minLength": 1
-        },
-        "triage": {
-          "enum": [
-            "explained",
-            "defect",
-            "none"
-          ]
-        }
-      }
+    "criteria": {
+      "$ref": "#/$defs/Criteria"
+    },
+    "header": {
+      "$ref": "#/$defs/SoakHeader"
+    },
+    "schema": {
+      "const": "urn:dsy:schema:baseline:soak:1.0",
+      "default": "urn:dsy:schema:baseline:soak:1.0",
+      "title": "Schema",
+      "type": "string"
     }
-  }
+  },
+  "required": [
+    "schema",
+    "header",
+    "criteria",
+    "abort"
+  ],
+  "title": "Soak result",
+  "type": "object"
 }

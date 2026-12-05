@@ -1,19 +1,33 @@
 """Typed model of the report formats of contracts/baseline.
 
-The schemas are hand-written and the model is hand-written beside them, so a test reads every
-valid report and soak vector through the model and back and fails when either side drifts.
+contracts/baseline/report.schema.json and soak.schema.json are generated from these models by
+`python -m dsy_characterize.gen`. The timetable has no model, so its schema is written by hand.
 The rules between fields (the noise rule, the comparison rule, the direction of a bound) stay in
 the contract's loader, which a writer runs on what it produced.
 """
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_serializer
+from pydantic.json_schema import SkipJsonSchema
 
 REPORT_SCHEMA = "urn:dsy:schema:baseline:report:1.0"
 SOAK_SCHEMA = "urn:dsy:schema:baseline:soak:1.0"
 
+Text = Annotated[str, Field(min_length=1)]
+Sha256 = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+Count = Annotated[int, Field(ge=0)]
+Positive = Annotated[float, Field(gt=0)]
+Name = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*$")]
+Counts = Annotated[dict[str, Count], Field(min_length=1)]
+Quantity = Annotated[float, Field(ge=0)]
+RunId = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9._-]{2,}$")]
+Day = Annotated[str, Field(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")]
+GitSha = Annotated[str, Field(pattern=r"^[0-9a-f]{40}$")]
+HostClass = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9._-]*$")]
+
 Preset = Literal["ci", "soak"]
+Kind = Literal["baseline", "failure", "rehearsal"]
 Flag = Literal[
     "memory_pressure",
     "shared_daemon",
@@ -30,45 +44,45 @@ class Strict(BaseModel):
 
 
 class Host(Strict):
-    cpu_model: str
-    cores: int
-    ram_mib: int
-    kernel: str
+    cpu_model: Text
+    cores: Annotated[int, Field(ge=1)]
+    ram_mib: Annotated[int, Field(ge=1)]
+    kernel: Text
     wsl: bool
 
 
 class Allocatable(Strict):
-    cpu_millis: int
-    memory_mib: int
+    cpu_millis: Annotated[int, Field(ge=1)]
+    memory_mib: Annotated[int, Field(ge=1)]
 
 
 class Config(Strict):
-    slots: dict[str, int]
-    caps: dict[str, int]
-    quotas: dict[str, int]
-    heartbeat_s: float
-    checkpoint_interval_s: float
+    slots: Counts
+    caps: Counts
+    quotas: Counts
+    heartbeat_s: Positive
+    checkpoint_interval_s: Positive
 
 
 class ScenarioRef(Strict):
-    hash: str
-    seeds: list[int]
+    hash: Sha256
+    seeds: Annotated[list[Count], Field(min_length=1)]
 
 
 class QuietCheck(Strict):
     passed: bool
-    findings: list[str]
+    findings: list[Text]
 
 
 class Header(Strict):
-    run_id: str
-    date: str
-    point: str
-    git_sha: str
-    versions_hash: str
+    run_id: RunId
+    date: Day
+    point: Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]*$")]
+    git_sha: GitSha
+    versions_hash: Sha256
     preset: Preset
     host: Host
-    host_class: str
+    host_class: HostClass
     allocatable: Allocatable
     config: Config
     scenario: ScenarioRef
@@ -78,38 +92,38 @@ class Header(Strict):
 
 
 class Measurement(Strict):
-    name: str
-    unit: str
-    n: int
-    warmup_discarded: int
+    name: Name
+    unit: Text
+    n: Annotated[int, Field(ge=1)]
+    warmup_discarded: Count
     min: float
     p50: float
     p90: float
     p99: float
     max: float
     mean: float
-    stdev: float
-    query: str
+    stdev: Quantity
+    query: Text
 
 
 class Repeats(Strict):
-    runs: int
-    median_run: int
-    spread_pct: float
+    runs: Annotated[int, Field(ge=1)]
+    median_run: Annotated[int, Field(ge=1)]
+    spread_pct: Quantity
     noisy: bool
 
 
 class Against(Strict):
-    run_id: str
-    point: str
-    kind: Literal["baseline", "failure", "rehearsal"]
+    run_id: Annotated[str, Field(min_length=3)]
+    point: Text
+    kind: Kind
     preset: Preset
-    host_class: str
+    host_class: Text
     rehearsal: bool
 
 
 class Delta(Strict):
-    name: str
+    name: Name
     delta_pct: float
 
 
@@ -119,22 +133,22 @@ class Comparison(Strict):
 
 
 class FirstLimit(Strict):
-    component: str
+    component: Text
     signal: Signal
 
 
 class Row(Strict):
-    variant: str
+    variant: Text
     result: Literal["completed", "stalled", "stopped", "aborted", "not_run"]
-    jobs_per_s: float | None
-    peak_memory_mib: float | None
-    peak_disk_mib: float | None
+    jobs_per_s: Quantity | None
+    peak_memory_mib: Quantity | None
+    peak_disk_mib: Quantity | None
     first_limit: FirstLimit | None
-    reason: str | None = None
+    # The schema has no null reason, only an absent one.
+    reason: SkipJsonSchema[None] | Text = None
 
     @model_serializer(mode="wrap")
     def _without_absent_reason(self, handler) -> dict[str, Any]:
-        # The schema has no null reason, only an absent one.
         out = handler(self)
         if out.get("reason") is None:
             out.pop("reason", None)
@@ -151,11 +165,11 @@ class Report(Strict):
     schema_id: Literal["urn:dsy:schema:baseline:report:1.0"] = Field(
         default=REPORT_SCHEMA, alias="schema"
     )
-    kind: Literal["baseline", "failure", "rehearsal"]
+    kind: Kind
     header: Header
     measurements: list[Measurement]
     repeats: Repeats
-    flags: list[Flag]
+    flags: Annotated[list[Flag], Field(json_schema_extra={"uniqueItems": True})]
     comparison: Comparison | None
     rows: list[Row]
     invariants: Invariants
@@ -165,27 +179,54 @@ class Report(Strict):
 
 
 class SoakHeader(Strict):
-    run_id: str
-    date: str
-    git_sha: str
+    run_id: RunId
+    date: Day
+    git_sha: GitSha
     preset: Preset
-    host_class: str
+    host_class: HostClass
     rehearsal: bool
-    duration_s: float
+    duration_s: Positive
 
 
 class Criterion(Strict):
     verdict: Literal["pass", "fail", "abort"]
     value: float | None
     bound: float
-    direction: Literal["max", "min"]
-    source: str
+    source: Text
     triage: Literal["explained", "defect", "none"]
+
+
+class CriterionMax(Criterion):
+    direction: Literal["max"]
+
+
+class CriterionMin(Criterion):
+    direction: Literal["min"]
+
+
+class Criteria(Strict):
+    """C1 to C15, each with the direction the README's table gives it."""
+
+    C1: CriterionMax
+    C2: CriterionMax
+    C3: CriterionMax
+    C4: CriterionMax
+    C5: CriterionMax
+    C6: CriterionMax
+    C7: CriterionMax
+    C8: CriterionMax
+    C9: CriterionMax
+    C10: CriterionMax
+    C11: CriterionMin
+    C12: CriterionMin
+    C13: CriterionMax
+    C14: CriterionMax
+    C15: CriterionMax
 
 
 class Abort(Strict):
     cause: Literal["infrastructure", "none"]
-    evidence: list[str]
+    evidence: list[Text]
 
 
 class SoakResult(Strict):
@@ -193,7 +234,7 @@ class SoakResult(Strict):
         default=SOAK_SCHEMA, alias="schema"
     )
     header: SoakHeader
-    criteria: dict[str, Criterion]
+    criteria: Criteria
     abort: Abort
 
     def to_json_data(self) -> dict[str, Any]:

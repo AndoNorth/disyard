@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from dsy_characterize import gen
 from dsy_characterize.model import Report, SoakResult
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -154,9 +155,10 @@ def test_the_readme_table_owns_each_direction_and_bound_the_vectors_use():
     schema = json.loads((BASELINE / "soak.schema.json").read_text())
     assert sorted(table, key=lambda c: int(c[1:])) == [f"C{i}" for i in range(1, 16)]
     in_vector = {cid: (c["direction"], float(c["bound"])) for cid, c in vector["criteria"].items()}
+    criteria = schema["$defs"]["Criteria"]["properties"]
     in_schema = {
         cid: schema["$defs"][ref["$ref"].rsplit("/", 1)[1]]["properties"]["direction"]["const"]
-        for cid, ref in schema["properties"]["criteria"]["properties"].items()
+        for cid, ref in criteria.items()
     }
     assert (in_vector, in_schema) == (table, {cid: d for cid, (d, _) in table.items()})
 
@@ -213,3 +215,8 @@ def test_the_timetable_scenario_ids_are_read_from_the_catalogue_on_main(loader):
         for e in json.loads(p.read_text())["entries"]
     }
     assert used <= ids
+
+
+def test_the_committed_report_and_soak_schemas_are_the_ones_the_model_generates(tmp_path):
+    assert gen.main(["--check"]) == 0
+    assert gen.main(["--check", "--root", str(tmp_path)]) == 1
