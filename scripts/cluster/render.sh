@@ -68,18 +68,23 @@ kind_index=0
 
 indent() { sed 's/^/          /'; }
 
-# kubelet_patch <memory_mib> <cpus>: the per-node kubelet configuration, applied by kubeadm as a merge patch because a
+# kubelet_patch <memory_mib> <cpus> <role>: the per-node kubelet configuration, applied by kubeadm as a merge patch because a
 # joining node otherwise takes the control plane's kubelet configuration.
 # The eviction threshold follows the rule in contracts/preset/README.md. The kubelet reads capacity from the host, not
 # from the container limit, so the rest of the host is reserved and allocatable equals the node size minus the threshold.
 # A node larger than the host reserves nothing, because up.sh refuses a preset the host cannot hold.
+# On the nodes that run task pods a container past its limit loses one process, normally the task's child, instead of
+# the whole container, so the worker survives and the attempt ends at once with its pool's OOM class instead of timing
+# out its heartbeat; infra and obs pods keep the group kill.
 kubelet_patch() {
     local reserved=$((256 + ($1 + 15) / 16))
     local mem_gap=$((host_mem_kib - $1 * 1024)) cpu_gap
     cpu_gap=$(awk -v host="$host_cpus" -v node="$2" -v base="${SYSTEM_RESERVED_CPU%m}" \
         'BEGIN { gap = (host - node) * 1000; if (gap < 0) gap = 0; print gap + base }')
+    local single_kill=""
+    case "$3" in compile | simulate | aggregate) single_kill=$'singleProcessOOMKill: true\n' ;; esac
     cat <<PATCH
-systemReserved:
+${single_kill}systemReserved:
   cpu: ${cpu_gap}m
   memory: $((mem_gap > 0 ? mem_gap : 0))Ki
 evictionHard:
@@ -152,7 +157,7 @@ HEAD
             fi
             limit_entry "$kind_name" "$role" "$cpus" "$mem" >>"$out/limits.yaml"
             mkdir -p "$out/patches/$kind_name"
-            kubelet_patch "$mem" "$cpus" >"$out/patches/$kind_name/kubeletconfiguration+merge.yaml"
+            kubelet_patch "$mem" "$cpus" "$role" >"$out/patches/$kind_name/kubeletconfiguration+merge.yaml"
             cat <<NODE
     - role: $([ "$role" = control-plane ] && echo control-plane || echo worker)
       image: $image
