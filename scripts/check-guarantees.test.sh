@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2016  # the backticks are the literal markdown of an id row, not a command substitution
 # Self-test for check-guarantees.sh: a matching tree passes and prints its pending ids, a document naming an id the
 # catalogue lacks exits 1 naming it, a guarantee with no id exits 1, and --final fails on an id without a test.
 set -euo pipefail

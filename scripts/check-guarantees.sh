@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2016  # the backticks are the literal markdown of an id row, not a command substitution
 # Fails when docs/guarantees.md names an id that contracts/scenario/catalogue.yaml lacks, or when a guarantee names no id.
 # A catalogue id is written in backticks in the document. Ids whose test does not exist yet are printed as "pending".
 # --final also fails for each catalogue id whose test file or test function is missing, as the exit test of #15 runs it.
