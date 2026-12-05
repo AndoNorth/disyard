@@ -115,6 +115,20 @@ def test_allocatable_is_node_size_minus_the_eviction_threshold(preset, tmp_path)
             assert reserved_milli == 100
 
 
+@pytest.mark.parametrize("preset", PRESETS)
+def test_only_the_task_pool_nodes_kill_a_child_alone_on_oom(preset, tmp_path):
+    out = render(preset, tmp_path)
+    roles = [r for r, _, _ in sorted(preset_nodes(preset), key=lambda n: n[0] != "control-plane")]
+    kind_names = ["control-plane", "worker"] + [f"worker{i}" for i in range(2, len(roles))]
+    single = {
+        role: "singleProcessOOMKill: true\n"
+        in (out / "patches" / name / "kubeletconfiguration+merge.yaml").read_text()
+        for name, role in zip(kind_names, roles, strict=True)
+    }
+    assert {r for r, on in single.items() if on} == {"compile", "simulate", "aggregate"}
+    assert all(on for role, on in single.items() if role in {"compile", "simulate", "aggregate"})
+
+
 def test_the_canary_verdict_never_depends_on_the_oomkilled_reason():
     lines = (ROOT / "scripts/cluster/canary.sh").read_text().splitlines()
     code = [line for line in lines if not line.lstrip().startswith("#")]
