@@ -1,0 +1,259 @@
+"""One engine outage run: jobs are held at their simulate task, an engine is scaled to zero for a
+length derived from the heartbeat timeout and scaled back, and the jobs are read against what the
+platform promises.
+
+The run takes its surfaces as a `Platform`, so the verdicts run against fakes and the live test
+wires the cluster in. The lengths and the bound come from the catalogue entry, never from a number
+here.
+"""
+
+import re
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Literal, Protocol
+
+from dsy_faults import Cluster, DeadlineExceeded, Observation, State
+from dsy_faults.bounds import bound_s, resolve
+from dsy_faults.scenario import Entry
+from dsy_keys import attempt_identity
+
+SIM = "sim"
+STORM = "DsyHeartbeatTimeoutStorm"
+# The outage of a scenario is a fraction of the heartbeat timeout below it and a multiple above it.
+FRACTION = {"short": 0.5, "long": 2.0}
+# How long the jobs get to finish after the engine is back, as a multiple of the bound.
+FINISH_FACTOR = 4
+# Prometheus scrapes Temporal's counter on an interval, so the count trails the timeouts by about
+# two of them.
+COUNT_LAG_S = 90.0
+
+
+@dataclass(frozen=True)
+class Engine:
+    name: str
+    kind: Literal["deployment", "statefulset"]
+    namespace: str
+    workload: str
+
+
+ENGINES = {
+    "temporal": Engine("temporal", "deployment", "dsy-infra", "temporal-frontend"),
+    "appdb": Engine("appdb", "statefulset", "dsy-infra", "appdb"),
+    "tempdb": Engine("tempdb", "statefulset", "dsy-infra", "temporaldb"),
+}
+_ID = re.compile(r"^engine_(?P<engine>temporal|appdb|tempdb)_(?P<length>short|long)$")
+
+
+def parse(scenario_id: str) -> tuple[Engine, Literal["short", "long"]]:
+    found = _ID.match(scenario_id)
+    if found is None:
+        raise ValueError(f"{scenario_id} is not an engine outage id")
+    return ENGINES[found["engine"]], found["length"]
+
+
+def outage_s(entry: Entry, length: str) -> float:
+    """The outage length: the entry's heartbeat timeout times the fraction of `length`."""
+    return resolve(entry)["heartbeat_s"].value * FRACTION[length]
+
+
+class Platform(Protocol):
+    def submit(self, count: int) -> list[str]:
+        """Accepts `count` jobs whose simulate task outlasts the outage, and returns their ids."""
+
+    def simulating(self, job_ids: list[str]) -> list[str]:
+        """The jobs whose simulate task is running now."""
+
+    def engine(self, engine: Engine, replicas: int) -> None: ...
+
+    def engine_ready(self, engine: Engine) -> Observation:
+        """Whether the engine's pod is ready and both API ports answer `/readyz`."""
+
+    def rerunning(self, job_ids: list[str]) -> list[str]:
+        """The jobs whose simulate task has started a second attempt."""
+
+    def finished(self, job_ids: list[str]) -> Observation:
+        """Whether every job is in a terminal state."""
+
+    def read(self, job_ids: list[str]) -> list["JobEvidence"]: ...
+
+    def heartbeat_timeouts(self) -> float:
+        """The heartbeat timeouts Temporal counted since the run began."""
+
+
+@dataclass
+class JobEvidence:
+    job_id: str
+    status: str
+    # The attempt numbers of the simulate task's `task.started` events.
+    started: list[int]
+    succeeded_events: int
+    executions: int
+    # The producer attempt and the uri of the simulate task's result in the status, if any.
+    result_attempt: str | None
+    result_uri: str | None
+
+
+@dataclass
+class Outage:
+    jobs: list[str]
+    in_flight: list[str]
+    outage_s: float
+    recovery_s: float
+    storm_fired: bool
+    heartbeat_timeouts: float
+    evidence: list[JobEvidence] = field(default_factory=list)
+    # What the wait for the new attempts last read when it ran out.
+    missed: str | None = None
+
+    @property
+    def reran(self) -> list[str]:
+        return [e.job_id for e in self.evidence if len(set(e.started)) > 1]
+
+
+def invariants(entry: Entry, run: Outage) -> dict[str, bool]:
+    held = {
+        "no_job_lost": all(e.status == "succeeded" for e in run.evidence),
+        "no_job_doubled": all(e.executions == 1 and e.succeeded_events == 1 for e in run.evidence),
+        "outputs_per_attempt": all(_scoped(e) for e in run.evidence),
+        "every_admitted_task_ran": all(e.started for e in run.evidence),
+    }
+    return {name: held[name] for name in entry.invariants}
+
+
+def _scoped(evidence: JobEvidence) -> bool:
+    """The result of the task sits under the attempt that finished it, and no attempt number
+    repeats."""
+    if not evidence.started or evidence.result_uri is None:
+        return False
+    final = attempt_identity(max(evidence.started), 0)
+    return (
+        evidence.result_attempt == final
+        and f"/{final}/" in evidence.result_uri
+        and len(set(evidence.started)) == len(evidence.started)
+    )
+
+
+def observed(length: str, run: Outage) -> tuple[list[str], bool]:
+    """What the run saw, in sentences, and whether it is what `length` expects of the platform."""
+    reran, held = run.reran, len(run.in_flight)
+    lines = [
+        f"outage of {run.outage_s:g} s, {len(run.jobs)} jobs, {held} with a running simulate task "
+        f"when the engine went down",
+        f"{len(reran)} of {held} in-flight simulate tasks ran again as a new attempt "
+        f"({sorted(e.started[-1] for e in run.evidence if e.job_id in reran)})",
+        f"heartbeat timeouts counted by Temporal: {run.heartbeat_timeouts:g}",
+        f"{STORM} fired: {'yes' if run.storm_fired else 'no'}",
+        f"recovery took {run.recovery_s:.0f} s",
+    ]
+    as_expected = (
+        bool(reran) and set(reran) <= set(run.in_flight) if length == "long" else not reran
+    )
+    if not as_expected:
+        lines.append(
+            "expected a new attempt for the in-flight tasks after the long outage"
+            if length == "long"
+            else "expected nothing to re-run after the short outage"
+        )
+    return lines, as_expected
+
+
+def run_outage(
+    entry: Entry,
+    platform: Platform,
+    cluster: Cluster,
+    engine: Engine,
+    length: str,
+    jobs: int,
+    clock: Callable[[], float] = time.monotonic,
+) -> Outage:
+    """Holds jobs at their simulate task, takes the engine down for the length and waits for the
+    jobs to end.
+
+    The recovery is read from the moment the engine goes down until it is ready and, after a long
+    outage, every in-flight task has started its new attempt: the bound of the entry covers both.
+    """
+    value_s, _ = bound_s(entry)
+    length_s = outage_s(entry, length)
+    ids = platform.submit(jobs)
+    cluster.wait_for(
+        State("a simulate task is running", lambda: _found(platform.simulating(ids), "running")),
+        value_s,
+    )
+    flying = platform.simulating(ids)
+    timeouts_before = platform.heartbeat_timeouts()
+    cluster.annotate(f"{entry.id}: {engine.name} down for {length_s:g} s")
+    platform.engine(engine, 0)
+    down = clock()
+    cluster.wait_for(
+        State("the outage has lasted its length", lambda: _lasted(clock, down, length_s)),
+        length_s + 5,
+    )
+    platform.engine(engine, 1)
+    cluster.annotate(f"{entry.id}: {engine.name} back")
+    cluster.wait_for(
+        State(f"{engine.name} is ready", lambda: platform.engine_ready(engine)), value_s
+    )
+    missed = None
+    if length == "long":
+        try:
+            cluster.wait_for(
+                State(
+                    "every in-flight task started a new attempt",
+                    lambda: _all_started_again(platform, flying),
+                ),
+                value_s,
+            )
+        except DeadlineExceeded as late:
+            missed = f"{late.state} was not observed within {late.deadline_s:g} s: {late.last}"
+    recovery = clock() - down
+    storm = _storm(cluster)
+    cluster.wait_for(
+        State("every job ended", lambda: platform.finished(ids)), value_s * FINISH_FACTOR + length_s
+    )
+    evidence = platform.read(ids)
+    reran = sum(1 for e in evidence if len(set(e.started)) > 1)
+    try:
+        cluster.wait_for(
+            State(
+                "Temporal's heartbeat timeout count covers the re-runs",
+                lambda: _counted(platform, timeouts_before, reran),
+            ),
+            COUNT_LAG_S,
+        )
+    except DeadlineExceeded:
+        # The record states the count as read: a count below the re-runs is itself an observation.
+        pass
+    return Outage(
+        jobs=ids,
+        in_flight=flying,
+        outage_s=length_s,
+        recovery_s=recovery,
+        storm_fired=storm or _storm(cluster),
+        heartbeat_timeouts=platform.heartbeat_timeouts() - timeouts_before,
+        missed=missed,
+        evidence=evidence,
+    )
+
+
+def _storm(cluster: Cluster) -> bool:
+    return STORM in {a.name for a in cluster.alerts()}
+
+
+def _all_started_again(platform: Platform, flying: list[str]) -> Observation:
+    again = set(platform.rerunning(flying))
+    return Observation(set(flying) <= again, f"{len(again & set(flying))} of {len(flying)} again")
+
+
+def _counted(platform: Platform, before: float, reran: int) -> Observation:
+    moved = platform.heartbeat_timeouts() - before
+    return Observation(moved >= reran, f"{moved:g} timeouts counted for {reran} re-runs")
+
+
+def _found(found: list[str], what: str) -> Observation:
+    return Observation(bool(found), f"{len(found)} {what}")
+
+
+def _lasted(clock: Callable[[], float], start: float, length_s: float) -> Observation:
+    elapsed = clock() - start
+    return Observation(elapsed >= length_s, f"down for {elapsed:.0f} of {length_s:g} s")
