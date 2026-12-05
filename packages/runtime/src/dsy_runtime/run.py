@@ -68,8 +68,12 @@ def copy_input(input_file: Path, scratch: Path) -> str:
 
 def input_digest(scratch: Path) -> str:
     """The SHA-256 over every name and file under /in, since wasmtime cannot mount it read only."""
+    return tree_digest(scratch / GUEST_INPUT)
+
+
+def tree_digest(root: Path) -> str:
+    """The SHA-256 over every name and file under a directory, missing as empty."""
     digest = hashlib.sha256()
-    root = scratch / GUEST_INPUT
     for path in sorted(root.rglob("*")):
         digest.update(str(path.relative_to(root)).encode() + b"\0")
         if path.is_file() and not path.is_symlink():
