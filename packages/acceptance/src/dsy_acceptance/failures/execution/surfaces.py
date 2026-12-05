@@ -12,11 +12,12 @@ import dsy_keys
 from dsy_clusterkit import INFRA, WORKERS, store_credentials
 from dsy_faults.kube import KubeCluster
 from dsy_storecheck.s3 import client as s3_client
-from dsy_workflow.harness.cluster import TERMINAL
-from temporalio.api.enums.v1 import PendingActivityState
+from dsy_workflow.harness.cluster import TERMINAL, make_deployed_current
+from temporalio.api.enums.v1 import PendingActivityState, TimeoutType
+from temporalio.service import RPCError
 
 from ...clients import api, postgres, temporal
-from ...e2e import CONTROL_API, DISPATCH, TENANT, batch_key
+from ...e2e import CONTEXT, CONTROL_API, DISPATCH, TENANT
 from ...fixtures import bundles
 from ...smoke import forwarded
 
@@ -77,7 +78,7 @@ class Surfaces:
             "args": {"mode": "slow_start", "seconds": seconds},
         }
         document = api.template(source, simulate)
-        key = batch_key("failx")
+        key = api.batch_key("failx")
         job_id = self.api.submit_one(document, key)
         row = postgres.job(self.conn, job_id)
         job = Job(job_id, key, row, row.tenant if row else TENANT)
@@ -109,13 +110,18 @@ class Surfaces:
     def running_pod(self, job: Job, task: str = SIM) -> tuple[int, str] | None:
         """The attempt number and the pod of the task's activity that Temporal shows started and
         not ended, or None."""
-        described = self.loop.run_until_complete(temporal.describe(self.workflows, job.job_id))
+        try:
+            described = self.loop.run_until_complete(temporal.describe(self.workflows, job.job_id))
+        except RPCError:
+            # Admission has not started the workflow yet.
+            return None
         for pending in described.raw_description.pending_activities:
             started = pending.state == PendingActivityState.PENDING_ACTIVITY_STATE_STARTED
-            if started and pending.last_worker_identity.partition("@")[2].startswith(
-                task_pod_prefix(task)
-            ):
-                return pending.attempt, pending.last_worker_identity.partition("@")[2]
+            pod = pending.last_worker_identity.partition("@")[2]
+            if started and pod.startswith(task_pod_prefix(task)):
+                # The activity's own attempt is always 1 (its retry policy has one attempt), so
+                # the number of the task's attempt is the workflow's.
+                return self.tasks(job)[task]["task_attempt"], pod
         return None
 
     def attempts(self, job: Job, task: str = SIM) -> list[Attempt]:
@@ -147,7 +153,7 @@ class Surfaces:
             elif event.HasField("activity_task_timed_out_event_attributes"):
                 a = event.activity_task_timed_out_event_attributes
                 ended[a.scheduled_event_id] = (
-                    "timed_out:" + a.failure.timeout_failure_info.timeout_type.name
+                    "timed_out:" + TimeoutType.Name(a.failure.timeout_failure_info.timeout_type)
                     if a.failure.timeout_failure_info
                     else "timed_out"
                 )
@@ -201,6 +207,8 @@ def live() -> Iterator[Surfaces]:
         server = stack.enter_context(forwarded(INFRA, "svc/temporal-frontend", 7233))
         conn = stack.enter_context(postgres.connect(database))
         workflows = loop.run_until_complete(temporal.connect(server))
+        # A first deploy has no current build, and a job then goes to no worker.
+        loop.run_until_complete(make_deployed_current(workflows, CONTEXT))
         surfaces = Surfaces(client, loop, workflows, conn, f"http://{objects}", KubeCluster())
         try:
             yield surfaces

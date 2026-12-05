@@ -282,8 +282,20 @@ def lost_completion() -> None:
                 continue
             injected = time.monotonic()
             surfaces.cluster.delete_pod(SIMULATE, 0)
-            out.see(f"try {tried}: {seen.detail}, pod {name} deleted")
-            surfaces.cluster.wait_for(running(surfaces, job, number), WAIT_FACTOR * value_s)
+            out.see(
+                f"try {tried}: {seen.detail}, pod {name} deleted "
+                f"{time.monotonic() - injected:.2f} s after the object was read"
+            )
+            again = running(surfaces, job, number)
+
+            def moved_on(again: State = again, job: Job = job) -> Observation:
+                seen = again.probe()
+                return seen if seen.satisfied else ended(surfaces, job).probe()
+
+            surfaces.cluster.wait_for(
+                State("a replacement attempt runs or the job ended", moved_on),
+                WAIT_FACTOR * value_s,
+            )
             out.recovery_s = time.monotonic() - injected
             surfaces.cluster.wait_for(ended(surfaces, job), LOST_HOLD_S + WAIT_FACTOR * value_s)
             attempts = surfaces.attempts(job)
