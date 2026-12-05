@@ -1,0 +1,41 @@
+groups:
+  - name: dsy-checkpoint
+    rules:
+      - alert: DsyCheckpointStale
+        expr: max(dsy_state_checkpoint_age_seconds) > 1800
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: The oldest newest checkpoint among open jobs is {{ $value | humanizeDuration }} old.
+          description: >-
+            A job with checkpointing has gone over three default checkpoint intervals without a new
+            checkpoint, so a kill now would lose more work than the interval allows.
+          runbook_url: https://github.com/AndoNorth/disyard/blob/main/docs/runbooks/alerts.md#dsycheckpointstale
+      - alert: DsyCheckpointUploadFailing
+        expr: sum(increase(dsy_worker_checkpoint_upload_failures_total[15m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: Checkpoint uploads failed in the last 15 minutes.
+          description: >-
+            A simulate task could not store a checkpoint, so its resume point is older than planned.
+          runbook_url: https://github.com/AndoNorth/disyard/blob/main/docs/runbooks/alerts.md#dsycheckpointuploadfailing
+      - alert: DsyCheckpointFallback
+        expr: sum by (to) (increase(dsy_workflow_checkpoint_fallbacks_total[30m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: A resume fell back to {{ $labels.to }} instead of the newest checkpoint.
+          description: >-
+            The newest checkpoint could not be used, so the task lost the work since the one it fell
+            back to.
+          runbook_url: https://github.com/AndoNorth/disyard/blob/main/docs/runbooks/alerts.md#dsycheckpointfallback
+      - alert: DsyPausedHalfLimit
+        expr: sum(increase(dsy_workflow_pause_half_limit_total[15m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: A paused job reached half of the time its checkpoints are kept.
+          description: The job ends failed at the pause limit unless it is resumed first.
+          runbook_url: https://github.com/AndoNorth/disyard/blob/main/docs/runbooks/alerts.md#dsypausedhalflimit

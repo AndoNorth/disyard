@@ -1,0 +1,103 @@
+rule_files:
+  - ../checkpoint.yaml
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    name: stale checkpoint fires above the threshold and stays silent below it
+    input_series:
+      - series: 'dsy_state_checkpoint_age_seconds{case="old"}'
+        values: '2400x30'
+      - series: 'dsy_state_checkpoint_age_seconds{case="young"}'
+        values: '600x30'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: DsyCheckpointStale
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: DsyCheckpointStale
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              runbook_url: >-
+                https://github.com/AndoNorth/disyard/blob/main/docs/runbooks/alerts.md#dsycheckpointstale
+              summary: The oldest newest checkpoint among open jobs is 40m 0s old.
+              description: >-
+                A job with checkpointing has gone over three default checkpoint intervals without a new
+                checkpoint, so a kill now would lose more work than the interval allows.
+  - interval: 1m
+    name: stale checkpoint stays silent when every age is below the threshold
+    input_series:
+      - series: 'dsy_state_checkpoint_age_seconds'
+        values: '600x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: DsyCheckpointStale
+        exp_alerts: []
+  - interval: 1m
+    name: upload failures fire when the counter rises
+    input_series:
+      - series: 'dsy_worker_checkpoint_upload_failures_total{case="rising"}'
+        values: '0 0 0 1 1 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: DsyCheckpointUploadFailing
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              runbook_url: >-
+                https://github.com/AndoNorth/disyard/blob/main/docs/runbooks/alerts.md#dsycheckpointuploadfailing
+              summary: Checkpoint uploads failed in the last 15 minutes.
+              description: >-
+                A simulate task could not store a checkpoint, so its resume point is older than planned.
+  - interval: 1m
+    name: upload failures stay silent when the counter is flat
+    input_series:
+      - series: 'dsy_worker_checkpoint_upload_failures_total'
+        values: '3x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: DsyCheckpointUploadFailing
+        exp_alerts: []
+  - interval: 1m
+    name: fallback fires with the label of what it fell back to, not for a flat counter
+    input_series:
+      - series: 'dsy_workflow_checkpoint_fallbacks_total{to="start"}'
+        values: '0 0 1 1 1 1 1 1 1 1'
+      - series: 'dsy_workflow_checkpoint_fallbacks_total{to="previous"}'
+        values: '2x9'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: DsyCheckpointFallback
+        exp_alerts:
+          - exp_labels: {severity: warning, to: start}
+            exp_annotations:
+              runbook_url: >-
+                https://github.com/AndoNorth/disyard/blob/main/docs/runbooks/alerts.md#dsycheckpointfallback
+              summary: A resume fell back to start instead of the newest checkpoint.
+              description: >-
+                The newest checkpoint could not be used, so the task lost the work since the one it fell
+                back to.
+  - interval: 1m
+    name: paused half limit fires when the counter rises
+    input_series:
+      - series: 'dsy_workflow_pause_half_limit_total{case="rising"}'
+        values: '0 0 0 1 1 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: DsyPausedHalfLimit
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              runbook_url: >-
+                https://github.com/AndoNorth/disyard/blob/main/docs/runbooks/alerts.md#dsypausedhalflimit
+              summary: A paused job reached half of the time its checkpoints are kept.
+              description: The job ends failed at the pause limit unless it is resumed first.
+  - interval: 1m
+    name: paused half limit stays silent when the counter is flat
+    input_series:
+      - series: 'dsy_workflow_pause_half_limit_total'
+        values: '4x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: DsyPausedHalfLimit
+        exp_alerts: []
