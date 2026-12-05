@@ -9,7 +9,6 @@ and import neither package, so neither is edited or depended on.
 import os
 import signal
 import subprocess
-import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 
@@ -57,8 +56,6 @@ def kill_at(
     deadline_s: float,
     serve_deadline_s: float | None = None,
     poll_s: float = 0.05,
-    clock: Callable[[], float] = time.monotonic,
-    sleep: Callable[[float], None] = time.sleep,
 ) -> Killed:
     """Starts `process`, waits for it to serve and for `observed`, sends SIGKILL, starts it again
     and waits for it to serve.
@@ -70,9 +67,9 @@ def kill_at(
     serve_for = deadline_s if serve_deadline_s is None else serve_deadline_s
     child = _start(process)
     try:
-        wait_for(process.serving, serve_for, poll_s, clock, sleep)
+        wait_for(process.serving, serve_for, poll_s)
         try:
-            effect = wait_for(observed, deadline_s, poll_s, clock, sleep)
+            effect = wait_for(observed, deadline_s, poll_s)
         except DeadlineExceeded as late:
             raise ObservedStateNeverReached(late.state, late.deadline_s, late.last) from None
         child.send_signal(signal.SIGKILL)
@@ -84,7 +81,7 @@ def kill_at(
         raise FaultsError(f"the child exited with status {status}, not by SIGKILL")
     again = _start(process)
     try:
-        served = wait_for(process.serving, serve_for, poll_s, clock, sleep)
+        served = wait_for(process.serving, serve_for, poll_s)
     finally:
         _stop(again)
     return Killed(effect, status, served)
