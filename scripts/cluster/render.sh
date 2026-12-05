@@ -73,8 +73,9 @@ indent() { sed 's/^/          /'; }
 # The eviction threshold follows the rule in contracts/preset/README.md. The kubelet reads capacity from the host, not
 # from the container limit, so the rest of the host is reserved and allocatable equals the node size minus the threshold.
 # A node larger than the host reserves nothing, because up.sh refuses a preset the host cannot hold.
-# The nodes that run task pods kill only the child that passes its limit, so the worker survives and the attempt ends
-# at once as oom_killed instead of timing out its heartbeat; infra and obs pods keep the kubelet's group kill.
+# On the nodes that run task pods a container past its limit loses one process, normally the task's child, instead of
+# the whole container, so the worker survives and the attempt ends at once with its pool's OOM class instead of timing
+# out its heartbeat; infra and obs pods keep the group kill.
 kubelet_patch() {
     local reserved=$((256 + ($1 + 15) / 16))
     local mem_gap=$((host_mem_kib - $1 * 1024)) cpu_gap

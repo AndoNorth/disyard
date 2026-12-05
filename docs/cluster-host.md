@@ -130,6 +130,7 @@ It removes only a directory that a preset in `deploy/presets/` names, and otherw
 A preset resize needs `just nuke` first on a host that holds a cluster.
 The kubelet reservation and eviction thresholds are written when a node is created, while a container limit can be raised afterwards, so a live node ends in the `MISMATCH` of `scripts/cluster/allocatable.sh`.
 `just up` then exits 1 with a line that names `just nuke`.
+The compile, simulate and aggregate nodes also take `singleProcessOOMKill` only when they join, and nothing checks it, so a cluster made before it needs `just nuke` first or its over-limit tasks still end as a heartbeat timeout.
 
 ## What each setting protects
 
