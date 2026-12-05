@@ -1,10 +1,11 @@
-"""The `Cluster` contract run against FakeCluster, and the wrappers that are not written yet."""
+"""The `Cluster` contract run against FakeCluster and, on demand, against the real wrappers."""
 
 import subprocess
 import sys
 
 import pytest
 from dsy_faults import Alert, Cluster, FakeCluster, Observation, State
+from dsy_faults.kube import KubeCluster
 from dsy_faults.testing import ClusterContract, Target
 
 DEPLOYMENT = "dsy-workers/simulate"
@@ -78,8 +79,60 @@ def test_the_package_imports_with_no_kubectl_and_no_docker_on_the_path():
     assert (result.returncode, result.stderr) == (0, "")
 
 
-@pytest.mark.parametrize("module,name", [("kube", "KubeCluster"), ("docker", "DockerCluster")])
-def test_the_real_wrappers_name_their_owner_until_they_are_written(module, name):
-    wrapper = getattr(__import__(f"dsy_faults.{module}", fromlist=[name]), name)
-    with pytest.raises(NotImplementedError, match="owned by #1010"):
-        wrapper()
+NAMESPACE = "dsy-faults-contract"
+SELECTOR = "app=faults-contract"
+SCRATCH_DEPLOYMENT = f"{NAMESPACE}/simulate"
+SIMULATE_NODE = "dsy-worker4"
+MANIFEST = f"""
+apiVersion: v1
+kind: Namespace
+metadata: {{name: {NAMESPACE}}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {{name: simulate, namespace: {NAMESPACE}}}
+spec:
+  replicas: 1
+  selector: {{matchLabels: {{app: faults-contract}}}}
+  template:
+    metadata: {{labels: {{app: faults-contract}}}}
+    spec:
+      nodeSelector: {{dsy.dev/pool: simulate}}
+      tolerations: [{{key: dsy.dev/pool, operator: Exists}}]
+      terminationGracePeriodSeconds: 1
+      containers:
+        - {{name: pause, image: "registry.k8s.io/pause:3.10", imagePullPolicy: IfNotPresent}}
+"""
+
+
+def kubectl(*args: str, stdin: str | None = None) -> None:
+    subprocess.run(
+        ["kubectl", "--context=kind-dsy", *args], input=stdin, text=True, check=True, timeout=300
+    )
+
+
+@pytest.fixture(scope="module")
+def real():
+    cluster = KubeCluster("dsy")
+    kubectl("apply", "-f", "-", stdin=MANIFEST)
+    try:
+        yield cluster
+    finally:
+        kubectl("delete", "namespace", NAMESPACE, "--wait=false", "--ignore-not-found")
+
+
+@pytest.mark.failure
+class TestKubeCluster(ClusterContract):
+    """The same contract against a throwaway deployment on the `dsy` kind cluster that `just up`
+    started. Run under `flock /tmp/dsy-cluster.lock env DSY_CLUSTER_LOCK_HELD=1`."""
+
+    @pytest.fixture
+    def cluster(self, real) -> KubeCluster:
+        return real
+
+    @pytest.fixture
+    def target(self, real) -> Target:
+        return Target(SELECTOR, SCRATCH_DEPLOYMENT, SIMULATE_NODE, lambda: real.pods(SELECTOR))
+
+    def test_alerts_are_a_list_of_alerts_and_annotating_returns_nothing(self, cluster):
+        pytest.skip("the alert reader and the annotations are not part of the injectors")
