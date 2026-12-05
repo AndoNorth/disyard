@@ -30,7 +30,6 @@ STOPPED_RUN_STEP_S = 0.05
 class GuestRun:
     stderr: str
     exit_class: str
-    result: int
 
 
 def checkpoint(ckpt: Path, total: int, step: int, sequence: int) -> str:
@@ -111,7 +110,7 @@ class FakeCheckpointingGuest:
         last = json.loads([x for x in lines if x.startswith("CHECKPOINT")][-1].split(" ", 1)[1])
         step = round(last["progress"] * self.total)
         stopped = (ckpt / STOP_MARKER).exists() and step < self.total
-        return GuestRun("".join(lines), "stopped" if stopped else "ok", step)
+        return GuestRun("".join(lines), "stopped" if stopped else "ok")
 
 
 if __name__ == "__main__":

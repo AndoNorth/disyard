@@ -1,4 +1,4 @@
-"""STUB: until lane E replaces the recipe, it exits 3 and names the lane that owns it."""
+"""STUB: `just checkpoint-e2e` is a stub: it exits 3 and names its owner."""
 
 import subprocess
 from pathlib import Path

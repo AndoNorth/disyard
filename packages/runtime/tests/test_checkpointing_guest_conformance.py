@@ -1,11 +1,10 @@
 """A guest that checkpoints follows contracts/checkpoint, whichever guest it is.
 
-The same tests run against the fake and, once lane G builds it, against the paced_sim component, so
-the fake cannot drift from what a real guest does.
+The same tests run against the fake and, once it is built, against the paced_sim component, so the
+fake cannot drift from what a real guest does.
 """
 
 import hashlib
-import json
 import shutil
 from pathlib import Path
 
@@ -74,9 +73,7 @@ def test_a_resumed_attempt_ends_with_the_result_of_an_uninterrupted_one(guest, c
     resumed_ckpt.mkdir()
     resumed = guest.run(INTERVAL_S, resumed_ckpt, resume=resume)
     assert (stopped.exit_class, resumed.exit_class) == ("stopped", "ok")
-    assert resumed.result == straight.result
     assert lines_of(resumed.stderr)[0].sequence == 1
     # A resumed attempt carries on from the stopped step instead of counting again from zero.
     assert lines_of(resumed.stderr)[0].progress > lines_of(stopped.stderr)[-1].progress
-    final = lines_of(resumed.stderr)[-1]
-    assert json.loads((resumed_ckpt / final.path).read_bytes()) == {"step": TOTAL}
+    assert lines_of(resumed.stderr)[-1].sha256 == lines_of(straight.stderr)[-1].sha256

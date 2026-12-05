@@ -1,4 +1,4 @@
-"""Until lane G delivers the guest side of the checkpoint contract, each name says who owns it."""
+"""STUB: the guest side of the checkpoint contract is a stub: each name raises with its owner."""
 
 import pytest
 from dsy_kernel import checkpoint
