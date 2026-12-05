@@ -43,23 +43,6 @@ class TestFakeCluster(ClusterContract):
             ["run started"],
         )
 
-
-def test_the_package_imports_with_no_kubectl_and_no_docker_on_the_path():
-    result = subprocess.run(
-        [sys.executable, "-c", "import dsy_faults, dsy_faults.kube, dsy_faults.docker"],
-        capture_output=True,
-        text=True,
-        env={"PATH": ""},
-    )
-    assert (result.returncode, result.stderr) == (0, "")
-
-
-@pytest.mark.parametrize("module,name", [("kube", "KubeCluster"), ("docker", "DockerCluster")])
-def test_the_real_wrappers_name_their_owner_until_they_are_written(module, name):
-    wrapper = getattr(__import__(f"dsy_faults.{module}", fromlist=[name]), name)
-    with pytest.raises(NotImplementedError, match="owned by #1010"):
-        wrapper()
-
     def test_a_replacement_is_running_after_start_steps_unsatisfied_reads(self, fake, target):
         fake.delete_pod(target.selector, 0)
         reads = []
@@ -79,5 +62,24 @@ def test_the_real_wrappers_name_their_owner_until_they_are_written(module, name)
                 "ns/temporal-bootstrap": ("ns", 1, {"app": "bootstrap"}),
             },
         )
+        bootstrap = [p for p in fake.pods() if p.labels["app"] == "bootstrap"]
         fake.scale("ns/temporal", 0)
-        assert [p.labels["app"] for p in fake.pods()] == ["bootstrap"]
+        assert fake.pods() == bootstrap
+        assert bootstrap[0].phase == "Running"
+
+
+def test_the_package_imports_with_no_kubectl_and_no_docker_on_the_path():
+    result = subprocess.run(
+        [sys.executable, "-c", "import dsy_faults, dsy_faults.kube, dsy_faults.docker"],
+        capture_output=True,
+        text=True,
+        env={"PATH": ""},
+    )
+    assert (result.returncode, result.stderr) == (0, "")
+
+
+@pytest.mark.parametrize("module,name", [("kube", "KubeCluster"), ("docker", "DockerCluster")])
+def test_the_real_wrappers_name_their_owner_until_they_are_written(module, name):
+    wrapper = getattr(__import__(f"dsy_faults.{module}", fromlist=[name]), name)
+    with pytest.raises(NotImplementedError, match="owned by #1010"):
+        wrapper()
