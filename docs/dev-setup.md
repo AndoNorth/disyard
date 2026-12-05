@@ -71,7 +71,7 @@ No logic lives in the justfile, and each real recipe calls `scripts/<name>.sh`.
 | `load-test` | real | - | the load tool `dsy-load` against the deployed API, see [the load test runbook](runbooks/load-test.md) |
 | `characterize [args]` | stub | characterization | the characterization points, takes the cluster lock and exits 3 until they are built |
 | `soak [args]` | stub | soak | the soak run, takes the cluster lock and exits 3 until it is built |
-| `failures [args]` | stub | failure scenarios | the failure scenario run, takes the cluster lock and exits 3 until it is built |
+| `failures [-k id]` | real | - | the failure scenarios of the catalogue against the running cluster, `-k` picks an id or an `id_` prefix, see [the scenario contract](../contracts/scenario/README.md#record) |
 
 A stub fails the way a real failure does, so a script cannot mistake it for success:
 
