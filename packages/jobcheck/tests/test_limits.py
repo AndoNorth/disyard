@@ -225,6 +225,13 @@ def test_a_sixty_hour_task_with_three_retries_is_accepted_when_it_checkpoints(
     assert bound == 60 * 3600 + 3 * 21600 + 600 * 2 + 600
 
 
+def test_a_short_segment_on_a_long_run_is_refused_for_its_history(parse, good, profiles):
+    """Each segment is an activity of its own, so a 60 h run in one-minute segments runs 3,600."""
+    document = sixty_hours(good, True)
+    document["tasks"]["sim"].update(segment_s=60, checkpoint_interval_s=60)
+    assert codes(parse, document, profiles["ci"]) == ["history-budget-exceeded"]
+
+
 def test_the_same_task_is_refused_without_a_checkpoint(parse, good, profiles):
     assert "run-timeout-too-long" in codes(parse, sixty_hours(good, False), profiles["ci"])
 
