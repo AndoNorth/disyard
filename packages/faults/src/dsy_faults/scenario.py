@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-# The 27 scenarios of the epic, by the names of section 1.1 of the breakdown spec.
+# The 27 failure scenarios the catalogue covers.
 SCENARIOS = (
     "worker_crash_mid_task",
     "worker_restart",

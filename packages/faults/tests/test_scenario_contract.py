@@ -1,8 +1,7 @@
-"""The loader of contracts/scenario accepts every valid vector and refuses each invalid one with the
-reason of its
-directory, the committed schemas are the ones the models generate, and the catalogue holds the ids
-that the lanes
-of epic #15 build on (section 4 of docs/delivery/epics/23-failure-scenarios.md)."""
+"""The loader refuses each invalid vector with the reason of its directory.
+
+The committed schemas are the ones the models generate, and the catalogue holds the pinned ids.
+"""
 
 import ast
 import shutil
@@ -39,8 +38,7 @@ REASONS = {
         "schema-violation",
     ],
 }
-# The ids that section 0.1 of the spec pins; lanes X, E, N, A and C name them in their acceptance
-# lines.
+# The ids that the scenario lanes name in their acceptance lines.
 PINNED_IDS = [
     "worker_crash_hard",
     "worker_crash_graceful",

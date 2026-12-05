@@ -1,7 +1,6 @@
-"""The docker wrapper of the `Cluster` interface, for stopping and starting a node. Lane I replaces
-this stub."""
+"""The docker wrapper of the `Cluster` interface, not written yet."""
 
-_OWNER = "not implemented: DockerCluster is owned by lane I (issue I.1)"
+_OWNER = "not implemented: DockerCluster is owned by #1010"
 
 
 class DockerCluster:

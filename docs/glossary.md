@@ -93,8 +93,10 @@ How the platform is driven and measured at scale.
 | --- | --- | --- | --- |
 | load tool (`dsy-load`) | The host command that drives the dispatch API from a scenario file and keeps its own record of what it sent. | [Load contract](../contracts/load/README.md) | - |
 | ledger | The JSON Lines file the load tool writes, one line for each request, on disk before the call is sent, as the independent record of what it sent. | [Load contract](../contracts/load/README.md#ledger) | the event history in Postgres |
-| failure catalogue | The list of failure cases of #15, each with one injected fault, the observed state it fires on, the expected outcome, the invariants it must keep and a bound formula. | [Scenario contract](../contracts/scenario/README.md) | a load scenario, the plan file of the load tool |
+| failure catalogue | The list of failure cases, each with one injected fault, the observed state it fires on, the expected outcome, the invariants it must keep and a bound formula. | [Scenario contract](../contracts/scenario/README.md) | a load scenario, the plan file of the load tool |
 | scenario record | The result of one run of a catalogue entry: expected and observed outcomes, verdict, durations, the derived bound and whether the recovery went over it. | [Scenario contract](../contracts/scenario/README.md) | the ledger of the load tool |
+| injector | A function of the `Cluster` interface in `dsy_faults` that causes one fault, such as deleting a pod or stopping a node, and then waits on an observed state instead of a duration. | [Scenario contract](../contracts/scenario/README.md) | a load shape, which sends requests |
+| guarantee | A statement the platform makes about what survives a failure, traced to the catalogue ids whose runs show it. | [Scenario contract](../contracts/scenario/README.md) | an invariant, which is one property a single run keeps or breaks |
 | soak | A run of days that checks durability and correctness, and also the name of a preset. | [Test ladder](acceptance-ladder.md#the-levels) | the `soak` preset alone |
 
 ## Observability

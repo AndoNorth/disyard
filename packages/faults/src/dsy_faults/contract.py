@@ -3,21 +3,19 @@ README.
 
 Usage: python -m dsy_faults.contract --check FILE [--as NAME]
 NAME is a key of scenario.FILES. Without it, the name is the directory under vectors/ that holds the
-file, or else the file's stem. DSY_REPO_ROOT points the bound inputs at another tree, which the
-tests use.
+file, or else the file's stem.
 Exit 0 valid, 1 invalid with "reason: <code>: <path>: <detail>" on stderr, 2 usage.
 """
 
 import argparse
-import os
 import sys
 from pathlib import Path
 
 import yaml
 from pydantic import ValidationError
 
-from .bounds import REPO_ROOT, BoundError, evaluate, formula_names, read_contract_input
-from .scenario import DURATION, FILES, INVARIANTS, SCENARIOS, Catalogue, ContractInput, Record
+from .bounds import REPO_ROOT, BoundError, bound_s, formula_names
+from .scenario import DURATION, FILES, INVARIANTS, SCENARIOS, Catalogue, Record
 
 
 class Refused(Exception):
@@ -85,20 +83,7 @@ def check_catalogue(document, root: Path) -> None:
                     f"{at}.bound.formula",
                     "a formula names at least one input, so no bound is a typed number",
                 )
-            for name in sorted(names - entry.bound.inputs.keys()):
-                raise Refused(
-                    "formula-unknown-input",
-                    f"{at}.bound.formula",
-                    f"names {name}, which is not an input",
-                )
-            values = {}
-            for name, item in entry.bound.inputs.items():
-                values[name] = (
-                    read_contract_input(item, root)
-                    if isinstance(item, ContractInput)
-                    else item.value
-                )
-            evaluate(entry.bound.formula, values)
+            bound_s(entry, root)
         except BoundError as error:
             raise Refused(error.code, f"{at}.bound", error.detail) from None
 
@@ -107,7 +92,7 @@ def check_record(document) -> None:
     if isinstance(document, dict):
         invariants = document.get("invariants")
         if (
-            document.get("verdict") == "pass"
+            document.get("verdict") in ("pass", "not_reachable")
             and isinstance(invariants, dict)
             and False in invariants.values()
         ):
@@ -115,7 +100,7 @@ def check_record(document) -> None:
             raise Refused(
                 "invariant-false-on-pass",
                 "verdict",
-                f"a pass has no false invariant, {', '.join(broken)} is false",
+                f"only a fail has a false invariant, {', '.join(broken)} is false",
             )
         bound = document.get("bound")
         if isinstance(bound, dict) and "value_s" in bound and not bound.get("inputs"):
@@ -126,11 +111,12 @@ def check_record(document) -> None:
             )
     record = _validate(Record, document)
     recovery = record.durations.recovery_s
-    if recovery is not None and record.bound.over != (recovery > record.bound.value_s):
+    if record.bound.over != (recovery is not None and recovery > record.bound.value_s):
         raise Refused(
             "over-mismatch",
             "bound.over",
-            f"recovery {recovery:g} s against a bound of {record.bound.value_s:g} s",
+            f"{'no recovery' if recovery is None else f'recovery {recovery:g} s'} "
+            f"against a bound of {record.bound.value_s:g} s",
         )
 
 
@@ -178,9 +164,8 @@ def main(argv: list[str] | None = None) -> int:
     if name is None:
         print(f"usage: cannot tell which schema {args.check} is, pass --as NAME", file=sys.stderr)
         return 2
-    root = Path(os.environ.get("DSY_REPO_ROOT", REPO_ROOT))
     try:
-        check_file(args.check, name, root)
+        check_file(args.check, name, REPO_ROOT)
     except Refused as refusal:
         print(f"reason: {refusal}", file=sys.stderr)
         return 1

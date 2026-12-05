@@ -1,10 +1,8 @@
 """An in-memory cluster that follows the `Cluster` interface.
 
-Time is a count of steps: `wait_for` reads the state, and each unsatisfied read advances every
-pending
-replacement by one step, so a test needs no sleep and a pod that takes `start_steps` steps to start
-is
-seen Pending until then.
+Time is a count of steps: each unsatisfied read in `wait_for` advances every pending replacement by
+one step, so a test needs no sleep, and a pod with `start_steps` steps to start is seen Pending for
+that many unsatisfied reads.
 """
 
 import itertools
@@ -48,6 +46,7 @@ class FakeCluster:
             for name, (namespace, replicas, labels) in (deployments or {}).items()
         }
         self._pods: dict[str, Pod] = {}
+        self._owner: dict[str, str] = {}
         self._starting: list[list] = []
         for name, deployment in self._deployments.items():
             for _ in range(deployment.replicas):
@@ -72,6 +71,7 @@ class FakeCluster:
             labels=dict(spec.labels),
         )
         self._pods[pod.name] = pod
+        self._owner[pod.name] = deployment
         self._starting.append([pod.name, ready_in])
 
     def _settle(self) -> None:
@@ -81,7 +81,8 @@ class FakeCluster:
             name, remaining = entry
             if remaining > 0:
                 entry[1] -= 1
-                continue
+                if entry[1] > 0:
+                    continue
             ready = self._ready_nodes()
             if not ready:
                 continue
@@ -95,23 +96,22 @@ class FakeCluster:
 
     def _reconcile(self) -> None:
         for name, spec in self._deployments.items():
-            owned = [p for p in self._pods.values() if p.name.startswith(f"{name}-")]
+            owned = self._owned(name)
             for _ in range(spec.replicas - len(owned)):
                 self._add(name, ready_in=self.start_steps)
             for extra in owned[spec.replicas :]:
                 self._drop(extra.name)
 
+    def _owned(self, deployment: str) -> list[Pod]:
+        return [p for p in self._pods.values() if self._owner[p.name] == deployment]
+
     def _drop(self, pod: str) -> None:
         self._pods.pop(pod, None)
+        self._owner.pop(pod, None)
         self._starting = [entry for entry in self._starting if entry[0] != pod]
 
     def pods(self) -> list[Pod]:
         return sorted(self._pods.values(), key=lambda p: p.name)
-
-    def node_ready(self, node: str) -> bool:
-        if node not in self._nodes:
-            raise NotFound("node", node)
-        return self._nodes[node]
 
     def delete_pod(self, selector: str, grace: int | None) -> list[Pod]:
         self._record("delete_pod", selector, grace)
@@ -130,7 +130,7 @@ class FakeCluster:
         if spec is None:
             raise NotFound("deployment", deployment)
         spec.generation += 1
-        for pod in [p for p in self._pods.values() if p.name.startswith(f"{deployment}-")]:
+        for pod in self._owned(deployment):
             self._drop(pod.name)
         self._reconcile()
         return spec.generation

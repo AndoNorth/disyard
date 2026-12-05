@@ -1,0 +1,36 @@
+id: worker_crash_hard
+expected:
+  - a replacement attempt starts after the heartbeat timeout
+  - the job succeeds once
+observed:
+  - the measured peak was 301 MiB of the 512 MiB limit
+verdict: not_reachable
+invariants:
+  no_job_lost: true
+  no_job_doubled: false
+  outputs_per_attempt: true
+durations:
+  recovery_s: null
+  total_s: 187
+bound:
+  value_s: 115
+  inputs:
+    heartbeat_s:
+      value: 60
+      estimate: false
+      source: contracts/temporal/pools.yaml pools.simulate.heartbeat_s
+    backoff_s:
+      value: 10
+      estimate: true
+      source: first infrastructure backoff, in no contract key
+    pod_restart_s:
+      value: 45
+      estimate: true
+      source: pod restart and warm-up, an estimate
+  over: false
+trace_url: http://127.0.0.1:3000/explore
+dashboard_url: http://127.0.0.1:3000/d/dsy
+preset: ci
+host: desktop
+sha: 1d5c2cc0f3a96e5c0f6f6a4c9e1c2f3b4d5e6f70
+rehearsal: false

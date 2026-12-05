@@ -1,6 +1,6 @@
-"""The kubectl wrapper of the `Cluster` interface. Lane I replaces this stub."""
+"""The kubectl wrapper of the `Cluster` interface, not written yet."""
 
-_OWNER = "not implemented: KubeCluster is owned by lane I (issue I.1)"
+_OWNER = "not implemented: KubeCluster is owned by #1010"
 
 
 class KubeCluster:
