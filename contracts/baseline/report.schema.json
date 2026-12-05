@@ -1,0 +1,666 @@
+{
+  "$defs": {
+    "Against": {
+      "additionalProperties": false,
+      "properties": {
+        "host_class": {
+          "minLength": 1,
+          "title": "Host Class",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "baseline",
+            "failure",
+            "rehearsal"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "point": {
+          "minLength": 1,
+          "title": "Point",
+          "type": "string"
+        },
+        "preset": {
+          "enum": [
+            "ci",
+            "soak"
+          ],
+          "title": "Preset",
+          "type": "string"
+        },
+        "rehearsal": {
+          "title": "Rehearsal",
+          "type": "boolean"
+        },
+        "run_id": {
+          "minLength": 3,
+          "title": "Run Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id",
+        "point",
+        "kind",
+        "preset",
+        "host_class",
+        "rehearsal"
+      ],
+      "title": "Against",
+      "type": "object"
+    },
+    "Allocatable": {
+      "additionalProperties": false,
+      "properties": {
+        "cpu_millis": {
+          "minimum": 1,
+          "title": "Cpu Millis",
+          "type": "integer"
+        },
+        "memory_mib": {
+          "minimum": 1,
+          "title": "Memory Mib",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "cpu_millis",
+        "memory_mib"
+      ],
+      "title": "Allocatable",
+      "type": "object"
+    },
+    "Comparison": {
+      "additionalProperties": false,
+      "properties": {
+        "against": {
+          "$ref": "#/$defs/Against"
+        },
+        "deltas": {
+          "items": {
+            "$ref": "#/$defs/Delta"
+          },
+          "title": "Deltas",
+          "type": "array"
+        }
+      },
+      "required": [
+        "against",
+        "deltas"
+      ],
+      "title": "Comparison",
+      "type": "object"
+    },
+    "Config": {
+      "additionalProperties": false,
+      "properties": {
+        "caps": {
+          "additionalProperties": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "minProperties": 1,
+          "title": "Caps",
+          "type": "object"
+        },
+        "checkpoint_interval_s": {
+          "exclusiveMinimum": 0,
+          "title": "Checkpoint Interval S",
+          "type": "number"
+        },
+        "heartbeat_s": {
+          "exclusiveMinimum": 0,
+          "title": "Heartbeat S",
+          "type": "number"
+        },
+        "quotas": {
+          "additionalProperties": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "minProperties": 1,
+          "title": "Quotas",
+          "type": "object"
+        },
+        "slots": {
+          "additionalProperties": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "minProperties": 1,
+          "title": "Slots",
+          "type": "object"
+        }
+      },
+      "required": [
+        "slots",
+        "caps",
+        "quotas",
+        "heartbeat_s",
+        "checkpoint_interval_s"
+      ],
+      "title": "Config",
+      "type": "object"
+    },
+    "Delta": {
+      "additionalProperties": false,
+      "properties": {
+        "delta_pct": {
+          "title": "Delta Pct",
+          "type": "number"
+        },
+        "name": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "delta_pct"
+      ],
+      "title": "Delta",
+      "type": "object"
+    },
+    "FirstLimit": {
+      "additionalProperties": false,
+      "properties": {
+        "component": {
+          "minLength": 1,
+          "title": "Component",
+          "type": "string"
+        },
+        "signal": {
+          "enum": [
+            "throughput_stall",
+            "memory_stall",
+            "oom_killed",
+            "disk_full",
+            "timeout_storm"
+          ],
+          "title": "Signal",
+          "type": "string"
+        }
+      },
+      "required": [
+        "component",
+        "signal"
+      ],
+      "title": "FirstLimit",
+      "type": "object"
+    },
+    "Header": {
+      "additionalProperties": false,
+      "properties": {
+        "allocatable": {
+          "$ref": "#/$defs/Allocatable"
+        },
+        "cache_state": {
+          "enum": [
+            "cold",
+            "warm",
+            "mixed"
+          ],
+          "title": "Cache State",
+          "type": "string"
+        },
+        "config": {
+          "$ref": "#/$defs/Config"
+        },
+        "date": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "title": "Date",
+          "type": "string"
+        },
+        "git_sha": {
+          "pattern": "^[0-9a-f]{40}$",
+          "title": "Git Sha",
+          "type": "string"
+        },
+        "host": {
+          "$ref": "#/$defs/Host"
+        },
+        "host_class": {
+          "pattern": "^[a-z0-9][a-z0-9._-]*$",
+          "title": "Host Class",
+          "type": "string"
+        },
+        "point": {
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "title": "Point",
+          "type": "string"
+        },
+        "preset": {
+          "enum": [
+            "ci",
+            "soak"
+          ],
+          "title": "Preset",
+          "type": "string"
+        },
+        "quiet_check": {
+          "$ref": "#/$defs/QuietCheck"
+        },
+        "rehearsal": {
+          "title": "Rehearsal",
+          "type": "boolean"
+        },
+        "run_id": {
+          "pattern": "^[a-z0-9][a-z0-9._-]{2,}$",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "scenario": {
+          "$ref": "#/$defs/ScenarioRef"
+        },
+        "versions_hash": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Versions Hash",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id",
+        "date",
+        "point",
+        "git_sha",
+        "versions_hash",
+        "preset",
+        "host",
+        "host_class",
+        "allocatable",
+        "config",
+        "scenario",
+        "cache_state",
+        "quiet_check",
+        "rehearsal"
+      ],
+      "title": "Header",
+      "type": "object"
+    },
+    "Host": {
+      "additionalProperties": false,
+      "properties": {
+        "cores": {
+          "minimum": 1,
+          "title": "Cores",
+          "type": "integer"
+        },
+        "cpu_model": {
+          "minLength": 1,
+          "title": "Cpu Model",
+          "type": "string"
+        },
+        "kernel": {
+          "minLength": 1,
+          "title": "Kernel",
+          "type": "string"
+        },
+        "ram_mib": {
+          "minimum": 1,
+          "title": "Ram Mib",
+          "type": "integer"
+        },
+        "wsl": {
+          "title": "Wsl",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "cpu_model",
+        "cores",
+        "ram_mib",
+        "kernel",
+        "wsl"
+      ],
+      "title": "Host",
+      "type": "object"
+    },
+    "Invariants": {
+      "additionalProperties": false,
+      "properties": {
+        "caps_hold": {
+          "title": "Caps Hold",
+          "type": "boolean"
+        },
+        "no_job_doubled": {
+          "title": "No Job Doubled",
+          "type": "boolean"
+        },
+        "no_job_lost": {
+          "title": "No Job Lost",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "no_job_lost",
+        "no_job_doubled",
+        "caps_hold"
+      ],
+      "title": "Invariants",
+      "type": "object"
+    },
+    "Measurement": {
+      "additionalProperties": false,
+      "properties": {
+        "max": {
+          "title": "Max",
+          "type": "number"
+        },
+        "mean": {
+          "title": "Mean",
+          "type": "number"
+        },
+        "min": {
+          "title": "Min",
+          "type": "number"
+        },
+        "n": {
+          "minimum": 1,
+          "title": "N",
+          "type": "integer"
+        },
+        "name": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Name",
+          "type": "string"
+        },
+        "p50": {
+          "title": "P50",
+          "type": "number"
+        },
+        "p90": {
+          "title": "P90",
+          "type": "number"
+        },
+        "p99": {
+          "title": "P99",
+          "type": "number"
+        },
+        "query": {
+          "minLength": 1,
+          "title": "Query",
+          "type": "string"
+        },
+        "stdev": {
+          "minimum": 0,
+          "title": "Stdev",
+          "type": "number"
+        },
+        "unit": {
+          "minLength": 1,
+          "title": "Unit",
+          "type": "string"
+        },
+        "warmup_discarded": {
+          "minimum": 0,
+          "title": "Warmup Discarded",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "unit",
+        "n",
+        "warmup_discarded",
+        "min",
+        "p50",
+        "p90",
+        "p99",
+        "max",
+        "mean",
+        "stdev",
+        "query"
+      ],
+      "title": "Measurement",
+      "type": "object"
+    },
+    "QuietCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "findings": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Findings",
+          "type": "array"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "passed",
+        "findings"
+      ],
+      "title": "QuietCheck",
+      "type": "object"
+    },
+    "Repeats": {
+      "additionalProperties": false,
+      "properties": {
+        "median_run": {
+          "minimum": 1,
+          "title": "Median Run",
+          "type": "integer"
+        },
+        "noisy": {
+          "title": "Noisy",
+          "type": "boolean"
+        },
+        "runs": {
+          "minimum": 1,
+          "title": "Runs",
+          "type": "integer"
+        },
+        "spread_pct": {
+          "minimum": 0,
+          "title": "Spread Pct",
+          "type": "number"
+        }
+      },
+      "required": [
+        "runs",
+        "median_run",
+        "spread_pct",
+        "noisy"
+      ],
+      "title": "Repeats",
+      "type": "object"
+    },
+    "Row": {
+      "additionalProperties": false,
+      "properties": {
+        "first_limit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FirstLimit"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "jobs_per_s": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Jobs Per S"
+        },
+        "peak_disk_mib": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Peak Disk Mib"
+        },
+        "peak_memory_mib": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Peak Memory Mib"
+        },
+        "reason": {
+          "default": null,
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        },
+        "result": {
+          "enum": [
+            "completed",
+            "stalled",
+            "stopped",
+            "aborted",
+            "not_run"
+          ],
+          "title": "Result",
+          "type": "string"
+        },
+        "variant": {
+          "minLength": 1,
+          "title": "Variant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "variant",
+        "result",
+        "jobs_per_s",
+        "peak_memory_mib",
+        "peak_disk_mib",
+        "first_limit"
+      ],
+      "title": "Row",
+      "type": "object"
+    },
+    "ScenarioRef": {
+      "additionalProperties": false,
+      "properties": {
+        "hash": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Hash",
+          "type": "string"
+        },
+        "seeds": {
+          "items": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "minItems": 1,
+          "title": "Seeds",
+          "type": "array"
+        }
+      },
+      "required": [
+        "hash",
+        "seeds"
+      ],
+      "title": "ScenarioRef",
+      "type": "object"
+    }
+  },
+  "$id": "urn:dsy:schema:baseline:report:1.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "comparison": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Comparison"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "flags": {
+      "items": {
+        "enum": [
+          "memory_pressure",
+          "shared_daemon",
+          "cpu_throttled",
+          "cpu_oversubscribed",
+          "single_run",
+          "slots_drifted"
+        ],
+        "type": "string"
+      },
+      "title": "Flags",
+      "type": "array",
+      "uniqueItems": true
+    },
+    "header": {
+      "$ref": "#/$defs/Header"
+    },
+    "invariants": {
+      "$ref": "#/$defs/Invariants"
+    },
+    "kind": {
+      "enum": [
+        "baseline",
+        "failure",
+        "rehearsal"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "measurements": {
+      "items": {
+        "$ref": "#/$defs/Measurement"
+      },
+      "title": "Measurements",
+      "type": "array"
+    },
+    "repeats": {
+      "$ref": "#/$defs/Repeats"
+    },
+    "rows": {
+      "items": {
+        "$ref": "#/$defs/Row"
+      },
+      "title": "Rows",
+      "type": "array"
+    },
+    "schema": {
+      "const": "urn:dsy:schema:baseline:report:1.0",
+      "default": "urn:dsy:schema:baseline:report:1.0",
+      "title": "Schema",
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema",
+    "kind",
+    "header",
+    "measurements",
+    "repeats",
+    "flags",
+    "comparison",
+    "rows",
+    "invariants"
+  ],
+  "title": "Characterization report",
+  "type": "object"
+}

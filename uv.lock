@@ -17,6 +17,7 @@ members = [
     "dsy-artifactindex",
     "dsy-artifactreaper",
     "dsy-broker",
+    "dsy-characterize",
     "dsy-clusterkit",
     "dsy-compat",
     "dsy-compile",
@@ -212,6 +213,7 @@ dev = [
     { name = "dsy-artifactindex" },
     { name = "dsy-artifactreaper" },
     { name = "dsy-broker" },
+    { name = "dsy-characterize" },
     { name = "dsy-clusterkit" },
     { name = "dsy-compat" },
     { name = "dsy-compile" },
@@ -260,6 +262,7 @@ dev = [
     { name = "dsy-artifactindex", editable = "packages/artifactindex" },
     { name = "dsy-artifactreaper", editable = "packages/artifactreaper" },
     { name = "dsy-broker", editable = "packages/broker" },
+    { name = "dsy-characterize", editable = "packages/characterize" },
     { name = "dsy-clusterkit", editable = "packages/clusterkit" },
     { name = "dsy-compat", editable = "packages/compat" },
     { name = "dsy-compile", editable = "packages/compile" },
@@ -510,6 +513,23 @@ requires-dist = [
     { name = "pyyaml" },
 ]
 provides-extras = ["test"]
+
+[[package]]
+name = "dsy-characterize"
+version = "0.0.0"
+source = { editable = "packages/characterize" }
+dependencies = [
+    { name = "jsonschema" },
+    { name = "pydantic" },
+    { name = "pyyaml" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "jsonschema" },
+    { name = "pydantic" },
+    { name = "pyyaml" },
+]
 
 [[package]]
 name = "dsy-clusterkit"

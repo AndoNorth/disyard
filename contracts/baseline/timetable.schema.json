@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:dsy:schema:baseline:timetable:1.0",
+  "title": "Soak disruption timetable",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "run",
+    "entries"
+  ],
+  "properties": {
+    "schema": {
+      "const": "urn:dsy:schema:baseline:timetable:1.0"
+    },
+    "run": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "length_s",
+        "rehearsal",
+        "max_load_window"
+      ],
+      "properties": {
+        "length_s": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "rehearsal": {
+          "type": "boolean"
+        },
+        "max_load_window": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "start_s",
+                "end_s"
+              ],
+              "properties": {
+                "start_s": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "end_s": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "at_s",
+          "scenario",
+          "seed",
+          "ends_at_s"
+        ],
+        "properties": {
+          "at_s": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "scenario": {
+            "type": "string",
+            "pattern": "^[a-z_][a-z0-9_]*$"
+          },
+          "seed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "ends_at_s": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    }
+  }
+}

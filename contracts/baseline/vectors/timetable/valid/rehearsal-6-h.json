@@ -1,0 +1,28 @@
+{
+  "schema": "urn:dsy:schema:baseline:timetable:1.0",
+  "run": {
+    "length_s": 21600,
+    "rehearsal": true,
+    "max_load_window": null
+  },
+  "entries": [
+    {
+      "at_s": 2160,
+      "scenario": "worker_crash_hard",
+      "seed": 3,
+      "ends_at_s": 2460
+    },
+    {
+      "at_s": 7600,
+      "scenario": "scheduler_restart",
+      "seed": 4,
+      "ends_at_s": 8000
+    },
+    {
+      "at_s": 13000,
+      "scenario": "broker_restart",
+      "seed": 5,
+      "ends_at_s": 13600
+    }
+  ]
+}

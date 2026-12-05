@@ -20,6 +20,8 @@ LOCKED = [
     ["scripts/tilt/run.sh", "soak"],
     ["scripts/cluster/canary.sh", "cpu"],
     ["scripts/failures.sh"],
+    ["scripts/characterize.sh"],
+    ["scripts/soak.sh"],
 ]
 
 

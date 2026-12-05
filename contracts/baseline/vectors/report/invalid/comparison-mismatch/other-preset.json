@@ -1,0 +1,114 @@
+{
+  "schema": "urn:dsy:schema:baseline:report:1.0",
+  "kind": "baseline",
+  "header": {
+    "run_id": "2026-12-05-soak-80761b68-throughput",
+    "date": "2026-12-05",
+    "point": "throughput",
+    "git_sha": "80761b68a23250123bae0ec238e1f0d6ea08afbc",
+    "versions_hash": "e0d2947313f028133c6033acda7610866e587733b28a9b48f77792f335452b00",
+    "preset": "soak",
+    "host": {
+      "cpu_model": "x86-64 desktop, 8 logical CPUs",
+      "cores": 8,
+      "ram_mib": 19968,
+      "kernel": "6.6.87.2-microsoft-standard-WSL2",
+      "wsl": true
+    },
+    "host_class": "wsl-8c-19g",
+    "allocatable": {
+      "cpu_millis": 8000,
+      "memory_mib": 15104
+    },
+    "config": {
+      "slots": {
+        "simulate": 2,
+        "compile": 2,
+        "aggregate": 1
+      },
+      "caps": {
+        "open": 2000,
+        "global": 1000,
+        "short": 1000,
+        "long": 100
+      },
+      "quotas": {
+        "steady": 400,
+        "flood": 1000,
+        "long": 100
+      },
+      "heartbeat_s": 60,
+      "checkpoint_interval_s": 600
+    },
+    "scenario": {
+      "hash": "be76b2374907f35d67de3ef921d38db484c81ae8f2317b3f189350a2764be91e",
+      "seeds": [
+        1,
+        2,
+        3
+      ]
+    },
+    "cache_state": "warm",
+    "quiet_check": {
+      "passed": true,
+      "findings": []
+    },
+    "rehearsal": false
+  },
+  "measurements": [
+    {
+      "name": "end_to_end_s",
+      "unit": "s",
+      "n": 2000,
+      "warmup_discarded": 50,
+      "min": 4.1,
+      "p50": 9.8,
+      "p90": 15.2,
+      "p99": 21.7,
+      "max": 24.3,
+      "mean": 10.6,
+      "stdev": 3.4,
+      "query": "ledger:end_to_end"
+    },
+    {
+      "name": "admission_wait_s",
+      "unit": "s",
+      "n": 2000,
+      "warmup_discarded": 50,
+      "min": 0.01,
+      "p50": 0.4,
+      "p90": 1.9,
+      "p99": 3.2,
+      "max": 3.6,
+      "mean": 0.7,
+      "stdev": 0.8,
+      "query": "histogram_quantile(0.99, sum by (le) (rate(dsy_admission_wait_seconds_bucket[5m])))"
+    }
+  ],
+  "repeats": {
+    "runs": 3,
+    "median_run": 2,
+    "spread_pct": 4.0,
+    "noisy": false
+  },
+  "flags": [
+    "cpu_oversubscribed"
+  ],
+  "comparison": {
+    "against": {
+      "run_id": "2026-11-28-ci-1d5c2cc0-throughput",
+      "point": "throughput",
+      "kind": "baseline",
+      "preset": "ci",
+      "host_class": "wsl-8c-19g",
+      "rehearsal": false
+    },
+    "deltas": []
+  },
+  "rows": [],
+  "invariants": {
+    "no_job_lost": true,
+    "no_job_doubled": true,
+    "caps_hold": true
+  }
+}

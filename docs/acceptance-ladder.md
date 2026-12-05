@@ -20,7 +20,7 @@ The cluster rules are in the [operator runbook](runbooks/operator.md).
 | 5 Failure and recovery | The guarantees hold under injected failures | Epics #15 and #18, with the [failure drills](runbooks/drills/README.md) for the observable half | On demand | The drills and #15's scripts | drills delivered |
 | 6 Load | Behaviour at saturation: caps hold, no job is lost or duplicated | #14 provides the tool and #16 owns the runs | Before the soak, on a host sized for it | `just load-test`, hours, see the [load test runbook](runbooks/load-test.md) | tool delivered by #14, the runs are #16's |
 | 7 Performance | Numbers: throughput, latency, compile cost | #16 | On demand | `just characterize`, hours | not delivered, exits 3 |
-| 8 Soak | Durability and correctness over days | #16 | A weekend run | Days | not delivered |
+| 8 Soak | Durability and correctness over days | #16 | A weekend run | `just soak`, days, a stub until #16 lane Q builds it | not delivered |
 
 Each budget is enforced by a timer in the recipe, so a slow level fails loudly and is not skipped.
 A time in the levels table is a budget, and a measured one is in [Tiers](#tiers) and [Measured](#measured).
@@ -42,9 +42,10 @@ A tier name is the `--tier <name>` flag of `scripts/test.sh` and `scripts/itest.
 | `cluster` | 9 | `scripts/test.sh --tier cluster`, and each skips unless its environment variable is set | none |
 | `slow` | 7 | `scripts/test.sh --tier slow` | 1 |
 | `failure` | 0 | `just failures` | 5 |
+| `characterize` | 0 | `just characterize` | 7 |
 
 The counts are `--collect-only` totals on the commit of the run below, out of 4,913 collected, and they move with every test added.
-A marker that must be asked for (`isolated`, `cluster`, `failure`, `slow`, `e2e`) is deselected from every other tier, so a deselected test is counted in the pytest summary line.
+A marker that must be asked for (`isolated`, `cluster`, `failure`, `characterize`, `slow`, `e2e`) is deselected from every other tier, so a deselected test is counted in the pytest summary line.
 
 The measured times are from [CI run 46204122957](https://github.com/AndoNorth/disyard/actions/runs/46204122957) on `main`, taken from the JUnit reports of its six `test` jobs on 4-core hosted runners.
 The shards run in parallel, so the wall time of `ci` is the slowest job.

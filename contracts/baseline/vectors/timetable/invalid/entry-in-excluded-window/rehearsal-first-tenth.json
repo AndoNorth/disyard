@@ -1,0 +1,16 @@
+{
+  "schema": "urn:dsy:schema:baseline:timetable:1.0",
+  "run": {
+    "length_s": 21600,
+    "rehearsal": true,
+    "max_load_window": null
+  },
+  "entries": [
+    {
+      "at_s": 1800,
+      "scenario": "worker_crash_hard",
+      "seed": 3,
+      "ends_at_s": 2100
+    }
+  ]
+}
