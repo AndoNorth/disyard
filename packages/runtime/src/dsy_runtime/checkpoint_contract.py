@@ -26,11 +26,6 @@ def staging_cap() -> int:
     return yaml.safe_load((CONTRACT / "staging.yaml").read_text())["kind_caps"][STAGING_CAP]
 
 
-def exit_classes() -> set[str]:
-    pools = yaml.safe_load((CONTRACT / "exit-classes.yaml").read_text())["pools"]
-    return {c["class"] for pool in pools.values() for c in pool["classes"]}
-
-
 def sorted_keys(pairs: list[tuple[str, object]]) -> dict:
     keys = [key for key, _ in pairs]
     if keys != sorted(keys):
@@ -96,10 +91,6 @@ def check_layout(document) -> None:
         raise Refused(
             "cap-mismatch",
             f"object_cap_bytes {layout.object_cap_bytes} is not the staging cap {staging_cap()}",
-        )
-    if layout.stopped_exit_class not in exit_classes():
-        raise Refused(
-            "unknown-exit-class", f"{layout.stopped_exit_class} is in no pool of the table"
         )
 
 

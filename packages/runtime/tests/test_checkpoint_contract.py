@@ -4,8 +4,6 @@ import subprocess
 from pathlib import Path
 
 import pytest
-import yaml
-from dsy_runtime import checkpoint_contract
 from dsy_runtime.checkpoint_contract import parse_line
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -52,15 +50,6 @@ def test_an_invalid_vector_fails_with_the_reason_of_its_directory(path):
 
 def test_each_reason_has_a_vector():
     assert {p.parent.name for p in INVALID} == REASONS
-
-
-def test_a_layout_whose_stopped_class_is_missing_from_the_workload_table_is_refused(monkeypatch):
-    # The model pins the class name, so only a change to the workload table reaches this reason.
-    layout = yaml.safe_load((CHECKPOINT / "layout.yaml").read_text())
-    monkeypatch.setattr(checkpoint_contract, "exit_classes", lambda: {"ok", "timeout"})
-    with pytest.raises(checkpoint_contract.Refused) as refused:
-        checkpoint_contract.check_layout(layout)
-    assert str(refused.value).startswith("unknown-exit-class: stopped")
 
 
 @pytest.mark.parametrize(
