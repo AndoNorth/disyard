@@ -1,9 +1,9 @@
 """Typed model of the report formats of contracts/baseline.
 
 The schemas are hand-written and the model is hand-written beside them, so a test reads every
-valid vector through the model and back and fails when either side drifts. The rules between
-fields (the noise rule, the comparison rule, the direction of a bound) stay in the contract's
-loader, which a writer runs on what it produced.
+valid report and soak vector through the model and back and fails when either side drifts.
+The rules between fields (the noise rule, the comparison rule, the direction of a bound) stay in
+the contract's loader, which a writer runs on what it produced.
 """
 
 from typing import Any, Literal
