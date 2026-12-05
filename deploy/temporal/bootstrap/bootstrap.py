@@ -7,7 +7,9 @@ changes, and `check` exits 1 when the server differs.
 
 import asyncio
 import dataclasses
+import os
 import sys
+import traceback
 from collections.abc import Awaitable, Callable
 from datetime import timedelta
 
@@ -171,4 +173,14 @@ if __name__ == "__main__":
     if len(sys.argv) != 3 or sys.argv[1] not in ("apply", "check"):
         print("usage: bootstrap.py apply|check ADDRESS", file=sys.stderr)
         sys.exit(2)
-    sys.exit(asyncio.run(main(*sys.argv[1:])))
+    try:
+        code = asyncio.run(main(*sys.argv[1:]))
+    except BaseException:
+        traceback.print_exc()
+        code = 1
+    # The interpreter's teardown drops temporalio's runtime, which waits for its blocking threads,
+    # and one handing a late result back to the event loop parks for good once it asks for the GIL
+    # there. Nothing is left to tear down once the result has printed, so the process ends here.
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(code)
