@@ -4,6 +4,7 @@ the job's status samples, its stored objects or the dead-letter count."""
 import os
 import signal
 
+import pytest
 from dsy_acceptance import smoke
 
 
@@ -127,7 +128,20 @@ def test_job_submit_refused_cancels_nothing(healthy, canned, capsys, monkeypatch
     assert code == 1
 
 
-def test_job_sigint_while_it_runs(healthy, canned, capsys):
+@pytest.fixture
+def interruptible():
+    """SIGINT raises KeyboardInterrupt here as it does in the driver, whose timer resets SIGINT to
+    its default, even when this process started with SIGINT ignored, as a background job of a
+    non-interactive shell does: Python keeps an inherited SIG_IGN."""
+    previous = signal.signal(signal.SIGINT, signal.default_int_handler)
+    yield
+    signal.signal(signal.SIGINT, previous)
+
+
+def test_job_sigint_while_it_runs(healthy, canned, capsys, interruptible):
+    """The budget as packages/acceptance/README.md gives it: the timer's SIGINT ends the run with
+    the FAIL budget row and the count line, after the submitted batch is cancelled."""
+
     def interrupted() -> dict:
         os.kill(os.getpid(), signal.SIGINT)
         return canned.RUNNING
