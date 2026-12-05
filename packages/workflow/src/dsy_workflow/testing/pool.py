@@ -95,7 +95,16 @@ class Zombie:
     after_s: float
 
 
-Outcome = Succeed | Fail | Interruptible | Slow | Hang | Die | Zombie
+@dataclass(frozen=True)
+class Segmented:
+    """Runs a task of `seconds` of simulated run time in segments of the task input's `segment_s`:
+    each segment that does not reach the end uploads one checkpoint and ends as `stopped`, the next
+    one starts from the checkpoint it names, and the one that reaches the end succeeds."""
+
+    seconds: int
+
+
+Outcome = Succeed | Fail | Interruptible | Slow | Hang | Die | Zombie | Segmented
 
 
 @cache
@@ -148,6 +157,8 @@ class FakePool:
         self.slots = slots
         self.calls: list[TaskInput] = []
         self.zombies: list[TaskInput] = []
+        # The simulated run time behind each checkpoint a Segmented task wrote, by its uri.
+        self.progress: dict[str, int] = {}
         self._worker: Worker | None = None
 
     async def __aenter__(self) -> "FakePool":
@@ -266,6 +277,15 @@ class FakePool:
                     final = await self._checkpoint(task, sequence)
                     await self._fail(task, "operator_interrupt", started_at, False, final)
                 return await self._succeed(task, started_at)
+            case Segmented(seconds):
+                resume = task.request.data.get("resume_checkpoint")
+                done = self.progress[resume["uri"]] if resume else 0
+                done += task.segment_s
+                if done >= seconds:
+                    return await self._succeed(task, started_at)
+                reference = await self._checkpoint(task, 1)
+                self.progress[reference.uri] = done
+                await self._fail(task, "stopped", started_at, False, reference)
             case Slow(seconds):
                 end = asyncio.get_running_loop().time() + seconds
                 while asyncio.get_running_loop().time() < end:
