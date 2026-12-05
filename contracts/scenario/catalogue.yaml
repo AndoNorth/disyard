@@ -307,10 +307,12 @@ entries:
       observe: temporal
       state: an attempt of the memory_kill task is running on the pod that reads the doubled slot
     expected:
-      - the child exits 137 and the attempt ends typed oom_killed at once
+      - the kernel kills only the child, with SIGKILL (exit 137, which the attempt message gives as -9), and the
+        attempt ends typed oom_killed at once
       - no heartbeat_timeout
       - the worker pod keeps its UID and restart count
-      - the job parks after the retries because each pool has one memory class
+      - two oom_killed attempts in a row end each task because each pool has one memory class, and the job fails,
+        or pauses when the task checkpoints
     invariants:
       - no_job_lost
       - no_job_doubled
