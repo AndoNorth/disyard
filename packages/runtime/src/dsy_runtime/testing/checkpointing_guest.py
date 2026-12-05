@@ -21,6 +21,9 @@ from ..checkpoint_models import STOP_MARKER, TEMP_SUFFIX
 OBJECT = "checkpoint.bin"
 FORMAT_VERSION = 1
 STEP_S = 0.002
+# A run that the worker stops needs seconds between the checkpoint line and the end of the work,
+# so a loaded machine still creates the marker before the guest finishes.
+STOPPED_RUN_STEP_S = 0.05
 
 
 @dataclass(frozen=True)
@@ -90,6 +93,7 @@ class FakeCheckpointingGuest:
         command = [
             sys.executable, "-m", __name__,
             "--ckpt", str(ckpt), "--interval", str(interval_s), "--total", str(self.total),
+            "--step-s", str(STEP_S if stop_after_lines is None else STOPPED_RUN_STEP_S),
         ]  # fmt: skip
         if resume is not None:
             command += ["--resume", str(resume)]
