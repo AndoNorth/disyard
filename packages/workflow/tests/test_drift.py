@@ -91,7 +91,7 @@ def test_generation_rewrites_a_drifted_file(tmp_path):
 
 def vectors_with_workloads(root=ROOT):
     """Each simulate params of the activity vectors, with the workload it names."""
-    for path in sorted((root / "contracts/activity/vectors/task-input").glob("*/*.json")):
+    for path in sorted((root / "contracts/activity/vectors/task-input").rglob("*.json")):
         params = json.loads(path.read_text()).get("params", {})
         if "workload" in params:
             yield path, params["workload"]
