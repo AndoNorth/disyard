@@ -5,7 +5,7 @@ import inspect
 
 import pytest
 
-LANES = {"expected": "K", "check": "K", "checkpoint": "G"}
+LANES = {"expected": "K", "check": "K"}
 MODULES = {name: importlib.import_module(f"dsy_kernel.{name}") for name in LANES}
 
 

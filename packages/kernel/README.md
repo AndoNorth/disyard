@@ -7,6 +7,7 @@ The format it follows is pinned in `contracts/workload/README.md`.
 
 `format` holds the value formats and the document rules of `dsy.sim.v1`, and the contract loader of `dsy_runtime` calls it for `results.xml`.
 `expected` holds the blocks and digest a workload must write, and `python -m dsy_kernel.check results|summary` checks a result or an aggregate summary against them.
+`checkpoint` holds the guest side of `contracts/checkpoint`: the atomic write and its line, the `/resume` read and the stop marker poll.
 No module has a stub, so every `STUBBED` is empty, and `tests/test_stubs.py` fails on a name that raises the stub error without being listed there.
 
 ## Standard library only
