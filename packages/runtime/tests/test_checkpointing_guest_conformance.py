@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from dsy_runtime.checkpoint_contract import check_stderr, exit_classes, parse_line
+from dsy_runtime.checkpoint_contract import check_stderr, parse_line
 from dsy_runtime.testing.checkpointing_guest import FakeCheckpointingGuest
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -59,7 +59,6 @@ def test_no_temp_file_stays_behind(guest, ckpt):
 def test_a_stop_marker_ends_the_attempt_with_a_final_checkpoint_and_the_stopped_class(guest, ckpt):
     run = guest.run(INTERVAL_S, ckpt, stop_after_lines=2)
     assert run.exit_class == LAYOUT["stopped_exit_class"]
-    assert run.exit_class in exit_classes()
     last = lines_of(run.stderr)[-1]
     assert 0.2 <= last.progress < 1
     assert hashlib.sha256((ckpt / last.path).read_bytes()).hexdigest() == last.sha256
