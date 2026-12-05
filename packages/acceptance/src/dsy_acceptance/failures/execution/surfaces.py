@@ -16,7 +16,7 @@ from dsy_workflow.harness.cluster import TERMINAL, make_deployed_current
 from temporalio.api.enums.v1 import PendingActivityState, TimeoutType
 from temporalio.service import RPCError
 
-from ...clients import api, postgres, temporal
+from ...clients import api, observability, postgres, temporal
 from ...e2e import CONTEXT, CONTROL_API, DISPATCH, TENANT
 from ...fixtures import bundles
 from ...smoke import forwarded
@@ -25,6 +25,7 @@ CALL_S = 30.0
 SIMULATE = "app.kubernetes.io/name=simulate-worker"
 SIMULATE_DEPLOYMENT = f"{WORKERS}/simulate-worker"
 SIM = "sim"
+OBS = "dsy-obs"
 RESULTS_BUCKET = "dsy-results"
 READ_ROLE = "export"
 
@@ -65,6 +66,7 @@ class Surfaces:
     conn: object
     objects: str
     cluster: KubeCluster
+    prometheus: str
     jobs: list[Job] = field(default_factory=list)
 
     def submit(self, seconds: int, seed: int = 1) -> Job:
@@ -84,6 +86,47 @@ class Surfaces:
         job = Job(job_id, key, row, row.tenant if row else TENANT)
         self.jobs.append(job)
         return job
+
+    def submit_many(self, seconds: int, count: int) -> list[Job]:
+        """Submits `count` jobs of one template in one batch, in index order, and returns the
+        accepted ones in that order."""
+        source = self.api.upload_source(bundles.variant("failures-execution"))
+        simulate = {
+            "workload": "fault",
+            "seed": 0,
+            "args": {"mode": "slow_start", "seconds": seconds},
+        }
+        key = api.batch_key("failx")
+        lines = api.batch(key, api.template(source, simulate), count)
+        answers = api.stream(self.api.url(self.api.dispatch, "batches"), lines, 300.0)
+        jobs = []
+        for answer in answers:
+            if answer.get("outcome") == "accepted":
+                row = postgres.job(self.conn, answer["job_id"])
+                jobs.append(Job(answer["job_id"], key, row, row.tenant))
+        self.jobs.extend(jobs)
+        return jobs
+
+    def prom_sum(self, expr: str) -> float:
+        """The sum of the series of a PromQL expression, 0 while it has none."""
+        return sum(float(i["value"][1]) for i in observability.prom(self.prometheus, expr))
+
+    def place_attempts(self, job: Job) -> list[tuple[str, int]]:
+        """Each `place` local activity of the job's history as (task, attempt of its last run): a
+        local activity is recorded as a marker once it ends, and its attempt is the number of calls
+        the placement service was asked."""
+        history = self.loop.run_until_complete(temporal.history(self.workflows, job.job_id))
+        found = []
+        for event in history:
+            if not event.HasField("marker_recorded_event_attributes"):
+                continue
+            details = event.marker_recorded_event_attributes.details
+            if "data" not in details:
+                continue
+            data = json.loads(details["data"].payloads[0].data)
+            if data.get("activity_type") == "place":
+                found.append((str(data.get("activity_id")), int(data.get("attempt", 1))))
+        return found
 
     def cancel_all(self) -> None:
         """Cancels every batch this run submitted, so a late job does not hold the pools after the
@@ -170,6 +213,24 @@ class Surfaces:
             if task_id == task
         ]
 
+    def sim_queue_times(self, job: Job) -> tuple[int, int] | None:
+        """When Temporal scheduled the simulate task's first activity and when a worker started it,
+        in Unix nanoseconds, or None while it has not started."""
+        history = self.loop.run_until_complete(temporal.history(self.workflows, job.job_id))
+        scheduled = {}
+        for event in history:
+            if event.HasField("activity_task_scheduled_event_attributes"):
+                a = event.activity_task_scheduled_event_attributes
+                if a.activity_type.name == "run_task":
+                    request = json.loads(a.input.payloads[0].data)["request"]
+                    if request["taskid"] == SIM:
+                        scheduled.setdefault(event.event_id, event.event_time.ToNanoseconds())
+            elif event.HasField("activity_task_started_event_attributes"):
+                sid = event.activity_task_started_event_attributes.scheduled_event_id
+                if sid in scheduled:
+                    return scheduled[sid], event.event_time.ToNanoseconds()
+        return None
+
     def objects_of(self, job: Job, task: str = SIM) -> list[str]:
         """The keys under the job's results for the task, over every attempt."""
         row = job.row
@@ -205,11 +266,14 @@ def live() -> Iterator[Surfaces]:
         database = stack.enter_context(forwarded(INFRA, "pod/appdb-0", 5432))
         objects = stack.enter_context(forwarded(INFRA, "svc/objectstore", 8333))
         server = stack.enter_context(forwarded(INFRA, "svc/temporal-frontend", 7233))
+        metrics = stack.enter_context(forwarded(OBS, "svc/prometheus", 9090))
         conn = stack.enter_context(postgres.connect(database))
         workflows = loop.run_until_complete(temporal.connect(server))
         # A first deploy has no current build, and a job then goes to no worker.
         loop.run_until_complete(make_deployed_current(workflows, CONTEXT))
-        surfaces = Surfaces(client, loop, workflows, conn, f"http://{objects}", KubeCluster())
+        surfaces = Surfaces(
+            client, loop, workflows, conn, f"http://{objects}", KubeCluster(), f"http://{metrics}"
+        )
         try:
             yield surfaces
         finally:
