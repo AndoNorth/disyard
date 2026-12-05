@@ -298,15 +298,18 @@ entries:
     scenario: insufficient_memory
     issue: X.3
     injection:
-      tool: fixture
-      target: a memory_kill task of the workloads fault modes
-      action: pass the memory limit
+      tool: kubectl
+      target: the simulate pool worker deployment
+      action: before the job, set DSY_SLOT_MEMORY_MIB to twice the container memory limit, a sizing fault that lifts
+        the guest cap above what the container holds, then run a memory_kill task holding the limit; restore the
+        downward API value after the job ends
     trigger:
       observe: temporal
-      state: an attempt of the memory_kill task is running
+      state: an attempt of the memory_kill task is running on the pod that reads the doubled slot
     expected:
       - the child exits 137 and the attempt ends typed oom_killed at once
       - no heartbeat_timeout
+      - the worker pod keeps its UID and restart count
       - the job parks after the retries because each pool has one memory class
     invariants:
       - no_job_lost
