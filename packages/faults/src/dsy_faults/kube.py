@@ -7,13 +7,14 @@ before it runs a command, and the context is always `kind-<cluster>`, never the 
 import json
 from datetime import UTC, datetime
 
+from .alerts import Reading, forwarded, read_alerts
+from .annotate import Annotator
 from .cluster import Alert, Observation, Pod, State
 from .docker import DockerCluster, Runner, require_lock, require_started, run
 from .errors import FaultsError, NotFound
 from .wait import wait_for as _wait_for
 
 RESTARTED_AT = "kubectl.kubernetes.io/restartedAt"
-_UNWRITTEN = "not implemented: owned by #1011"
 
 
 def _pod(item: dict) -> Pod:
@@ -40,12 +41,15 @@ class KubeCluster:
         runner: Runner = run,
         nodes: DockerCluster | None = None,
         poll_s: float = 1.0,
+        annotator: Annotator | None = None,
     ):
         self.cluster = cluster
         self.context = f"kind-{cluster}"
         self._run = runner
         self._nodes = nodes or DockerCluster(cluster, runner)
         self._poll_s = poll_s
+        self._annotator = annotator or Annotator()
+        self.alert_cause: str | None = None
 
     def _kubectl(self, *args: str) -> str:
         require_lock()
@@ -113,7 +117,14 @@ class KubeCluster:
         return _wait_for(state, deadline_s, self._poll_s)
 
     def alerts(self) -> list[Alert]:
-        raise NotImplementedError(_UNWRITTEN)
+        """The firing alerts, or none with the reason in `alert_cause` when Prometheus is down."""
+        try:
+            with forwarded(self.context, "dsy-obs", "svc/prometheus", 9090) as address:
+                reading = read_alerts(address)
+        except OSError as error:
+            reading = Reading([], str(error))
+        self.alert_cause = reading.cause
+        return reading.alerts
 
     def annotate(self, text: str) -> None:
-        raise NotImplementedError(_UNWRITTEN)
+        self._annotator.post(text, [])
