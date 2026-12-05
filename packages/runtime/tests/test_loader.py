@@ -199,7 +199,15 @@ def test_the_exit_classes_and_native_codes_are_those_of_the_spec():
     }
     assert codes == {
         "simulate": dict.fromkeys(
-            ["ok", "timeout", "guest_memory_cap", "guest_failed", "host_error", "oom_killed"]
+            [
+                "ok",
+                "stopped",
+                "timeout",
+                "guest_memory_cap",
+                "guest_failed",
+                "host_error",
+                "oom_killed",
+            ]
         ),
         "compile": {
             "compile_failed": 3,

@@ -6,13 +6,14 @@ Pure functions with no Temporal import, over the state map of `dsy_workflow.read
 from dataclasses import dataclass
 from typing import Literal
 
+from dsy_events.models import PAUSE_REASONS
 from dsy_jobdoc.plan_models import Plan
 
 from .models import REASON_MAX, TaskState
 from .ready import ACTIVE, DONE, States
 
 JobStatus = Literal["succeeded", "partial", "failed", "cancelled", "terminated", "paused"]
-PauseReason = Literal["operator", "retries-exhausted", "resume-compile-failed"]
+PauseReason = Literal[*PAUSE_REASONS]
 Stop = Literal["pause", "cancel", "terminate"]
 
 

@@ -3,7 +3,7 @@
   "data": {
     "checkpoint": {
       "kind": "checkpoint",
-      "name": "state.bin",
+      "name": "checkpoint.json",
       "producer": {
         "attempt": "r0a1",
         "job": "3a9617fa-df7c-5760-a644-42d559e0f433",
@@ -11,7 +11,7 @@
       },
       "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
       "size": 4096,
-      "uri": "s3://dsy-checkpoints/acme/b/j/7/sim/r0a1/0/state.bin"
+      "uri": "s3://dsy-checkpoints/acme/b/j/7/sim/r0a1/0/checkpoint.json"
     },
     "sequence": 2
   },

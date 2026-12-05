@@ -162,13 +162,29 @@
           "title": "Job Status",
           "type": "string"
         },
+        "last_refusal": {
+          "anyOf": [
+            {
+              "const": "CHECKPOINT_FORMAT_UNREADABLE",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The code of contracts/api/reasons.yaml of the last resume the workflow refused, kept until the next resume is accepted.",
+          "title": "Last Refusal"
+        },
         "pause_reason": {
           "anyOf": [
             {
               "enum": [
                 "operator",
                 "retries-exhausted",
-                "resume-compile-failed"
+                "resume-compile-failed",
+                "checkpoint-format-unreadable",
+                "checkpoint-lost"
               ],
               "type": "string"
             },
@@ -176,6 +192,7 @@
               "type": "null"
             }
           ],
+          "description": "The reason of the job.paused event, set exactly when the job is paused.",
           "title": "Pause Reason"
         },
         "resume_counter": {

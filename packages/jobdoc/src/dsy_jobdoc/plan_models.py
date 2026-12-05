@@ -8,7 +8,7 @@ values of one job.
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, model_validator
 
 from .models import (
     AggregateParams,
@@ -47,7 +47,20 @@ class CompilePlanTask(_PlanTask):
 class SimulatePlanTask(_PlanTask):
     type: Literal["simulate"]
     pool: Literal["simulate"]
+    checkpoint_interval_s: StrictInt | None = Field(default=None, ge=1)
+    segment_s: StrictInt | None = Field(default=None, ge=1)
     params: SimulateParams
+
+    @model_validator(mode="after")
+    def _segments_need_a_checkpoint(self):
+        """A plan written before segments has neither field on a checkpointed task."""
+        if (self.segment_s is None) != (self.checkpoint_interval_s is None):
+            raise ValueError("segment_s and checkpoint_interval_s are both set or both null")
+        if self.segment_s is not None and not self.checkpoint:
+            raise ValueError("segment_s and checkpoint_interval_s need checkpoint true")
+        if self.segment_s is not None and self.checkpoint_interval_s > self.segment_s:
+            raise ValueError("the checkpoint interval is above the segment")
+        return self
 
 
 class AggregatePlanTask(_PlanTask):

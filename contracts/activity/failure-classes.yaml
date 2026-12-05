@@ -5,6 +5,8 @@
 # budget: guest and infra consume one attempt of that budget, free consumes nothing, none ends the task at once.
 # An action replaces the budget rule for the occurrence it applies to.
 classes:
+  # A guest that exited 0 on the stop marker ended its segment, so it is no failure and consumes nothing.
+  - {class: stopped, source: workload, pool: simulate, deterministic: false, budget: free}
   - {class: timeout, source: workload, pool: simulate, deterministic: false, budget: guest}
   - {class: guest_memory_cap, source: workload, pool: simulate, deterministic: true, budget: none}
   # The budget is none instead when the failure details say deterministic.
@@ -46,6 +48,12 @@ classes:
   - {class: CHECKPOINT_CORRUPT, source: artifact, deterministic: false, budget: infra, action: previous-checkpoint}
   - {class: operator_interrupt, source: runner, deterministic: false, budget: free}
   - {class: worker_shutdown, source: runner, deterministic: false, budget: infra}
+  # The upload of a checkpoint the guest wrote failed, which is the platform's fault and not the guest's.
+  - {class: checkpoint_upload_failed, source: runner, deterministic: false, budget: infra}
+  # A guest printed a CHECKPOINT line that breaks contracts/checkpoint.
+  - {class: checkpoint_line_malformed, source: runner, deterministic: false, budget: guest}
+  # The module cannot read the stored checkpoint's format, so the task cannot continue until a patch can.
+  - {class: checkpoint_format_unreadable, source: runner, deterministic: true, budget: none}
   - {class: heartbeat_timeout, source: temporal, deterministic: false, budget: infra}
   - {class: start_to_close_timeout, source: temporal, deterministic: false, budget: infra}
   - {class: schedule_to_start_timeout, source: temporal, deterministic: false, budget: free, action: re-place}

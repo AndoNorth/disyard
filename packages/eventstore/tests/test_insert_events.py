@@ -36,17 +36,20 @@ def count(db) -> int:
 
 
 def test_replay_inserts_no_row(db):
+    """The job.paused goldens 1.0 and 1.1 are one fact under two schemas, so they share a key."""
     events = [from_bytes(path.read_bytes()) for path in GOLDEN]
-    assert len(events) == 26
-    assert insert_events(db, events) == BatchResult(inserted=26, duplicates=0)
-    assert insert_events(db, events) == BatchResult(inserted=0, duplicates=len(events))
-    assert count(db) == len(events)
+    assert len(events) == 27
+    assert insert_events(db, events) == BatchResult(inserted=26, duplicates=1)
+    assert insert_events(db, events) == BatchResult(inserted=0, duplicates=27)
+    assert count(db) == 26
 
 
-def test_golden_events_pass_through_unchanged(db):
-    insert_events(db, [from_bytes(path.read_bytes()) for path in GOLDEN])
+@pytest.mark.parametrize("minor", sorted({path.stem for path in GOLDEN}))
+def test_golden_events_pass_through_unchanged(db, minor):
+    goldens = [path for path in GOLDEN if path.stem == minor]
+    insert_events(db, [from_bytes(path.read_bytes()) for path in goldens])
     stored = {row[0] for row in db.execute("SELECT body FROM event").fetchall()}
-    assert stored == {path.read_text() for path in GOLDEN}
+    assert stored == {path.read_text() for path in goldens}
 
 
 def test_time_from_the_fact_not_the_write_clock(db):

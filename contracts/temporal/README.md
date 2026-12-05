@@ -1,7 +1,7 @@
 # Temporal contract
 
 Owner epic: #6 (workflow engine on Temporal).
-Version: 6, in [VERSION](VERSION).
+Version: 7, in [VERSION](VERSION).
 The [Consumers](#consumers) section names who reads each part.
 
 Temporal owns the state of every job.
@@ -67,7 +67,8 @@ A caller sends `resume` only while the row's `requested_action` is `resume`, wit
 | Field | Rule |
 | --- | --- |
 | `job_status` | a status of `contracts/status/status.yaml` |
-| `pause_reason` | `operator`, `retries-exhausted` or `resume-compile-failed`, set exactly when `job_status` is `paused` |
+| `pause_reason` | `operator`, `retries-exhausted`, `resume-compile-failed`, `checkpoint-format-unreadable` or `checkpoint-lost`, the reason of the `job.paused` event, set exactly when `job_status` is `paused` |
+| `last_refusal` | optional, `CHECKPOINT_FORMAT_UNREADABLE` or null: the code of `contracts/api/reasons.yaml` of the last resume the workflow refused, kept until the next resume is accepted |
 | `resume_counter` | at least 0 |
 | `control_seq` | the last applied `control_seq` of `pause` and `resume`, 0 before the first, which lets a caller confirm delivery |
 | `tasks` | at least one entry, in ascending order of the task id string, each with `id`, `state`, `task_attempt` (0 before the first run, which is how the query lists the tasks that never ran), `guest_left`, `infra_left`, `reschedules`, `last_class` (a row of `contracts/activity/failure-classes.yaml` or null) and `checkpoint` (the newest checkpoint the workflow keeps for the task, or null) |
@@ -90,6 +91,7 @@ The schema bounds the query by its 524,288 bytes, and the `max_tasks` of the pla
 | #13 observability | the namespace, queues and status query |
 | #15 failure scenarios and #16 performance | the names and the pool table the harness drives |
 | #24 dispatch and control API | the control signals and the status query |
+| #18 checkpoint and resume | the two pause reasons of the status query and its `last_refusal` |
 
 ## Loader
 

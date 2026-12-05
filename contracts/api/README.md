@@ -1,7 +1,7 @@
 # API contract
 
 Owner epic: #24 (dispatch and control API).
-Version: 3, in [VERSION](VERSION).
+Version: 4, in [VERSION](VERSION).
 The [Consumers](#consumers) section names who reads each part.
 
 The dispatch and control API is the front door of the platform: a submitter sends a batch of jobs in one call and gets an answer per job, and an operator cancels, pauses, resumes or terminates a job.
@@ -74,6 +74,8 @@ Each code has the scopes where it may be answered: `call` for a batch submit cal
 | `code` of an error answer | any, with an `http` status |
 | `refusal` of a control cell or overlay rule | `control` |
 
+`CHECKPOINT_FORMAT_UNREADABLE` is no answer to a call: the workflow refuses a resume after its compile, the job stays `paused`, and the code is carried as `last_refusal` of the status query.
+
 `UNKNOWN_TENANT` is a rejection at the API edge only, and never a dead-letter reason.
 
 ## Control table
@@ -111,6 +113,7 @@ A call has one root span whose links name the jobs of its first chunk, and its t
 | #17 test ladder | submit, status, cancel, pause and resume, in its end-to-end cases |
 | #15 failure scenarios | the submit, control and status routes, under kills and outages |
 | #16 characterization | the limits, which it replaces with measured values |
+| #18 checkpoint and resume | `CHECKPOINT_FORMAT_UNREADABLE`, the refusal of a resume whose patch cannot read the checkpoint format |
 
 ## Loader
 

@@ -1,0 +1,1 @@
+{"args":{"duty_pct":2,"pace":1,"sim_seconds":3600},"checkpoint":{"interval_s":600},"seed":7,"workload":"paced_sim"}

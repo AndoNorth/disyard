@@ -34,12 +34,12 @@ The workflow adds the deadline and the input references, and a test builds a `Ta
 `stats(plan, profile)` gives what admission and placement read from the job row instead of parsing the plan.
 
 - `max_width` is the widest topological level, a plain bound that is not the exact antichain.
-- `critical_path_timeout_bound_s` is the longest path of `run_timeout_s` times one plus `retries`.
+- `critical_path_timeout_bound_s` is the longest path of `run_timeout_s` times one plus `retries`, or for a checkpointed task its `run_timeout_s` plus `retries` times `min(segment_s, run_timeout_s)`, because a retry resumes from a checkpoint and repeats at most one segment.
   It is a bound along one path and not a wall-clock bound, because a job wider than `max_parallel` also waits, so the class hint has the same limit.
 - `chain_count` is the number of compile tasks, and `chains(plan)` lists the simulate tasks that name each compile task's `component` output in their `inputs`.
   `depends_on` alone never puts a task in a chain.
 - `peak_cpu_milli` and `peak_memory_mib` are the demand of the busiest level when its `max_parallel` largest tasks run at once, and the `largest_*` figures are the biggest single task.
-- `estimated_history_events` is the profile's per-job figure plus, per task, its per-task figure and its per-retry figure times the task's retries.
+- `estimated_history_events` is the profile's per-job figure plus, per task, its per-task figure and its per-retry figure times the task's retries, where a checkpointed task counts its per-task figure once per segment, `ceil(run_timeout_s / segment_s)` times, since each segment runs as an activity of its own.
 
 `class_hint(stats, profile)` returns `short` when the critical path bound is at most the profile threshold and `long` above it.
 The submitter's override on the job row wins over the hint, and that choice is made by the caller.

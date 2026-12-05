@@ -126,7 +126,8 @@ def decide(failure: Failure, task: PlanTask, budgets: Budgets, limits: Limits) -
     if row.deterministic == "from-error-file" and failure.deterministic:
         budget = "none"
     if budget == "free":
-        # The one free row without an action is operator_interrupt, which runs after the resume.
+        # The free rows without an action are operator_interrupt, which runs after the resume, and
+        # stopped, a guest that ended on the stop marker, which no retry budget covers.
         return made("wait", b)
     if budget == "guest":
         if b.guest_left == 0:

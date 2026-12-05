@@ -76,7 +76,11 @@ ISSUES = {
         ("completed-task-changed", "/tasks/sim", "the simulate task already completed")
     ],
     "frozen-field-changed/allow-partial-changed": [(F, "/tasks/agg/allow_partial", FIELD)],
-    "frozen-field-changed/checkpoint-changed": [(F, "/tasks/sim/checkpoint", FIELD)],
+    "frozen-field-changed/checkpoint-changed": [
+        (F, "/tasks/sim/checkpoint", FIELD),
+        (F, "/tasks/sim/checkpoint_interval_s", FIELD),
+        (F, "/tasks/sim/segment_s", FIELD),
+    ],
     "frozen-field-changed/dependency-changed": [(F, "/tasks/sim/depends_on", FIELD)],
     "frozen-field-changed/frozen-and-changed-together": [(F, "/tasks/sim/run_timeout_s", FIELD)],
     "frozen-field-changed/index-changed": [

@@ -111,6 +111,10 @@ reasons:
     scopes: [control]
     http: 409
     when: a pause of a job at resume-pending
+  - code: CHECKPOINT_FORMAT_UNREADABLE
+    scopes: [read]
+    http: null
+    when: 'the module of a patched source cannot read the checkpoint format, so the job stays paused'
   - code: ALREADY_ENDED
     scopes: [control]
     http: 409

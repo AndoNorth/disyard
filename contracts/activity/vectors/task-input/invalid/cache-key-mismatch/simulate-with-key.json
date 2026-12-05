@@ -3,11 +3,12 @@
   "cache_key": "3ed981f991eae17d3a93fc7b6a57c214c9b9fb8d6159f552ec2d692adf492879",
   "params": {
     "args": {
-      "heartbeat_every": 100,
-      "n": 1000
+      "duty_pct": 2,
+      "pace": 60,
+      "sim_seconds": 3600
     },
     "seed": 7,
-    "workload": "pi"
+    "workload": "paced_sim"
   },
   "request": {
     "data": {

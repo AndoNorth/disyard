@@ -6,6 +6,7 @@ so submit, placement and the workflow share one number for each.
 
 from dsy_jobdoc import Document, Issue
 from dsy_jobdoc.issues import pointer
+from dsy_jobdoc.models import DEFAULT_SEGMENT_S
 from dsy_plan import canonical_bytes, compile_plan, stats
 
 __all__ = ["check_limits"]
@@ -37,7 +38,29 @@ def check_limits(document: Document, profile, with_plan: bool = True) -> tuple[I
     for task_id, task in document.tasks.items():
         if task.type == "compile":
             continue
-        if task.run_timeout_s > profile.max_run_timeout_s:
+        checkpointed = task.type == "simulate" and task.checkpoint
+        if checkpointed:
+            # A checkpointed task runs in segments, so the attempt cap applies to a segment and its
+            # whole run is bounded by the job duration.
+            segment = task.segment_s or DEFAULT_SEGMENT_S
+            whole = profile.max_job_duration_days * 86400
+            if segment > profile.max_run_timeout_s:
+                issues.append(
+                    Issue(
+                        "run-timeout-too-long",
+                        pointer(["tasks", task_id, "segment_s"]),
+                        f"{segment} s, at most {profile.max_run_timeout_s} s per segment",
+                    )
+                )
+            if task.run_timeout_s > whole:
+                issues.append(
+                    Issue(
+                        "run-timeout-too-long",
+                        pointer(["tasks", task_id, "run_timeout_s"]),
+                        f"{task.run_timeout_s} s, at most {whole} s for a checkpointed task",
+                    )
+                )
+        elif task.run_timeout_s > profile.max_run_timeout_s:
             issues.append(
                 Issue(
                     "run-timeout-too-long",

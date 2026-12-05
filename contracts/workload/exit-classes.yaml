@@ -12,6 +12,11 @@ pools:
       - class: ok
         trigger: wasmtime exits 0 and results.xml is within its staging cap.
         deterministic: true
+      - class: stopped
+        trigger: >-
+          The guest exits 0 after the worker raised the stop marker of contracts/checkpoint and the guest wrote
+          a last checkpoint, which ends a segment and is no failure.
+        deterministic: false
       - class: timeout
         trigger: wasmtime stops the guest at its -W timeout deadline.
         deterministic: false

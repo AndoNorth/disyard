@@ -332,6 +332,19 @@
           "title": "Checkpoint",
           "type": "boolean"
         },
+        "checkpoint_interval_s": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Checkpoint Interval S"
+        },
         "cpu": {
           "description": "cores, with at most three decimal places",
           "exclusiveMinimum": 0,
@@ -371,6 +384,19 @@
           "minimum": 1,
           "title": "Run Timeout S",
           "type": "integer"
+        },
+        "segment_s": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Segment S"
         },
         "type": {
           "const": "simulate",

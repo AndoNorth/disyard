@@ -144,6 +144,23 @@ class CheckpointCommittedData(BaseModel):
     checkpoint: CheckpointReference
 
 
+PAUSE_REASONS = (
+    "operator",
+    "retries-exhausted",
+    "resume-compile-failed",
+    "checkpoint-format-unreadable",
+    "checkpoint-lost",
+)
+
+
+class PausedData(BaseModel):
+    """Optional so that a 1.0 event stays valid; a writer of 1.1 always sets it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reason: Literal[PAUSE_REASONS] | None = None  # type: ignore[valid-type]
+
+
 class RetriesExhaustedData(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -246,6 +263,7 @@ DATA_MODELS: dict[tuple[str, str], type[BaseModel]] = {
     ("job.admitted", "1.0"): AdmittedData,
     ("job.started", "1.0"): NoData,
     ("job.paused", "1.0"): NoData,
+    ("job.paused", "1.1"): PausedData,
     ("job.pause.requested", "1.0"): Request,
     ("job.resume.requested", "1.0"): Request,
     ("job.resumed", "1.0"): NoData,

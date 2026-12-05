@@ -205,3 +205,50 @@ def test_the_history_issue_names_the_estimate_and_has_no_path(parse, good, profi
             f"about {events} history events, at most {ci.max_history_events} are allowed",
         )
     ]
+
+
+def sixty_hours(good, checkpoint):
+    sim = good["tasks"]["sim"]
+    sim.update(run_timeout_s=60 * 3600, retries=3, checkpoint=checkpoint)
+    return good
+
+
+def test_a_sixty_hour_task_with_three_retries_is_accepted_when_it_checkpoints(
+    parse, good, profiles
+):
+    """A retry of a checkpointed task repeats one segment, not the whole run."""
+    ci = profiles["ci"]
+    document = sixty_hours(good, True)
+    assert codes(parse, document, ci) == []
+    bound = stats(compile_plan(parse(document), ci), ci).critical_path_timeout_bound_s
+    # the compile task twice at 600 s and the aggregate task once at 600 s
+    assert bound == 60 * 3600 + 3 * 21600 + 600 * 2 + 600
+
+
+def test_a_short_segment_on_a_long_run_is_refused_for_its_history(parse, good, profiles):
+    """Each segment is an activity of its own, so a 60 h run in one-minute segments runs 3,600."""
+    document = sixty_hours(good, True)
+    document["tasks"]["sim"].update(segment_s=60, checkpoint_interval_s=60)
+    assert codes(parse, document, profiles["ci"]) == ["history-budget-exceeded"]
+
+
+def test_the_same_task_is_refused_without_a_checkpoint(parse, good, profiles):
+    assert "run-timeout-too-long" in codes(parse, sixty_hours(good, False), profiles["ci"])
+
+
+def test_a_segment_is_capped_by_the_attempt_limit(parse, good, profiles):
+    ci = profiles["ci"]
+    document = sixty_hours(good, True)
+    document["tasks"]["sim"].update(segment_s=ci.max_run_timeout_s + 1, retries=0)
+    assert codes(parse, document, ci) == ["run-timeout-too-long"]
+
+
+def test_a_checkpointed_task_is_capped_by_the_job_duration(parse, good, profiles):
+    ci = profiles["ci"]
+    document = sixty_hours(good, True)
+    whole = ci.max_job_duration_days * 86400
+    document["tasks"]["sim"].update(run_timeout_s=whole + 1, retries=0)
+    assert issues_of(parse, document, ci)[0][:2] == (
+        "run-timeout-too-long",
+        "/tasks/sim/run_timeout_s",
+    )

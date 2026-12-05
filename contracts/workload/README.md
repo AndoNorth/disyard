@@ -1,7 +1,7 @@
 # Workload contract
 
 Owner epic: #11 (workload toolchain, guest contract and aggregate task).
-Version: 3, in [VERSION](VERSION).
+Version: 4, in [VERSION](VERSION).
 WIT contract version: 1.0.0, the version in the `package` line of [wit/task.wit](wit/task.wit).
 The [Consumers](#consumers) section names who reads each part.
 
@@ -30,7 +30,7 @@ Version 1 of the guest contract is four things, and nothing else is in the world
 
 | Part | Rule |
 | --- | --- |
-| Input | `/in/input.json`, the canonical JSON (sorted keys, no whitespace, one final line feed) of the bound simulate params, exactly `args`, `seed` and `workload`. Schema [input.schema.json](input.schema.json). `/in` is a fresh directory holding only a copy of the file, mounted with `--dir HOST::/in`, and the runner re-hashes the copy after the run |
+| Input | `/in/input.json`, the canonical JSON (sorted keys, no whitespace, one final line feed) of the bound simulate params, exactly `args`, `seed` and `workload`, and `checkpoint` (`{"interval_s": n}`) for a checkpointed task only, left out of the file rather than null otherwise. Schema [input.schema.json](input.schema.json). `/in` is a fresh directory holding only a copy of the file, mounted with `--dir HOST::/in`, and the runner re-hashes the copy after the run |
 | Result files | `/out/results.xml` in `dsy.sim.v1`, the declared output of the simulate task in `contracts/artifact/staging.yaml`, and the optional `/out/error.json` |
 | Exit code | 0 when the guest succeeded, nonzero otherwise, classified by the exit class table |
 | Heartbeat | stderr lines `HEARTBEAT {"progress":f,"step":n,"steps":N}` |
@@ -49,6 +49,12 @@ Any stderr line that starts with `HEARTBEAT` must be a heartbeat, and every othe
 Each level 1 workload emits one at the cadence of its `heartbeat_every` argument, and the aggregate library emits one per input.
 The pattern is `dsy_runtime.models.HEARTBEAT`, and `dsy_runtime.contract.heartbeat(line)` parses one line.
 
+### Checkpoints
+
+A guest of a checkpointed task also gets the mounts `/ckpt` and `/resume` and prints `CHECKPOINT` lines, which [contracts/checkpoint](../checkpoint/README.md) pins.
+The guest learns its interval from `checkpoint.interval_s` of the input, and a segment ends when the worker raises the stop marker: the guest writes a last checkpoint and exits 0 with the class `stopped`.
+A module that checkpoints declares the formats it reads and writes in the build info.
+
 ## Exit classes
 
 [exit-classes.yaml](exit-classes.yaml) lists the classes of each pool, with schema [exit-classes.schema.json](exit-classes.schema.json).
@@ -57,7 +63,7 @@ Each class has a trigger, whether a retry fails the same way, and the exit code 
 
 | Pool | Classes |
 | --- | --- |
-| simulate | `ok`, `timeout`, `guest_memory_cap`, `guest_failed`, `host_error`, `oom_killed` |
+| simulate | `ok`, `stopped`, `timeout`, `guest_memory_cap`, `guest_failed`, `host_error`, `oom_killed` |
 | compile | `compile_failed`, `compile_dependency_unavailable`, `compile_timeout`, `compile_oom` |
 | aggregate | `aggregate_failed`, `aggregate_input_unavailable`, `aggregate_input_corrupt`, `aggregate_input_refused`, `aggregate_parse_failed`, `aggregate_oom`, `aggregate_timeout` |
 
@@ -106,7 +112,7 @@ The aggregations and their arguments are those of `contracts/job/registry.json`.
 ## Build info
 
 `build-info.json` is the second output of a compile task, with schema [build-info.schema.json](build-info.schema.json).
-It holds `schema` (`dsy.build-info/1`), `cache_key`, `inputs` (the five key inputs), `tools` (`componentize_py`, `wasm_tools`, `uv`, `guest_python`), `component` (`sha256`, `size`), `imports` and `exports` as `wasm-tools` reports them, and `timings_s` (`unpack`, `install`, `componentize`, `check`).
+It holds `schema` (`dsy.build-info/1`), `cache_key`, `inputs` (the five key inputs), `tools` (`componentize_py`, `wasm_tools`, `uv`, `guest_python`), `component` (`sha256`, `size`), `imports` and `exports` as `wasm-tools` reports them, and `timings_s` (`unpack`, `install`, `componentize`, `check`), and `checkpoint_formats` (`{"reads": [n], "writes": [n]}`, every written format also read) for a module that checkpoints, left out of the file otherwise.
 `cache_key` is `dsy_keys.compile_cache_key` over `inputs`, and `inputs.wit_version` is the WIT contract version.
 It is stored by its own hash, like the component.
 
@@ -140,7 +146,7 @@ Each expected value is derived by a formula that a person can check.
 | #13 observability | the exit classes and the heartbeat progress |
 | #15 failure scenarios | the exit classes and the malformed block vector |
 | #17 test ladder and acceptance | the level 0 golden vectors, the result format and the summary format |
-| #18 checkpoint and resume | the guest contract that the checkpoint convention extends |
+| #18 checkpoint and resume | the guest contract that the checkpoint convention extends, the `stopped` class, the `checkpoint` input field and the build info `checkpoint_formats` |
 | #24 dispatch and control API | the bundle format |
 
 ## Loader

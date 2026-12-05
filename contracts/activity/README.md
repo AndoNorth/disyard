@@ -1,7 +1,7 @@
 # Activity contract
 
 Owner epic: #6 (workflow engine on Temporal).
-Version: 3, in [VERSION](VERSION).
+Version: 4, in [VERSION](VERSION).
 The [Consumers](#consumers) section names who reads each part.
 
 The workflow runs each task as one activity, `run_task`, on the queue of its pool.
@@ -28,6 +28,8 @@ A payload holds references and never bytes.
 | `batch_id` | string | a UUID | the `<batch>` segment of every attempt-scoped key |
 | `seed` | integer | 0 to 2^53 - 1 | `JobParams.seed`, bounded above by `dsy_jobdoc.models.SEED_LIMIT`, the `<seed>` segment of every attempt-scoped key |
 | `params` | object | the `params` of the bound plan task for `request.data.task_type`, with no placeholder | `dsy_jobdoc.models.CompileParams`, `dsy_runtime.models.Input`, the aggregate params of `dsy_jobdoc.models` with string lists or null in place of a placeholder |
+| `segment_s` | integer or null | at least 1, set with `checkpoint_interval_s` on a checkpointed simulate task and null otherwise | the run time after which the worker ends the segment and the workflow starts the next |
+| `checkpoint_interval_s` | integer or null | at least 1 and at most `segment_s`, null with `segment_s` | the real seconds between two checkpoints, which the worker writes as `checkpoint.interval_s` of `/in/input.json` |
 | `cache_key` | string or null | 64 lower-case hex digits on a compile task with a key, null otherwise | `dsy_keys.compile_cache_key` |
 
 `request.data.inputs` holds no reference for compile, exactly one `component` for simulate, and exactly one `index` for aggregate (the index the workflow builds, or the submitter's `params.index`), and the worker reads the index from `inputs`.
@@ -88,10 +90,13 @@ The latest checkpoint reference is in both the heartbeat and the failure details
 | `re-place` | a new `place` call with the schedule-to-start timeout doubled, up to the ceiling of `contracts/temporal/pools.yaml` |
 | `escalate-once` | the next attempt runs once in a larger memory class when the placer offers one; pool table v0 offers none, so the guest budget alone applies until the placement epic adds classes |
 
+A task that ends in `stopped` has finished a segment or answered a pause: no budget is charged and no retry follows from the table, so the workflow decides what comes next: the next segment from the checkpoint the task uploaded, or a pause when the stop was a pause.
+
 The rows are every class of `exit-classes.yaml` except `ok`, which is a success, every code of `failures.yaml`, and the runner, Temporal and placement classes that this table is the source of.
 
 | Class | Source | Pool | Deterministic | Budget | Action |
 | --- | --- | --- | --- | --- | --- |
+| `stopped` | workload | simulate | false | free | |
 | `timeout` | workload | simulate | false | guest | |
 | `guest_memory_cap` | workload | simulate | true | none | |
 | `guest_failed` | workload | simulate | from-error-file | guest, or none when the details say deterministic | |
@@ -116,6 +121,9 @@ The rows are every class of `exit-classes.yaml` except `ok`, which is a success,
 | `OUTPUT_UPLOAD_FAILED` | artifact | | false | infra | |
 | `OUTPUT_MISSING` | artifact | | true | none | |
 | `CHECKPOINT_CORRUPT` | artifact | | false | infra | `previous-checkpoint` |
+| `checkpoint_upload_failed` | runner | | false | infra | |
+| `checkpoint_line_malformed` | runner | | false | guest | |
+| `checkpoint_format_unreadable` | runner | | true | none | |
 | `operator_interrupt` | runner | | false | free | |
 | `worker_shutdown` | runner | | false | infra | |
 | `heartbeat_timeout` | temporal | | false | infra | |
@@ -139,7 +147,7 @@ The guest's own run timeout (`timeout`, `compile_timeout`, `aggregate_timeout`) 
 | #10 Kubernetes workers | the task input, the task result, the failure details, the heartbeat details and the classes a worker reports |
 | #13 observability | the classes and budgets, as labels of the workflow's retry metrics |
 | #15 failure scenarios | the table, to name the failure each scenario provokes |
-| #18 checkpoint and resume | the checkpoint references in the heartbeat and failure details, and `previous-checkpoint` |
+| #18 checkpoint and resume | the checkpoint references in the heartbeat and failure details, `previous-checkpoint`, the `segment_s` and `checkpoint_interval_s` of the task input, and the classes `stopped`, `checkpoint_upload_failed`, `checkpoint_line_malformed` and `checkpoint_format_unreadable` |
 
 ## Loader
 
@@ -157,7 +165,7 @@ The first failing check wins, in this order.
 | `schema-violation` | the file does not match its model, which includes an unknown budget or action, a row named `ok`, a workload row without a pool, a pool on any other row, a step above steps and a partial progress triple |
 | `too-large` | a payload is above its bound |
 | `bad-request` | `check_task_request` refuses the request, or the request carries `attempt` |
-| `params-type-mismatch` | `params` is not the shape of the request's task type |
+| `params-type-mismatch` | `params` is not the shape of the request's task type, a task that is not simulate carries a segment, or the interval of `params.checkpoint` differs from `checkpoint_interval_s` |
 | `cache-key-mismatch` | `cache_key` is set on a task that is not compile |
 | `inputs-mismatch` | the request inputs break the per-type rule of the task input |
 | `outputs-not-declared` | the output kinds are not the declared outputs of one task type, in order |
