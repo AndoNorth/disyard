@@ -4,7 +4,7 @@ import os
 
 import pytest
 import yaml
-from dsy_runtime.classify import Facts, classify, read_error_file
+from dsy_runtime.classify import Classified, Facts, classify, read_error_file
 from dsy_runtime.models import CONTRACT
 
 TRAP = """\
@@ -151,3 +151,9 @@ def test_error_file_reader(tmp_path):
     (out / "error.json").unlink()
     os.symlink(tmp_path / "elsewhere.json", out / "error.json")
     assert read_error_file(tmp_path) is None
+
+
+def test_a_guest_that_changed_resume_fails_deterministically():
+    """wasmtime cannot mount /resume read only, so a changed digest stands in for the mount."""
+    got = classify(0, "", None, Facts(resume_modified=True))
+    assert got == Classified("guest_failed", True, "guest_failed: resume-modified: /resume changed")

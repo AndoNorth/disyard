@@ -43,6 +43,7 @@ class Facts(NamedTuple):
     host_error: str | None = None
     oom_event: bool = False
     input_modified: bool = False
+    resume_modified: bool = False
     results_bytes: int | None = None
 
 
@@ -64,6 +65,8 @@ def classify(
         )
     if facts.input_modified:
         return Classified("guest_failed", True, "guest_failed: input-modified: /in changed")
+    if facts.resume_modified:
+        return Classified("guest_failed", True, "guest_failed: resume-modified: /resume changed")
     if exit_code == 0:
         size = facts.results_bytes
         if size is not None and size > RESULTS["cap_bytes"]:

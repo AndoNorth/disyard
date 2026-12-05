@@ -11,8 +11,9 @@ from dsy_artifactclient.staging import collect_outputs, stage_inputs, upload_tai
 from dsy_events import format_time
 from dsy_events.models import ProducerRef
 from dsy_keys import attempt_identity
+from dsy_runtime.checkpoint_parser import LineParser, Malformed
 from dsy_runtime.classify import RESULTS, Classified, Facts, classify, read_error_file
-from dsy_runtime.command import INPUT_FILE, OUTPUT, CapRefused, command, warm_up
+from dsy_runtime.command import CKPT, INPUT_FILE, OUTPUT, CapRefused, command, warm_up
 from dsy_runtime.contract import canonical
 from dsy_runtime.run import _marker, copy_input, input_digest, warmed
 from dsy_workflow.contract import failure_classes
@@ -71,7 +72,13 @@ async def run(task: TaskInput, context: Context) -> TaskResult:
             input_file.write_text(canonical(task.params.model_dump(mode="json")))
             memory_mib = context.slot_memory_mib - WORKER_RESERVE_MIB
             classified, tail = await _guest(
-                component, input_file, work, context, memory_mib, deadline
+                component,
+                input_file,
+                work,
+                context,
+                memory_mib,
+                deadline,
+                checkpoint=task.checkpoint_interval_s is not None,
             )
             if classified.cls == "ok":
                 collected = await asyncio.to_thread(
@@ -122,11 +129,12 @@ async def _guest(
     context: Context,
     memory_mib: int,
     deadline: datetime,
+    checkpoint: bool = False,
 ) -> tuple[Classified, bytes]:
     """Runs the guest once the module cache holds the component, and its class and log tail."""
     try:
         # Refused before any warm-up, since no warm-up can make room for the guest.
-        command(component, work, memory_mib, None)
+        command(component, work, memory_mib, None, checkpoint=checkpoint)
     except CapRefused as refused:
         return classify(None, "", None, Facts(cap_refused=str(refused))), b""
     cache = context.scratch / MODULES
@@ -137,8 +145,14 @@ async def _guest(
         timeout_s = max(_left(deadline), MIN_TIMEOUT_S)
         digest = copy_input(input_file, work)
         (work / OUTPUT).mkdir(parents=True, exist_ok=True)
-        argv = command(component, work, memory_mib, timeout_s, cache)
-        exit, tail = await _run(argv, work, context)
+        if checkpoint:
+            (work / CKPT).mkdir(parents=True, exist_ok=True)
+        argv = command(component, work, memory_mib, timeout_s, cache, checkpoint=checkpoint)
+        exit, tail, malformed = await _run(
+            argv, work, context, LineParser() if checkpoint else None
+        )
+        if malformed is not None:
+            return malformed.classified(), tail
     except OSError as error:
         return classify(None, "", None, Facts(host_error=str(error))), b""
     results = work / OUTPUT / RESULTS["file"]
@@ -165,7 +179,7 @@ async def _warm(component: Path, scratch: Path, cache: Path) -> None:
     repeated by the next task and this task's guest compiles and reports its own failure."""
     shutil.rmtree(scratch, ignore_errors=True)
     try:
-        exit, _ = await _run(warm_up(component, scratch, cache), scratch)
+        exit, _, _ = await _run(warm_up(component, scratch, cache), scratch)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     if exit.code == 0:
@@ -174,15 +188,27 @@ async def _warm(component: Path, scratch: Path, cache: Path) -> None:
         marker.touch()
 
 
-async def _run(argv: list[str], cwd: Path, context: Context | None = None) -> tuple[Exit, bytes]:
+async def _run(
+    argv: list[str],
+    cwd: Path,
+    context: Context | None = None,
+    parser: LineParser | None = None,
+) -> tuple[Exit, bytes, Malformed | None]:
     """Runs a child to its end, handing each beat it prints to `context` when given, and stops
-    its group if the task ends first, as on a cancel."""
+    its group if the task ends first, as on a cancel. With a `parser`, a malformed checkpoint
+    line stops the child at once and is returned."""
     child = await Child.start(argv, cwd)
     try:
-        async for _ in child.lines():
+        async for line in child.lines():
             if context is not None:
                 context.beat = child.beat
-        return await child.wait(), child.tail
+            if parser is None:
+                continue
+            for event in parser.feed(line.encode() + b"\n"):
+                if isinstance(event, Malformed):
+                    await child.stop()
+                    return await child.wait(), child.tail, event
+        return await child.wait(), child.tail, None
     except BaseException:
         await child.stop()
         raise

@@ -56,3 +56,32 @@ def test_warm_up_shares_the_task_flags_that_enter_the_cache_key(tmp_path):
     assert (tmp_path / "w/guest-input/input.json").read_text() == (
         '{"args":{"heartbeat_every":1},"seed":0,"workload":"noop"}\n'
     )
+
+
+def test_ckpt_guest_gets_the_checkpoint_mount_and_a_resuming_one_the_resume_mount(tmp_path):
+    """#988: /ckpt read-write for a checkpointing guest, /resume added when it restarts."""
+    plain = command(tmp_path / "c.wasm", tmp_path / "s", 384, 1)
+    fresh = command(tmp_path / "c.wasm", tmp_path / "s", 384, 1, checkpoint=True)
+    resumed = command(tmp_path / "c.wasm", tmp_path / "s", 384, 1, checkpoint=True, resume=True)
+    assert fresh[: len(plain) - 1] == plain[:-1]
+    assert fresh[len(plain) - 1 :] == ["--dir", f"{tmp_path}/s/ckpt::/ckpt", f"{tmp_path}/c.wasm"]
+    assert resumed[len(fresh) - 1 :] == [
+        "--dir",
+        f"{tmp_path}/s/resume::/resume",
+        f"{tmp_path}/c.wasm",
+    ]
+
+
+def test_ckpt_guest_without_the_flag_gets_neither_mount(tmp_path):
+    argv = command(tmp_path / "c.wasm", tmp_path / "s", 384, 1)
+    assert not any(arg.endswith(("::/ckpt", "::/resume")) for arg in argv)
+
+
+def test_ckpt_resume_without_checkpointing_is_refused(tmp_path):
+    with pytest.raises(ValueError, match="resumes only when it checkpoints"):
+        command(tmp_path / "c.wasm", tmp_path / "s", 384, 1, resume=True)
+
+
+def test_ckpt_warm_up_never_mounts_the_checkpoint_directories(tmp_path):
+    argv = warm_up(tmp_path / "c.wasm", tmp_path / "w", tmp_path / "cache")
+    assert not any(arg.endswith(("::/ckpt", "::/resume")) for arg in argv)
