@@ -88,6 +88,7 @@ The broker counters live in the in-process registry of `dsy_events.metrics`, whi
 A state input of `contracts/state/inputs.yaml` of kind `sql`, `sql_labelled` or `invariants` is the gauge `dsy_state_<input name>`, with `_bytes` or `_seconds` appended when its unit is one of those and its name does not already end in it.
 The inputs of kind `store` are not catalogued, because the store's own metrics carry the same figures.
 A name with no emitter is not catalogued, so `dsy_workflow_paused_jobs` and `dsy_workflow_replay_failures_total` are not; `dsy_admission_paused_jobs` is the one paused gauge.
+The exception is a name that a contract-change pins before the change that emits it lands, such as the checkpoint names, which stays `conditional: true` at least until then.
 
 An entry marked `conditional: true`, under `metrics` or `external`, is legitimately absent from a healthy idle run.
 Its series is not exported until a fault or an unusual event happens, or the platform does not produce it on the local cluster.

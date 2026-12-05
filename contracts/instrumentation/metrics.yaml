@@ -327,6 +327,7 @@ metrics:
     type: histogram
     unit: seconds
     help: Time to verify and upload one checkpoint of a simulate task.
+    conditional: true
     buckets: [0.1, 0.5, 1, 2, 5, 15, 30, 60]
     labels: {}
   dsy_worker_checkpoint_upload_failures_total:
