@@ -1,0 +1,154 @@
+"""The cluster side of the intake scenarios: the reads and injections that `broker` and the other
+scenario modules take as arguments, bound to the running cluster dsy.
+
+Every injection goes through `KubeCluster`, which refuses to run without the cluster lock.
+"""
+
+import asyncio
+import contextlib
+import json
+import re
+import urllib.request
+from collections import Counter
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+
+from dsy_clusterkit import CONTROL, INFRA, kubectl, ready
+from dsy_faults.kube import KubeCluster
+from dsy_workflow.harness import echo_params
+
+from ...clients import api, postgres, temporal
+from ...e2e import CONTEXT, DISPATCH, batch_key
+from ...e2e import intake as intake_logic
+from ...fixtures import bundles
+from ...smoke import forwarded
+
+BROKER_SELECTOR = "app=rabbitmq"
+ADMISSION_SELECTOR = "app.kubernetes.io/name=admission"
+ADMISSION = "deployment/admission"
+CALL_S = 30.0
+QUEUE = re.compile(
+    r'^rabbitmq_detailed_queue_messages_(ready|unacked)\{[^}]*queue="intake\.(?!dlq")'
+)
+
+
+def echo_document(client: api.Api, variant: str) -> dict:
+    """The echo template over the workload library bundle of `variant`."""
+    return api.template(client.upload_source(bundles.variant(variant)), echo_params())
+
+
+@dataclass
+class Intake:
+    """The reads and the submits of one scenario on the e2e tenant."""
+
+    client: api.Api
+    document: dict
+    appdb: str
+    temporal_at: str
+
+    def submit(self, count: int) -> list[str]:
+        """A fresh batch of `count` jobs, and the ids of the entries that were accepted."""
+        lines = api.batch(batch_key("n1"), self.document, count)
+        answers = api.stream(self.client.url(DISPATCH, "batches"), lines, self.client.timeout_s)
+        return [a["job_id"] for a in answers if a.get("outcome") == "accepted"]
+
+    def status(self, job_id: str) -> str:
+        return self.client.status(job_id)["status"]
+
+    def published(self, ids: list[str]) -> dict[str, bool]:
+        """Whether each row holds the receipt of a confirmed publish."""
+        with postgres.connect(self.appdb) as conn:
+            rows = conn.execute(
+                "SELECT job_id::text, published_at IS NOT NULL FROM accepted_job "
+                "WHERE job_id = ANY(%s::uuid[])",
+                (ids,),
+            ).fetchall()
+        return {job_id: done for job_id, done in rows}
+
+    def workflows(self, ids: list[str]) -> Counter:
+        async def count() -> Counter:
+            return await temporal.executions(await temporal.connect(self.temporal_at), ids)
+
+        return asyncio.run(count())
+
+    def started(self, ids: list[str]) -> int:
+        """How many of the jobs have a workflow, read by workflow id so that the search index
+        cannot lag behind a start."""
+
+        async def count() -> int:
+            conn = await temporal.connect(self.temporal_at)
+            found = 0
+            for job_id in ids:
+                found += await intake_logic.workflow_exists(
+                    lambda j: temporal.describe(conn, j), job_id
+                )
+            return found
+
+        return asyncio.run(count())
+
+
+@contextlib.contextmanager
+def intake(client: api.Api, variant: str) -> Iterator[Intake]:
+    document = echo_document(client, variant)
+    with (
+        forwarded(INFRA, "pod/appdb-0", 5432) as appdb,
+        forwarded(INFRA, "svc/temporal-frontend", 7233) as at,
+    ):
+        yield Intake(client, document, appdb, at)
+
+
+def pods(namespace: str, selector: str) -> list[dict]:
+    listed = kubectl(
+        CONTEXT, f"--namespace={namespace}", "get", "pods", "-l", selector, "-o", "json"
+    )
+    return json.loads(listed)["items"]
+
+
+def replacement_ready(namespace: str, selector: str, gone: set[str]) -> Callable[[], bool]:
+    """True once every pod the selector names is ready and none of them is one of `gone`."""
+
+    def check() -> bool:
+        found = pods(namespace, selector)
+        return bool(found) and all(ready(p) and p["metadata"]["uid"] not in gone for p in found)
+
+    return check
+
+
+def delete(cluster: KubeCluster, selector: str) -> set[str]:
+    """Force deletes the pods of the selector, and returns the uids they had."""
+    return {p.uid for p in cluster.delete_pod(selector, 0)}
+
+
+def scrape(namespace: str, resource: str, port: int, path: str = "/metrics") -> str:
+    with forwarded(namespace, resource, port) as address:
+        with urllib.request.urlopen(f"http://{address}{path}", timeout=CALL_S) as answer:
+            return answer.read().decode()
+
+
+def queue_held() -> int:
+    """The messages the intake queues hold, ready or delivered and not yet acknowledged."""
+    text = scrape(INFRA, "svc/rabbitmq", 15692, "/metrics/detailed?family=queue_coarse_metrics")
+    return sum(
+        int(float(line.rsplit(" ", 1)[1])) for line in text.splitlines() if QUEUE.match(line)
+    )
+
+
+def admission_duplicates() -> float:
+    """The starts the running admission pod settled as repeats of a workflow that existed."""
+    text = scrape(CONTROL, ADMISSION, 9464)
+    return sum(
+        float(line.rsplit(" ", 1)[1])
+        for line in text.splitlines()
+        if line.startswith("dsy_admission_duplicates_total")
+    )
+
+
+def admission_replicas() -> int:
+    got = kubectl(
+        CONTEXT, f"--namespace={CONTROL}", "get", ADMISSION, "-o", "jsonpath={.spec.replicas}"
+    )
+    return max(int(got or 1), 1)
+
+
+def scale_admission(replicas: int) -> None:
+    kubectl(CONTEXT, f"--namespace={CONTROL}", "scale", ADMISSION, f"--replicas={replicas}")
