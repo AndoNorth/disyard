@@ -65,6 +65,7 @@ The rule names its own threshold, and this page never restates it beyond what an
 | Dispatch | [DsyReconcilerBacklogOld](#dsyreconcilerbacklogold), [DsyControlOutboxOld](#dsycontroloutboxold) |
 | Events | [DsyEventRejected](#dsyeventrejected) |
 | Workflow | [DsyScheduleToStartBreached](#dsyscheduletostartbreached), [DsyHistoryLengthHigh](#dsyhistorylengthhigh), [DsyTemporalWorkerUnhealthy](#dsytemporalworkerunhealthy), [DsyOldBuildIdLingering](#dsyoldbuildidlingering) |
+| Checkpointing | [DsyCheckpointStale](#dsycheckpointstale), [DsyCheckpointUploadFailing](#dsycheckpointuploadfailing), [DsyCheckpointFallback](#dsycheckpointfallback), [DsyPausedHalfLimit](#dsypausedhalflimit) |
 | Pools and workers | [DsyPoolBacklogAgeHigh](#dsypoolbacklogagehigh), [DsyUnschedulableTasks](#dsyunschedulabletasks), [DsyHeartbeatTimeoutStorm](#dsyheartbeattimeoutstorm), [DsyPoolSaturated](#dsypoolsaturated), [DsyWorkerOOM](#dsyworkeroom), [DsyCompileFailuresHigh](#dsycompilefailureshigh), [DsyAggregateFailuresHigh](#dsyaggregatefailureshigh) |
 | Artifacts | [DsyCompileCacheMissStorm](#dsycompilecachemissstorm), [DsyStoreCapacityHigh](#dsystorecapacityhigh) |
 | Cluster | [DsyContainerOOM](#dsycontaineroom), [DsyPodRestartUnexpected](#dsypodrestartunexpected), [DsyTargetDown](#dsytargetdown), [DsyWatchdog](#dsywatchdog) |
@@ -309,6 +310,35 @@ The rule names its own threshold, and this page never restates it beyond what an
 - Confirm: the `SeaweedFS_volumeServer_resource` series in the alert, and the `stack-health` dashboard for the volume.
 - Check first: which buckets hold the bytes, and whether the lifecycle worker is alive (the pod reads `3/3` ready, `2/3` means a dead worker, see the runbook of the store).
 - Resolve: follow [the object store runbook](../../deploy/objectstore/README.md#runbook): delete objects with the `reaper` identity, vacuum, and put an object to confirm, and restart the pod for a dead lifecycle worker.
+
+### DsyCheckpointStale
+
+- Means: the oldest newest checkpoint among open jobs is over 30 minutes old, three times the default checkpoint interval, for 10 minutes.
+  A job that sets a longer `checkpoint_interval_s` can trip it without a fault.
+- Confirm: `max(dsy_state_checkpoint_age_seconds)`, and the `checkpoint` panels of the `characterization` dashboard.
+- Check first: whether [DsyCheckpointUploadFailing](#dsycheckpointuploadfailing) fires too, and the interval of the oldest job in its job document.
+- Resolve: fix the upload cause when uploads fail, otherwise the task is not writing checkpoints, so read the `simulate-worker` log of its attempt.
+
+### DsyCheckpointUploadFailing
+
+- Means: a simulate worker could not upload a checkpoint in the last 15 minutes, so the resume point of its task is older than planned.
+- Confirm: `sum(increase(dsy_worker_checkpoint_upload_failures_total[15m]))`.
+- Check first: the object store ([DsyStoreCapacityHigh](#dsystorecapacityhigh), `kubectl --context kind-dsy -n dsy-infra get pod objectstore-0`) and the `simulate-worker` log for the refusal.
+- Resolve: restore the store; the next checkpoint of the task uploads by itself.
+
+### DsyCheckpointFallback
+
+- Means: a resume could not use the newest checkpoint of a task and fell back, to the `previous` one or to the `start`, so work since it ran again.
+- Confirm: `sum by (to) (increase(dsy_workflow_checkpoint_fallbacks_total[30m]))`.
+- Check first: the failure class of the attempt in the job history (`CHECKPOINT_CORRUPT` or an unreadable format), and whether uploads failed ([DsyCheckpointUploadFailing](#dsycheckpointuploadfailing)).
+- Resolve: no action when the task finishes; a fall back to `start` repeating means the checkpoints of the task are unusable, so end the job and look at its objects in the `dsy-checkpoints` bucket.
+
+### DsyPausedHalfLimit
+
+- Means: a paused job reached half of its pause limit, the time its checkpoints are kept, and the workflow ends it failed at the limit.
+- Confirm: `sum(increase(dsy_workflow_pause_half_limit_total[15m]))` and the `paused-jobs` dashboard.
+- Check first: who paused the job, see [DsyJobPausedNeedsAttention](#dsyjobpausedneedsattention).
+- Resolve: resume the job before the limit to keep it, or end it with `cancel`, as for [DsyJobPausedNeedsAttention](#dsyjobpausedneedsattention).
 
 ### DsyContainerOOM
 
