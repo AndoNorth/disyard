@@ -97,6 +97,8 @@
   "comparison": {
     "against": {
       "run_id": "2026-11-28-soak-1d5c2cc0-throughput",
+      "point": "throughput",
+      "kind": "baseline",
       "preset": "soak",
       "host_class": "laptop-4c-16g",
       "rehearsal": false

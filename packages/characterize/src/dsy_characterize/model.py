@@ -101,6 +101,8 @@ class Repeats(Strict):
 
 class Against(Strict):
     run_id: str
+    point: str
+    kind: Literal["baseline", "failure", "rehearsal"]
     preset: Preset
     host_class: str
     rehearsal: bool

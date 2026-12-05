@@ -134,9 +134,11 @@
         "against": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["run_id", "preset", "host_class", "rehearsal"],
+          "required": ["run_id", "point", "kind", "preset", "host_class", "rehearsal"],
           "properties": {
             "run_id": {"type": "string", "minLength": 3},
+            "point": {"type": "string", "minLength": 1},
+            "kind": {"enum": ["baseline", "failure", "rehearsal"]},
             "preset": {"enum": ["ci", "soak"]},
             "host_class": {"type": "string", "minLength": 1},
             "rehearsal": {"type": "boolean"}

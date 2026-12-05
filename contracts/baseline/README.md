@@ -6,7 +6,7 @@ The [Consumers](#consumers) section names who reads each part.
 
 A baseline here is a measured report of the platform on one preset and one host class: the numbers, the settings they were measured under, and whether the platform stayed correct while they were taken.
 Three files carry it: a report of one characterization point or node-size row, the result of a soak run with its 15 criteria, and the timetable of the soak's disruptions.
-The schemas and the model in `packages/characterize` are written by hand beside each other, and a test reads every valid vector through the model and back, so neither drifts.
+The schemas and the model in `packages/characterize` are written by hand beside each other, and a test reads every valid report and soak vector through the model and back, so neither drifts.
 Every object refuses a key it does not name.
 The vectors hold the shapes of the formats, not measurements: their numbers are worked examples, and a real report comes from a run.
 
@@ -20,7 +20,7 @@ A report has:
 - `measurements`: each `name`, `unit`, `n`, `warmup_discarded`, `min`, `p50`, `p90`, `p99`, `max`, `mean`, `stdev` and `query`, the source a reader can run again.
 - `repeats`: `runs`, `median_run` (a 1-based index into the runs), `spread_pct` and `noisy`.
 - `flags`: a subset of `memory_pressure`, `shared_daemon`, `cpu_throttled`, `cpu_oversubscribed`, `single_run` and `slots_drifted`.
-- `comparison`: null, or `against` (the previous report's `run_id`, `preset`, `host_class`, `rehearsal`) and a `delta_pct` per measurement, informational.
+- `comparison`: null, or `against` (the previous report's `run_id`, `point`, `kind`, `preset`, `host_class`, `rehearsal`) and a `delta_pct` per measurement, informational.
 - `rows`: the node-size table, each `variant`, `result` (`completed`, `stalled`, `stopped`, `aborted` or `not_run`), `jobs_per_s`, `peak_memory_mib`, `peak_disk_mib`, `first_limit` (`component` and `signal`) and, for a row that did not run, a `reason`.
 - `invariants`: `no_job_lost`, `no_job_doubled` and `caps_hold`.
 
@@ -41,8 +41,8 @@ A report with `kind: baseline` has every invariant true and `rehearsal` false.
 
 ### Rules the loader checks
 
-- A rehearsal (shortened timeouts) is refused as a baseline: a report with `rehearsal: true` has `kind: rehearsal`, and a `rehearsal` kind needs the flag.
-- The comparison is made only against a report of the same `preset` and the same `host_class`, and never against a rehearsal.
+- A rehearsal (shortened timeouts) is refused as a baseline: a report with `rehearsal: true` is never `kind: baseline`, and a `rehearsal` kind needs the flag.
+- The comparison is made only against a `baseline` report of the same `point`, `preset` and `host_class`, never against a failure or a rehearsal report.
   Every `delta_pct` names a measurement of the report.
 - Noise: `repeats.noisy` is true exactly when `spread_pct` is over 10.
   A point runs 3 times by default, and a run that is not repeated has `runs` 1, the `single_run` flag and a spread of 0.
@@ -94,7 +94,7 @@ A timetable has `run` (`length_s`, `rehearsal`, `max_load_window` as `start_s` a
 The loader refuses:
 
 - an entry that starts or ends in the first or the last hour of the run, or in the first or last tenth of a rehearsal;
-- an entry that overlaps the max-load window;
+- an entry that overlaps the max-load window, and a window that is not inside the run or does not start before it ends (a `schema-violation`, as is an entry that does not end after it starts);
 - two entries that overlap;
 - a scenario that is not a catalogue id.
 

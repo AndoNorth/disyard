@@ -1,6 +1,6 @@
 # Epic #16: System characterization and soak tests - breakdown
 
-Status: approved by the captain with the answers of section 0.3 settled; the lane issues are filed and lane 0 is in progress
+Status: approved by the captain with the answers of section 0.3 settled; the lane issues are filed and lane 0 is built
 Epic: https://github.com/AndoNorth/disyard/issues/16
 Architecture note: none yet; lane 0 adds the baseline contract to `docs/contracts.md` and to `docs/architecture/15-contracts.drawio`, and the closing worker refines `docs/architecture/01-system-context.drawio` only if a measured limit changes its picture (section 9)
 Verifier: none, per `docs/delivery/method.md` (the verifier convention is retired).
@@ -142,7 +142,7 @@ Nothing of the program exists: `packages/characterize` and `contracts/baseline` 
 | "Measurements come from the metric catalogue" | There is no task-level queue-wait metric; `approximate_backlog_age_seconds` is queue-level, and admission wait and placement time exist (`dsy_admission_wait_seconds`, `dsy_placement_place_seconds` [read]) | C8 and C9 read those three; P.1 records them as the latency parts it can, and states that schedule-to-start per task is not a series |
 | Evidence "exported before retention expires" | Retention: Prometheus 10 d, Loki 10 d, Tempo 3 d, Pyroscope 3 d, Temporal closed workflows 24 h (`deploy/obs/**`, `#13` decision 28 [read]) | Q.3 exports on a schedule shorter than the shortest retention that a criterion reads (Temporal, 24 h; export every 6 h) |
 | "`just characterize <point>` runs one point end to end" | The recipe is `just characterize` in `just/acceptance.just` over an exit-3 stub | 0.3 moves the recipe to `just/characterize.just`, as #15 does for `failures` |
-| Open questions: host, presets, report location, repeats, nightly, first baseline, 100,000-job host, job shape, aggregate trigger, flaky-outcome owner | Settled in section 0.1 and 0.2, except the two of 0.3 | Section 0 |
+| Open questions: host, presets, report location, repeats, nightly, first baseline, 100,000-job host, job shape, aggregate trigger, flaky-outcome owner | Settled in section 0.1, 0.2 and 0.3 | Section 0 |
 
 Slot arithmetic [estimate], for one simulate slot over a 72 h run: 72 slot-hours exist, the 60 h job needs 60, and 12 remain, 17 percent.
 Two slots give 144 slot-hours, 60 for the job and 84 for short jobs; "half of capacity" then reads against the one short-job slot's saturation rate, which P.1 measures.
@@ -152,7 +152,7 @@ Two slots give 144 slot-hours, 60 for the job and 84 for short jobs; "half of ca
 ### Consumes (each pinned to a version)
 
 Open `revisit` child issues of earlier epics that block this epic's lanes are listed here too.
-Numbers of the child issues are filled when the lane issues are filed (section 5).
+The child issues are numbered in the section 4 table.
 
 | From | What | Pinned at | Stub used until it exists |
 | --- | --- | --- | --- |
@@ -194,7 +194,7 @@ Numbers of the child issues are filled when the lane issues are filed (section 5
 | H | 1 | `packages/characterize/src/dsy_characterize/harness/**`, `packages/characterize/tests/harness/**`; `scripts/characterize-preflight.sh` | H.1, H.2, H.3 | 0 |
 | R | 1 | `packages/characterize/src/dsy_characterize/report/**`, `packages/characterize/tests/report/**`; the replacement of `scripts/characterize.sh` and the recipe lines of `just/characterize.just` | R.1, R.2, R.3 | 0; H.1 and H.2 for the preflight result and the limit signals R.1 reads |
 | P | 1 | `packages/characterize/src/dsy_characterize/points/**`, `packages/characterize/tests/points/**`; `packages/loadgen/src/dsy_loadgen/presets/characterize-*.yaml`; `docs/characterization/points.md` | P.1, P.2, P.3, P.4 | 0, R.2, H.1; #14 and #13 closed |
-| N | 1 | `packages/characterize/src/dsy_characterize/nodesize/**`, `packages/characterize/tests/nodesize/**`; `docs/characterization/node-sizes.md` | N.1, N.2, N.3 | 0, H.2, H.3, R.1; N.2 needs P.1 for the slot scale |
+| N | 1 | `packages/characterize/src/dsy_characterize/nodesize/**`, `packages/characterize/tests/nodesize/**`; `docs/characterization/node-sizes.md` | N.1, N.2, N.3 | 0, H.2, H.3, R.1; N.2 needs P.1 for the slot scale and the replicas revisit [#1064](https://github.com/AndoNorth/disyard/issues/1064) |
 | S | 1 | `packages/characterize/src/dsy_characterize/soak/{scenario,criteria}/**`, `packages/characterize/tests/soak/{scenario,criteria}/**`, the recorded fixtures under `packages/characterize/tests/soak/fixtures/**`; `packages/loadgen/src/dsy_loadgen/presets/soak-*.yaml` | S.1, S.2, S.3 | 0; #14 closed; #18 lane 0 for the `paced_sim` preset keys |
 | D | 1 | `packages/characterize/src/dsy_characterize/soak/timetable.py`, `packages/characterize/tests/soak/test_timetable.py`, `packages/characterize/tests/soak/test_pause.py` | D.1, D.2 | 0; #15 lane 0 (the catalogue) and lane I (annotations); S.1 |
 | Q | 1 | `packages/characterize/src/dsy_characterize/soak/{runner,abort,export}.py`, `packages/characterize/tests/soak/{test_runner,test_abort,test_export}.py`; `scripts/soak.sh` (replacing the stub); `docs/characterization/templates/**`; `docs/runbooks/soak.md` and its index line in `docs/runbooks/README.md` | Q.1, Q.2, Q.3 | 0, H.1, S.1, D.1 |

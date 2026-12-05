@@ -131,8 +131,17 @@ def report_rules(doc: dict) -> None:
                 f"compared with {against['preset']} on {against['host_class']}, "
                 f"this report is {header['preset']} on {header['host_class']}",
             )
-        if against["rehearsal"]:
-            raise Invalid("comparison-mismatch", "a rehearsal report is never compared against")
+        if against["point"] != header["point"]:
+            raise Invalid(
+                "comparison-mismatch",
+                f"compared with point {against['point']}, this report is point {header['point']}",
+            )
+        if against["kind"] != "baseline" or against["rehearsal"]:
+            raise Invalid(
+                "comparison-mismatch",
+                f"a comparison is against a baseline, not a {against['kind']} report"
+                + (" of a rehearsal" if against["rehearsal"] else ""),
+            )
         known = {m["name"] for m in doc["measurements"]}
         stray = [d["name"] for d in comparison["deltas"] if d["name"] not in known]
         if stray:
@@ -210,16 +219,24 @@ def timetable_rules(doc: dict) -> None:
     length = run["length_s"]
     edge = round(length * REHEARSAL_EDGE) if run["rehearsal"] else HOUR_S
     window = run["max_load_window"]
+    if window and not 0 <= window["start_s"] < window["end_s"] <= length:
+        raise Invalid(
+            "schema-violation",
+            f"run/max_load_window: {window['start_s']} to {window['end_s']} s is not inside "
+            f"the {length} s run",
+        )
+    for e in entries:
+        if e["ends_at_s"] <= e["at_s"]:
+            raise Invalid(
+                "schema-violation",
+                f"entries: {e['scenario']} at {e['at_s']} s ends at {e['ends_at_s']} s, "
+                "not after it starts",
+            )
     ids = catalogue_ids()
     for e in entries:
         if e["scenario"] not in ids:
             raise Invalid(
                 "unknown-scenario", f"{e['scenario']} is not a catalogue id of contracts/scenario"
-            )
-        if e["ends_at_s"] <= e["at_s"]:
-            raise Invalid(
-                "entry-in-excluded-window",
-                f"{e['scenario']} at {e['at_s']} s ends at {e['ends_at_s']} s, not after it starts",
             )
         if e["at_s"] < edge or e["ends_at_s"] > length - edge:
             raise Invalid(
