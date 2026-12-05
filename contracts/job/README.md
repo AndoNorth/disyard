@@ -36,7 +36,7 @@ A simulate task with `checkpoint` true runs in segments of `segment_s` seconds a
 Both are optional integers of at least 1, default to 21,600 and 600 (`DEFAULT_SEGMENT_S` and `DEFAULT_CHECKPOINT_INTERVAL_S` of `dsy_jobdoc.models`), and are an error where `checkpoint` is false or the interval is above the segment.
 The plan writes both on every checkpointed simulate task and neither on any other.
 For a checkpointed task `run_timeout_s` is the whole run across segments and is capped by `max_job_duration_days`, and each segment is capped by `max_run_timeout_s`.
-The critical path bound counts it as `run_timeout_s + retries * segment_s`, because a retry resumes from a checkpoint and repeats at most one segment.
+The critical path bound counts it as `run_timeout_s + retries * min(segment_s, run_timeout_s)`, because a retry resumes from a checkpoint and repeats at most one segment, and never more than the whole run.
 
 Documents hold integers, strings, booleans and lists of them, and no floats.
 The one decimal is `cpu` in cores with at most three decimal places, read as an exact decimal and kept as integer millicores.
