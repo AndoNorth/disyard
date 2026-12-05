@@ -133,6 +133,3 @@ class TestKubeCluster(ClusterContract):
     @pytest.fixture
     def target(self, real) -> Target:
         return Target(SELECTOR, SCRATCH_DEPLOYMENT, SIMULATE_NODE, lambda: real.pods(SELECTOR))
-
-    def test_alerts_are_a_list_of_alerts_and_annotating_returns_nothing(self, cluster):
-        pytest.skip("the alert reader and the annotations are not part of the injectors")
