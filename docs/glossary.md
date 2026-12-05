@@ -46,7 +46,7 @@ The domain map with the packages and deployables of each component is in [domain
 | event | A CloudEvent 1.0 in structured mode, the same bytes on every hop, that records a step of a job. | [Events contract](../contracts/events/README.md) | - |
 | status | The stored value on the job row, set by one job lifecycle event type, among ten values from `accepted` to `terminated`. | [Status contract](../contracts/status/README.md) | - |
 | artifact | An object in the store that a reference points to, such as a source, a compile output, a result or a checkpoint. | [Artifact contract](../contracts/artifact/README.md) | - |
-| checkpoint | An object that an attempt uploads so a paused or killed task resumes from it, kept in its own bucket. | [Artifact contract](../contracts/artifact/README.md) | a Temporal heartbeat, which carries the latest reference |
+| checkpoint | An object that an attempt uploads so a paused or killed task resumes from it, kept in its own bucket. | [Artifact contract](../contracts/artifact/README.md), [Checkpoint contract](../contracts/checkpoint/README.md) for what a guest writes and prints | a Temporal heartbeat, which carries the latest reference |
 
 ## Contracts and tenancy
 

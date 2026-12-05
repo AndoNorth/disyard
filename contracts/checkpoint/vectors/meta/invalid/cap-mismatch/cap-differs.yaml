@@ -1,0 +1,29 @@
+# The mounts, names and bounds of the checkpoint contract. Schema: meta.schema.json, generated from the models.
+# Every lane reads these values and none retypes them.
+mounts:
+  checkpoint:
+    path: /ckpt
+    access: read-write
+    holds: one attempt's scratch, the files a guest checkpoints and the stop marker
+  resume:
+    path: /resume
+    access: read-only
+    holds: the one checkpoint file restored for this attempt, absent when the task starts from its beginning
+line_word: CHECKPOINT
+# A guest writes <name>.tmp, flushes, renames it to <name> and only then prints the line.
+temp_suffix: .tmp
+# The worker creates the marker, and a guest polls it between units of work.
+stop_marker: /ckpt/.stop
+# The exit class of a guest that stopped on the marker after a last checkpoint, in contracts/workload.
+stopped_exit_class: stopped
+# The checkpoint cap of contracts/artifact/staging.yaml.
+object_cap_bytes: 1048576
+object_name: checkpoint.json
+interval:
+  file: /in/input.json
+  field: checkpoint.interval_s
+segment:
+  file: task input
+  field: segment_s
+sequence_from: 1
+resume_absent_when_none: true
