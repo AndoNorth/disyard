@@ -1,7 +1,9 @@
 """Pause, resume, cancel or terminate the jobs of a run."""
 
 import argparse
+import json
 import sys
+from pathlib import Path
 
 from pydantic import ValidationError
 
@@ -37,12 +39,41 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     target.add_argument(
         "--sample", type=float, metavar="FRACTION", help="this share of the accepted jobs"
     )
+    parser.add_argument(
+        "--patch", metavar="TEMPLATE", type=Path,
+        help="resume with this job template, a JSON file, as the patch; a resume only",
+    )  # fmt: skip
     parser.add_argument("--seed", type=int, help="the seed of --sample")
     parser.add_argument("--endpoint", help="host:port of the dispatch API, default the run's own")
     parser.add_argument("--control-endpoint", default=CONTROL_ENDPOINT, help="host:port of control")
 
 
+def _patched_targets(args, lines: list, executor: Executor, jobs: list) -> list[Outcome]:
+    """A patch goes to each job on its own, since the API takes a template on a job resume only."""
+    template = json.loads(args.patch.read_text())
+    if args.job:
+        chosen = [job for job in jobs if job.job_id == args.job]
+    elif args.sample is not None:
+        accepted = {
+            e.job_id for e in lines if e.kind == "entry" and e.outcome == "accepted" and e.job_id
+        }
+        chosen = sample([job for job in jobs if job.job_id in accepted], args.sample, args.seed)
+    else:
+        keys = {
+            r.batch_key
+            for batch in batches(lines)
+            for r in batch.requests[:1]
+            if r.batch_key == args.batch or r.group == args.group
+        }
+        chosen = [job for job in jobs if job.batch_key in keys]
+    if not chosen:
+        raise LookupError("the ledger has no job for the target")
+    return [executor.resume_patched(chosen, template, args.patch.name)]
+
+
 def _targets(args, lines: list, executor: Executor, jobs: list) -> list[Outcome]:
+    if args.patch:
+        return _patched_targets(args, lines, executor, jobs)
     if args.batch or args.group:
         found = {}
         for batch in batches(lines):
@@ -90,6 +121,16 @@ def run(args: argparse.Namespace) -> int:
     if not directory.ledger.is_file():
         print(f"no ledger for run {args.run}: {directory.ledger}", file=sys.stderr)
         return USAGE
+    if args.patch is not None:
+        if args.action != "resume":
+            print("--patch is given with resume only", file=sys.stderr)
+            return USAGE
+        try:
+            if not isinstance(json.loads(args.patch.read_text()), dict):
+                raise ValueError("not a JSON object")
+        except (OSError, ValueError) as error:
+            print(f"--patch {args.patch}: {error}", file=sys.stderr)
+            return USAGE
     if args.sample is not None and not (0 < args.sample <= 1 and args.seed is not None):
         print("--sample takes a fraction above 0 and at most 1, and needs --seed", file=sys.stderr)
         return USAGE

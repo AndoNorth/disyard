@@ -1,5 +1,8 @@
 """`control` against the fake: a batch call, a group, a job, a sample, and refusals."""
 
+import hashlib
+import json
+
 import pytest
 from dsy_loadgen.cli import main
 from dsy_loadgen.control import ControlError, Controller, ledger_jobs, sample, selected
@@ -161,3 +164,93 @@ def test_a_group_goes_on_past_a_batch_the_api_does_not_hold(api, submit, capsys)
     assert [line.batch_key for line in kinds(directory, "control")] == ["s-r11-1", "s-r11-2"]
     assert "skipped s-r11-0" in capsys.readouterr().err
     assert statuses(api, "acme", "s-r11-1") == ["cancelled"] * 3
+
+
+PATCH = {"schema": "urn:dsy:schema:job:1.0", "tasks": {"patched": True}}
+FORMAT_REFUSAL = "CHECKPOINT_FORMAT_UNREADABLE"
+
+
+def patch_file(tmp_path, template=PATCH):
+    path = tmp_path / "patch.json"
+    path.write_text(json.dumps(template))
+    return str(path)
+
+
+def paused_job(api, key, refuses=None):
+    job = api.jobs_of("acme", key)[0]
+    api.give_workflow("acme", job.job_id, refuses_patch=refuses)
+    api.set_status("acme", job.job_id, "paused")
+    return job
+
+
+def test_a_patched_resume_sends_the_template_and_records_its_sha256(api, submit, tmp_path, capsys):
+    directory = submit("p1")
+    job = paused_job(api, "s-p1-0")
+
+    assert control(api, "p1", "resume", "--job", job.job_id, "--patch", patch_file(tmp_path)) == 0
+
+    assert api.patches_of("acme", job.job_id) == [PATCH]
+    [line] = kinds(directory, "control")
+    assert line.job_id == job.job_id
+    assert line.counts.model_dump() == {"applied": 0, "requested": 1, "noop": 0, "refused": 0}
+    [note] = [n.text for n in kinds(directory, "note") if "patch" in n.text]
+    canonical = json.dumps(PATCH, sort_keys=True, separators=(",", ":")).encode()
+    assert (
+        note == f"control resume: patch patch.json sha256 {hashlib.sha256(canonical).hexdigest()}"
+    )
+    assert statuses(api, "acme", "s-p1-0")[0] == "accepted"
+    assert "requested=1" in capsys.readouterr().out
+
+
+def test_a_refused_patch_is_the_outcome_of_the_control_line_and_the_command_exits_0(
+    api, submit, tmp_path, capsys
+):
+    directory = submit("p2")
+    job = paused_job(api, "s-p2-0", refuses=FORMAT_REFUSAL)
+
+    assert control(api, "p2", "resume", "--job", job.job_id, "--patch", patch_file(tmp_path)) == 0
+
+    [line] = kinds(directory, "control")
+    assert line.counts.model_dump() == {"applied": 0, "requested": 0, "noop": 0, "refused": 1}
+    notes = [n.text for n in kinds(directory, "note")]
+    assert f"control resume: 1 refused {FORMAT_REFUSAL}" in notes
+    assert statuses(api, "acme", "s-p2-0")[0] == "paused"
+    assert f"refused {FORMAT_REFUSAL}: 1" in capsys.readouterr().out
+
+
+def test_a_batch_target_patches_each_of_its_jobs(api, submit, tmp_path):
+    directory = submit("p3", per_call=2)
+    jobs = api.jobs_of("acme", "s-p3-0")
+    for job in jobs:
+        api.give_workflow("acme", job.job_id)
+        api.set_status("acme", job.job_id, "paused")
+
+    assert control(api, "p3", "resume", "--batch", "s-p3-0", "--patch", patch_file(tmp_path)) == 0
+
+    assert [len(api.patches_of("acme", job.job_id)) for job in jobs] == [1, 1]
+    [line] = kinds(directory, "control")
+    assert line.counts.requested == 2
+
+
+def test_a_patch_of_a_job_that_never_started_is_refused_with_its_code(api, submit, tmp_path):
+    directory = submit("p4")
+    job = api.jobs_of("acme", "s-p4-0")[0]
+    api.set_status("acme", job.job_id, "paused")
+
+    assert control(api, "p4", "resume", "--job", job.job_id, "--patch", patch_file(tmp_path)) == 0
+
+    [line] = kinds(directory, "control")
+    assert line.counts.refused == 1
+    assert "control resume: 1 refused PATCH_NOT_STARTED" in [
+        n.text for n in kinds(directory, "note")
+    ]
+
+
+def test_a_patch_is_a_usage_error_unless_it_is_a_resume_of_a_json_object(api, submit, tmp_path):
+    submit("p5")
+    good = patch_file(tmp_path)
+    assert control(api, "p5", "pause", "--batch", "s-p5-0", "--patch", good) == 2
+    assert control(api, "p5", "resume", "--batch", "s-p5-0", "--patch", str(tmp_path / "no")) == 2
+    assert (
+        control(api, "p5", "resume", "--batch", "s-p5-0", "--patch", patch_file(tmp_path, [])) == 2
+    )
