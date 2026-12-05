@@ -1,0 +1,138 @@
+{
+  "schema": "urn:dsy:schema:baseline:soak:1.0",
+  "header": {
+    "run_id": "2026-12-12-soak-80761b68-run",
+    "date": "2026-12-12",
+    "git_sha": "80761b68a23250123bae0ec238e1f0d6ea08afbc",
+    "preset": "soak",
+    "host_class": "wsl-8c-19g",
+    "rehearsal": false,
+    "duration_s": 259200
+  },
+  "criteria": {
+    "C1": {
+      "verdict": "pass",
+      "value": null,
+      "bound": 0,
+      "direction": "max",
+      "source": "dsy-load reconcile: lost plus duplicated",
+      "triage": "none"
+    },
+    "C2": {
+      "verdict": "pass",
+      "value": 0,
+      "bound": 0,
+      "direction": "max",
+      "source": "event rows: jobs with two completions plus tasks with two committed attempts",
+      "triage": "none"
+    },
+    "C3": {
+      "verdict": "pass",
+      "value": 0,
+      "bound": 0,
+      "direction": "max",
+      "source": "host recompute of the verify=1 digests: mismatches",
+      "triage": "none"
+    },
+    "C4": {
+      "verdict": "pass",
+      "value": 0,
+      "bound": 0,
+      "direction": "max",
+      "source": "broker dead-letter count minus the poison messages of the timetable",
+      "triage": "none"
+    },
+    "C5": {
+      "verdict": "pass",
+      "value": 1.07,
+      "bound": 1.2,
+      "direction": "max",
+      "source": "cAdvisor memory, late maximum over mid-run median, worst component",
+      "triage": "none"
+    },
+    "C6": {
+      "verdict": "pass",
+      "value": 0,
+      "bound": 0,
+      "direction": "max",
+      "source": "restart counts and pod UIDs not in the timetable",
+      "triage": "none"
+    },
+    "C7": {
+      "verdict": "pass",
+      "value": 0,
+      "bound": 0,
+      "direction": "max",
+      "source": "dsy_admission_live_jobs above dsy_admission_cap_jobs, samples",
+      "triage": "none"
+    },
+    "C8": {
+      "verdict": "pass",
+      "value": 212,
+      "bound": 1800,
+      "direction": "max",
+      "source": "approximate_backlog_age_seconds at the end of the run",
+      "triage": "none"
+    },
+    "C9": {
+      "verdict": "pass",
+      "value": 0.62,
+      "bound": 1.0,
+      "direction": "max",
+      "source": "worst recovery over its catalogue bound, per disruption",
+      "triage": "none"
+    },
+    "C10": {
+      "verdict": "pass",
+      "value": 0,
+      "bound": 0,
+      "direction": "max",
+      "source": "missing expected alerts plus unexpected pages plus missing DsyWatchdog",
+      "triage": "none"
+    },
+    "C11": {
+      "verdict": "pass",
+      "value": 0.997,
+      "bound": 0.99,
+      "direction": "min",
+      "source": "Prometheus up, scrape availability",
+      "triage": "none"
+    },
+    "C12": {
+      "verdict": "pass",
+      "value": 0.94,
+      "bound": 0.9,
+      "direction": "min",
+      "source": "throughput of the last 24 h over the early steady rate",
+      "triage": "none"
+    },
+    "C13": {
+      "verdict": "pass",
+      "value": 0.8,
+      "bound": 1.0,
+      "direction": "max",
+      "source": "checkpoint loss over the checkpoint interval, worst disrupted long job",
+      "triage": "none"
+    },
+    "C14": {
+      "verdict": "pass",
+      "value": 0.4,
+      "bound": 1.0,
+      "direction": "max",
+      "source": "resume delay over its bound for the deliberate pause",
+      "triage": "none"
+    },
+    "C15": {
+      "verdict": "pass",
+      "value": 1.0,
+      "bound": 1.0,
+      "direction": "max",
+      "source": "builds per compile key over the compile slots",
+      "triage": "none"
+    }
+  },
+  "abort": {
+    "cause": "none",
+    "evidence": []
+  }
+}

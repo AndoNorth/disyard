@@ -1,0 +1,194 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:dsy:schema:baseline:report:1.0",
+  "title": "Characterization report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "kind", "header", "measurements", "repeats", "flags", "comparison", "rows", "invariants"],
+  "properties": {
+    "schema": {"const": "urn:dsy:schema:baseline:report:1.0"},
+    "kind": {"enum": ["baseline", "failure", "rehearsal"]},
+    "header": {"$ref": "#/$defs/header"},
+    "measurements": {"type": "array", "items": {"$ref": "#/$defs/measurement"}},
+    "repeats": {"$ref": "#/$defs/repeats"},
+    "flags": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {"enum": ["memory_pressure", "shared_daemon", "cpu_throttled", "cpu_oversubscribed", "single_run", "slots_drifted"]}
+    },
+    "comparison": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/comparison"}]},
+    "rows": {"type": "array", "items": {"$ref": "#/$defs/row"}},
+    "invariants": {"$ref": "#/$defs/invariants"}
+  },
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "count": {"type": "integer", "minimum": 0},
+    "positive": {"type": "number", "exclusiveMinimum": 0},
+    "name": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+    "counts": {"type": "object", "minProperties": 1, "additionalProperties": {"$ref": "#/$defs/count"}},
+    "header": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run_id", "date", "point", "git_sha", "versions_hash", "preset", "host", "host_class", "allocatable",
+        "config", "scenario", "cache_state", "quiet_check", "rehearsal"
+      ],
+      "properties": {
+        "run_id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{2,}$"},
+        "date": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
+        "point": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"},
+        "git_sha": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+        "versions_hash": {"$ref": "#/$defs/sha256"},
+        "preset": {"enum": ["ci", "soak"]},
+        "host": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["cpu_model", "cores", "ram_mib", "kernel", "wsl"],
+          "properties": {
+            "cpu_model": {"type": "string", "minLength": 1},
+            "cores": {"type": "integer", "minimum": 1},
+            "ram_mib": {"type": "integer", "minimum": 1},
+            "kernel": {"type": "string", "minLength": 1},
+            "wsl": {"type": "boolean"}
+          }
+        },
+        "host_class": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$"},
+        "allocatable": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["cpu_millis", "memory_mib"],
+          "properties": {
+            "cpu_millis": {"type": "integer", "minimum": 1},
+            "memory_mib": {"type": "integer", "minimum": 1}
+          }
+        },
+        "config": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["slots", "caps", "quotas", "heartbeat_s", "checkpoint_interval_s"],
+          "properties": {
+            "slots": {"$ref": "#/$defs/counts"},
+            "caps": {"$ref": "#/$defs/counts"},
+            "quotas": {"$ref": "#/$defs/counts"},
+            "heartbeat_s": {"$ref": "#/$defs/positive"},
+            "checkpoint_interval_s": {"$ref": "#/$defs/positive"}
+          }
+        },
+        "scenario": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["hash", "seeds"],
+          "properties": {
+            "hash": {"$ref": "#/$defs/sha256"},
+            "seeds": {"type": "array", "minItems": 1, "items": {"type": "integer", "minimum": 0}}
+          }
+        },
+        "cache_state": {"enum": ["cold", "warm", "mixed"]},
+        "quiet_check": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["passed", "findings"],
+          "properties": {
+            "passed": {"type": "boolean"},
+            "findings": {"type": "array", "items": {"type": "string", "minLength": 1}}
+          }
+        },
+        "rehearsal": {"type": "boolean"}
+      }
+    },
+    "measurement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "unit", "n", "warmup_discarded", "min", "p50", "p90", "p99", "max", "mean", "stdev", "query"],
+      "properties": {
+        "name": {"$ref": "#/$defs/name"},
+        "unit": {"type": "string", "minLength": 1},
+        "n": {"type": "integer", "minimum": 1},
+        "warmup_discarded": {"$ref": "#/$defs/count"},
+        "min": {"type": "number"},
+        "p50": {"type": "number"},
+        "p90": {"type": "number"},
+        "p99": {"type": "number"},
+        "max": {"type": "number"},
+        "mean": {"type": "number"},
+        "stdev": {"type": "number", "minimum": 0},
+        "query": {"type": "string", "minLength": 1}
+      }
+    },
+    "repeats": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["runs", "median_run", "spread_pct", "noisy"],
+      "properties": {
+        "runs": {"type": "integer", "minimum": 1},
+        "median_run": {"type": "integer", "minimum": 1},
+        "spread_pct": {"type": "number", "minimum": 0},
+        "noisy": {"type": "boolean"}
+      }
+    },
+    "comparison": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["against", "deltas"],
+      "properties": {
+        "against": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["run_id", "preset", "host_class", "rehearsal"],
+          "properties": {
+            "run_id": {"type": "string", "minLength": 3},
+            "preset": {"enum": ["ci", "soak"]},
+            "host_class": {"type": "string", "minLength": 1},
+            "rehearsal": {"type": "boolean"}
+          }
+        },
+        "deltas": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "delta_pct"],
+            "properties": {"name": {"$ref": "#/$defs/name"}, "delta_pct": {"type": "number"}}
+          }
+        }
+      }
+    },
+    "row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["variant", "result", "jobs_per_s", "peak_memory_mib", "peak_disk_mib", "first_limit"],
+      "properties": {
+        "variant": {"type": "string", "minLength": 1},
+        "result": {"enum": ["completed", "stalled", "stopped", "aborted", "not_run"]},
+        "jobs_per_s": {"anyOf": [{"type": "null"}, {"type": "number", "minimum": 0}]},
+        "peak_memory_mib": {"anyOf": [{"type": "null"}, {"type": "number", "minimum": 0}]},
+        "peak_disk_mib": {"anyOf": [{"type": "null"}, {"type": "number", "minimum": 0}]},
+        "first_limit": {
+          "anyOf": [
+            {"type": "null"},
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["component", "signal"],
+              "properties": {
+                "component": {"type": "string", "minLength": 1},
+                "signal": {"enum": ["throughput_stall", "memory_stall", "oom_killed", "disk_full", "timeout_storm"]}
+              }
+            }
+          ]
+        },
+        "reason": {"type": "string", "minLength": 1}
+      }
+    },
+    "invariants": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["no_job_lost", "no_job_doubled", "caps_hold"],
+      "properties": {
+        "no_job_lost": {"type": "boolean"},
+        "no_job_doubled": {"type": "boolean"},
+        "caps_hold": {"type": "boolean"}
+      }
+    }
+  }
+}

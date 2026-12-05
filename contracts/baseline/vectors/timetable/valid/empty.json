@@ -1,0 +1,12 @@
+{
+  "schema": "urn:dsy:schema:baseline:timetable:1.0",
+  "run": {
+    "length_s": 259200,
+    "rehearsal": false,
+    "max_load_window": {
+      "start_s": 144000,
+      "end_s": 165600
+    }
+  },
+  "entries": []
+}

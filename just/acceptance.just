@@ -6,6 +6,3 @@ e2e *args:
 
 load-test *args:
     scripts/load-test.sh {{args}}
-
-characterize:
-    scripts/characterize.sh

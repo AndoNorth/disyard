@@ -5,7 +5,7 @@
 # tests unless the expression asks for them.
 
 declare -A TIER_EXPR=(
-    [unit]='not integration and not slow and not e2e and not failure'
+    [unit]='not integration and not slow and not e2e and not failure and not characterize'
     [integration]='integration'
     [e2e]='e2e'
     [seam]='seam'
@@ -13,6 +13,7 @@ declare -A TIER_EXPR=(
     [isolated]='isolated'
     [cluster]='cluster'
     [failure]='failure'
+    [characterize]='characterize'
     [slow]='slow'
 )
 

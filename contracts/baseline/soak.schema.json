@@ -1,0 +1,251 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:dsy:schema:baseline:soak:1.0",
+  "title": "Soak result",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "header",
+    "criteria",
+    "abort"
+  ],
+  "properties": {
+    "schema": {
+      "const": "urn:dsy:schema:baseline:soak:1.0"
+    },
+    "header": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run_id",
+        "date",
+        "git_sha",
+        "preset",
+        "host_class",
+        "rehearsal",
+        "duration_s"
+      ],
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{2,}$"
+        },
+        "date": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "git_sha": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "preset": {
+          "enum": [
+            "ci",
+            "soak"
+          ]
+        },
+        "host_class": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]*$"
+        },
+        "rehearsal": {
+          "type": "boolean"
+        },
+        "duration_s": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "criteria": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "C1",
+        "C2",
+        "C3",
+        "C4",
+        "C5",
+        "C6",
+        "C7",
+        "C8",
+        "C9",
+        "C10",
+        "C11",
+        "C12",
+        "C13",
+        "C14",
+        "C15"
+      ],
+      "properties": {
+        "C1": {
+          "$ref": "#/$defs/criterion_max"
+        },
+        "C2": {
+          "$ref": "#/$defs/criterion_max"
+        },
+        "C3": {
+          "$ref": "#/$defs/criterion_max"
+        },
+        "C4": {
+          "$ref": "#/$defs/criterion_max"
+        },
+        "C5": {
+          "$ref": "#/$defs/criterion_max"
+        },
+        "C6": {
+          "$ref": "#/$defs/criterion_max"
+        },
+        "C7": {
+          "$ref": "#/$defs/criterion_max"
+        },
+        "C8": {
+          "$ref": "#/$defs/criterion_max"
+        },
+        "C9": {
+          "$ref": "#/$defs/criterion_max"
+        },
+        "C10": {
+          "$ref": "#/$defs/criterion_max"
+        },
+        "C11": {
+          "$ref": "#/$defs/criterion_min"
+        },
+        "C12": {
+          "$ref": "#/$defs/criterion_min"
+        },
+        "C13": {
+          "$ref": "#/$defs/criterion_max"
+        },
+        "C14": {
+          "$ref": "#/$defs/criterion_max"
+        },
+        "C15": {
+          "$ref": "#/$defs/criterion_max"
+        }
+      }
+    },
+    "abort": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cause",
+        "evidence"
+      ],
+      "properties": {
+        "cause": {
+          "enum": [
+            "infrastructure",
+            "none"
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "criterion_max": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "verdict",
+        "value",
+        "bound",
+        "direction",
+        "source",
+        "triage"
+      ],
+      "properties": {
+        "verdict": {
+          "enum": [
+            "pass",
+            "fail",
+            "abort"
+          ]
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "bound": {
+          "type": "number"
+        },
+        "direction": {
+          "const": "max"
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "triage": {
+          "enum": [
+            "explained",
+            "defect",
+            "none"
+          ]
+        }
+      }
+    },
+    "criterion_min": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "verdict",
+        "value",
+        "bound",
+        "direction",
+        "source",
+        "triage"
+      ],
+      "properties": {
+        "verdict": {
+          "enum": [
+            "pass",
+            "fail",
+            "abort"
+          ]
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "bound": {
+          "type": "number"
+        },
+        "direction": {
+          "const": "min"
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "triage": {
+          "enum": [
+            "explained",
+            "defect",
+            "none"
+          ]
+        }
+      }
+    }
+  }
+}

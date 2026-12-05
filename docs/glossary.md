@@ -97,7 +97,11 @@ How the platform is driven and measured at scale.
 | scenario record | The result of one run of a catalogue entry: expected and observed outcomes, verdict, durations, the derived bound and whether the recovery went over it. | [Scenario contract](../contracts/scenario/README.md) | the ledger of the load tool |
 | injector | A method of the `Cluster` interface in `dsy_faults` that causes one fault, such as deleting a pod, scaling a deployment or stopping a node, and returns at once. | [Faults package](../packages/faults/README.md) | a load shape, which sends requests |
 | guarantee | A statement the platform makes about what survives a failure, traced to the catalogue ids whose runs show it. | [Scenario contract](../contracts/scenario/README.md) | an invariant, which is one property a single run keeps or breaks |
+| baseline | A measured report of one characterization point or node-size row on one preset and one host class, whose correctness invariants all held. | [Baseline contract](../contracts/baseline/README.md) | a load scenario, which is the plan the load tool runs |
+| characterization point | One named measurement run, such as throughput or footprint, that drives the platform and writes a report. | [Characterization](characterization/README.md) | a failure catalogue entry, which injects a fault |
+| node-size row | One line of the node-size table: a variant of component sizes, whether the load completed, its jobs per second, peak memory and disk, and the first limit that broke. | [Characterization](characterization/README.md) | a preset node, which is a size of the cluster |
 | soak | A run of days that checks durability and correctness, and also the name of a preset. | [Test ladder](acceptance-ladder.md#the-levels) | the `soak` preset alone |
+| criterion | One of the 15 pass or fail tests, C1 to C15, that a soak result carries, each with a value, a bound and the direction the value must keep. | [Baseline contract](../contracts/baseline/README.md#the-15-criteria) | an acceptance criterion of a lane issue |
 
 ## Observability
 

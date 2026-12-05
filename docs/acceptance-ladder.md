@@ -42,9 +42,10 @@ A tier name is the `--tier <name>` flag of `scripts/test.sh` and `scripts/itest.
 | `cluster` | 9 | `scripts/test.sh --tier cluster`, and each skips unless its environment variable is set | none |
 | `slow` | 7 | `scripts/test.sh --tier slow` | 1 |
 | `failure` | 0 | `just failures` | 5 |
+| `characterize` | 0 | `just characterize` | 7 |
 
 The counts are `--collect-only` totals on the commit of the run below, out of 4,913 collected, and they move with every test added.
-A marker that must be asked for (`isolated`, `cluster`, `failure`, `slow`, `e2e`) is deselected from every other tier, so a deselected test is counted in the pytest summary line.
+A marker that must be asked for (`isolated`, `cluster`, `failure`, `characterize`, `slow`, `e2e`) is deselected from every other tier, so a deselected test is counted in the pytest summary line.
 
 The measured times are from [CI run 46204122957](https://github.com/AndoNorth/disyard/actions/runs/46204122957) on `main`, taken from the JUnit reports of its six `test` jobs on 4-core hosted runners.
 The shards run in parallel, so the wall time of `ci` is the slowest job.

@@ -17,6 +17,7 @@ dsy-artifactclient = { workspace = true }
 dsy-artifactindex = { workspace = true }
 dsy-artifactreaper = { workspace = true }
 dsy-broker = { workspace = true }
+dsy-characterize = { workspace = true }
 dsy-clusterkit = { workspace = true }
 dsy-compat = { workspace = true }
 dsy-compile = { workspace = true }
@@ -62,6 +63,7 @@ dev = [
     "dsy-artifactindex",
     "dsy-artifactreaper",
     "dsy-broker",
+    "dsy-characterize",
     "dsy-clusterkit",
     "dsy-compat",
     "dsy-compile",
@@ -108,6 +110,7 @@ markers = [
     "pair: needs a store and a database in one session, which holds two containers",
     "isolated: starts containers of its own, runs only under `-m isolated` and holds at most two containers",
     "cluster: reads a real backend of a running stack",
+    "characterize: runs a characterization point or a soak against the running cluster, on demand by `just characterize` and never by hosted CI",
     "failure: injects a fault into the running cluster or a real process, run on demand by `just failures` and never by hosted CI",
     "slow: large results, deselected by scripts/test.sh and run only when selected",
 ]
