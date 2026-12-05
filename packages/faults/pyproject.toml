@@ -1,0 +1,11 @@
+[project]
+name = "dsy-faults"
+version = "0.0.0"
+license = "Apache-2.0"
+requires-python = ">=3.13,<3.14"
+# The scenario contract loader reads the models and the contract files; the injectors stay on the standard library.
+dependencies = ["pydantic", "pyyaml"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

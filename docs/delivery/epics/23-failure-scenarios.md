@@ -1,6 +1,6 @@
 # Epic #15: Failure scenarios and recovery - breakdown
 
-Status: draft, all five of the captain's plan questions are settled in section 0; awaiting the captain's review of the spec
+Status: approved by the captain; the lane issues are filed and lane 0 is in progress
 Epic: https://github.com/AndoNorth/disyard/issues/15
 Architecture note: none yet; lane 0 adds the scenario contract to `docs/contracts.md` and to `docs/architecture/15-contracts.drawio`, and the closing worker refines `docs/architecture/01-system-context.drawio` only if a guarantee changes its picture (section 9)
 Verifier: none, per `docs/delivery/method.md` (the verifier convention is retired).
@@ -55,8 +55,8 @@ Not chosen: a nightly job on preset `ci` with the observability stack off runnin
 As built (the kubelet default, a group kill) a task that passes its limit kills the whole worker container, and the workflow sees `heartbeat_timeout` about 60 s later with no reason [plan].
 With the setting on, the child exits 137, the worker lives and the attempt ends at once with the typed class `oom_killed`, so the three OOM classes (`oom_killed`, `compile_oom`, `aggregate_oom`) and their alert can be proven.
 The captain left this to #15 on 2026-11-15 (question 3 of the [workers spec](11-workers.md)); nothing sets it today [plan].
-The revisit issue is a child of #2, labelled `revisit`, is filed with the lane issues and blocks X.3 and A.2 and A.3 (their OOM scenarios, not their other scenarios), and it is listed under Consumes.
-The #2 spec gets a dated Closure addendum line when it is filed (`method.md`, revisiting a closed epic).
+The revisit issue ([#1006](https://github.com/AndoNorth/disyard/issues/1006)) is a child of #2, labelled `revisit`, is filed with the lane issues and blocks X.3 and A.2 and A.3 (their OOM scenarios, not their other scenarios), and it is listed under Consumes.
+The #2 spec got a dated Closure addendum line when it was filed (`method.md`, revisiting a closed epic).
 Not chosen: keeping the whole-pod kill and re-typing the OOM expectations as a heartbeat timeout.
 
 **overlap (settled). #15's scenario lanes build alongside #18, and only lane C waits for #18 to close.**
@@ -152,12 +152,12 @@ The other two states: 2 running (8, 20) and 20 built.
 ### Consumes (each pinned to a version)
 
 Open `revisit` child issues of earlier epics that block this epic's lanes are listed here too.
-Numbers of the child issues are filled when the lane issues are filed (section 5).
+The `revisit` child of #2 is [#1006](https://github.com/AndoNorth/disyard/issues/1006).
 
 | From | What | Pinned at | Stub used until it exists |
 | --- | --- | --- | --- |
 | #2 `deploy/`, `just up`, `scripts/cluster/lock.sh`, `packages/clusterkit` | the cluster, presets `ci` and `soak`, the cluster lock, the pool nodes | preset contract version 5 | none, exists |
-| **#2 revisit child (to file)** | `singleProcessOOMKill` on the three pool nodes, so a task that passes its limit is killed alone | the child issue, to be merged before X.3, A.2 and A.3 run their OOM scenarios | none: those scenarios record `not_reachable` until it merges |
+| **#2 revisit child [#1006](https://github.com/AndoNorth/disyard/issues/1006)** | `singleProcessOOMKill` on the three pool nodes, so a task that passes its limit is killed alone | the child issue, to be merged before X.3, A.2 and A.3 run their OOM scenarios | none: those scenarios record `not_reachable` until it merges |
 | #6 `contracts/temporal`, `contracts/activity` | timeouts, retry policies, failure classes, the status query | the versions on `main` at the pin | none, exists |
 | #9 `contracts/temporal/pools.yaml`, #2 `deploy/presets/slots/ci.yaml` | `heartbeat_s` 60, `schedule_to_start_s` 1,800; the pool slot counts (which live in the slots file, not in `pools.yaml`) that the flood and stampede formulas read | on `main` | none, exists |
 | #7 `contracts/broker`, `packages/broker` | the delivery limit, DLQ reason codes, confirms, replay | on `main` | none, exists |
@@ -180,7 +180,7 @@ No `revisit` child of #24 or #8 is consumed, because the `pause_point` answer ad
 
 | To | What | Where it lives (path) | Shape (schema file, signature, exit codes, key names) | Version |
 | --- | --- | --- | --- | --- |
-| #15 lanes, #16 | the scenario contract: catalogue and run record | `contracts/scenario/`: `README.md`, `VERSION`, `check.sh`, `catalogue.schema.json`, `record.schema.json`, `catalogue.yaml`, vectors | a catalogue entry has `id`, `scenario` (one of the 27 names of section 1.1), `injection` (`{tool, target, action}`), `trigger` (an observed state, never a duration), `expected` (a list of outcomes), `invariants` (a subset of `no_job_lost`, `no_job_doubled`, `caps_hold`, `outputs_per_attempt`, `every_admitted_task_ran`, `ckpt_loss_within_interval`), `bound` (`{formula, inputs}`; an input is `{kind: contract, path, key}`, whose key must exist, or `{kind: estimate, value, source}`, a literal that the record flags `estimate: true`), `promise` (true for the cancel and replacement promises; it changes only the report's wording and never fails a run), `preset` (`ci` or `soak`), `tier` (`T1` or `T2`), `obs` (true when the stack must be on), `test` (the pytest node id, or the existing e2e test it wraps); a record has `id`, `expected`, `observed`, `verdict` (`pass`, `fail`, `not_reachable`), `invariants` (a map to booleans), `durations` (`{recovery_s, total_s}`), `bound` (`{value_s, inputs, over}`), `trace_url`, `dashboard_url`, `preset`, `host`, `sha`, `rehearsal`; `check.sh <file> [--as catalogue\|record]` exits 0, 1 with `reason: <code>: <detail>`, 2 usage | 1 |
+| #15 lanes, #16 | the scenario contract: catalogue and run record | `contracts/scenario/`: `README.md`, `VERSION`, `check.sh`, `catalogue.schema.json`, `record.schema.json`, `catalogue.yaml`, vectors | a catalogue entry has `id`, `scenario` (one of the 27 names of section 1.1), `injection` (`{tool, target, action}`), `trigger` (an observed state, never a duration), `expected` (a list of outcomes), `invariants` (a subset of `no_job_lost`, `no_job_doubled`, `caps_hold`, `outputs_per_attempt`, `every_admitted_task_ran`, `ckpt_loss_within_interval`), `bound` (`{formula, inputs}`; an input is `{kind: contract, path, key}`, whose key must exist, or `{kind: estimate, value, source}`, a literal that the record flags `estimate: true`), `promise` (true for the cancel and replacement promises; it changes only the report's wording and never fails a run), `preset` (`ci` or `soak`), `tier` (`T1` or `T2`), `obs` (true when the stack must be on), `test` (the pytest node id, or the existing e2e test it wraps); a record has `id`, `expected`, `observed`, `verdict` (`pass`, `fail`, `not_reachable`), `invariants` (a map to booleans), `durations` (`{recovery_s, total_s}`), `bound` (`{value_s, inputs, over}`), `trace_url`, `dashboard_url`, `preset`, `host`, `sha`, `rehearsal`; `check.sh <file> [--as catalogue\|record]` exits 0, 1 with `reason: <code>: <path>: <detail>`, 2 usage | 1 |
 | #15 lanes, #16, #18 | the injector library | `packages/faults/src/dsy_faults/`, with the interface `Cluster` (the methods a scenario calls: `delete_pod(selector, grace)`, `rollout_restart(deployment)`, `scale(deployment, replicas)`, `node_stop(node)`, `node_start(node)`, `wait_for(state, deadline_s)`, `alerts()`, `annotate(text)`) and a `FakeCluster` that follows it | one contract test file runs against `FakeCluster` in lane 0 and against the real `kubectl` and `docker` wrappers in lane I at T1, so the fake cannot drift | |
 | #15 lanes | the T1 kill wrapper | `packages/faults/src/dsy_faults/kill.py` | `kill_at(process, observed)`: starts the service, waits for the observed effect, sends `SIGKILL`, restarts it, returns the effects it saw | |
 | #16, the captain | the run record writer and report | `packages/faults/src/dsy_faults/{record,report}.py` | one JSON record per scenario run under the run folder, validated by `contracts/scenario/check.sh`; the report is Markdown with expected beside observed, the bound, `over` flags, and the trace and dashboard links | |
@@ -193,9 +193,9 @@ No `revisit` child of #24 or #8 is consumed, because the `pause_point` answer ad
 
 | Lane | Worker count | Owns (path globs, exclusive) | Issues | Needs |
 | --- | --- | --- | --- | --- |
-| 0 | 1 | `contracts/scenario/**`; `packages/faults/pyproject.toml`, `packages/faults/src/dsy_faults/{__init__,cluster,fake,errors}.py`, `packages/faults/tests/{test_scenario_contract,test_cluster_contract}.py`, `packages/acceptance/src/dsy_acceptance/failures/__init__.py`, `packages/acceptance/tests/failures/conftest.py`, `docs/glossary.md` for the new rows, `docs/delivery/epics/23-failure-scenarios-evidence/**` as the exit test's folder; `just/failures.just`, the `import` line of the root `justfile`; `scripts/failures.sh` (stub); the `failure` marker of `packages/acceptance/pyproject.toml` and its row in `scripts/lib/tiers.sh`; the glossary rows; the row in `docs/contracts.md`, `docs/architecture/15-contracts.drawio` and its export | 0.1, 0.2, 0.3 | the spec merged |
-| I | 1 | `packages/faults/src/dsy_faults/{kube,docker,wait,alerts,annotate,kill}.py`, `packages/faults/tests/{test_kube,test_docker,test_wait,test_alerts,test_annotate,test_kill}.py` | I.1, I.2, I.3 | 0 |
-| R | 1 | `packages/faults/src/dsy_faults/{record,report}.py` and their tests; the replacement of `scripts/failures.sh` and the recipe lines of `just/failures.just`; `docs/guarantees.md`, `scripts/check-guarantees.sh` and its test; `docs/runbooks/engine-maintenance.md` and its index line in `docs/runbooks/README.md` | R.1, R.2 | 0; I.2 for R.1's annotations; R.2 needs only 0.3 |
+| 0 | 1 | `contracts/scenario/**`; `packages/faults/pyproject.toml`, `packages/faults/src/dsy_faults/{__init__,cluster,fake,errors,kube,docker,scenario,bounds,contract,gen,testing}.py` (`kube.py` and `docker.py` are stubs that lane I replaces, and `testing.py` holds `ClusterContract` for lane I to subclass), `packages/faults/README.md`, `packages/faults/tests/{test_scenario_contract,test_cluster_contract}.py`, `packages/acceptance/src/dsy_acceptance/failures/__init__.py`, `packages/acceptance/tests/failures/conftest.py`, `packages/acceptance/tests/{test_failures_stub,test_lock_exit,test_wheel}.py` (the stub, its lock row and the dependency set), `docs/dev-setup.md` and `docs/acceptance-ladder.md` for the recipe and tier rows, `docs/glossary.md` for the new rows, `docs/delivery/epics/23-failure-scenarios-evidence/**` as the exit test's folder; `just/failures.just`, the `import` line of the root `justfile`; `scripts/failures.sh` (stub); the `failure` marker of the root `pyproject.toml`, the `failure` tier of `scripts/lib/tiers.sh` with `scripts/tiers.test.sh`, and the `dsy-faults` dependency and workspace source; the glossary rows; the row in `docs/contracts.md`, `docs/architecture/15-contracts.drawio` and its export | 0.1, 0.2, 0.3 | the spec merged |
+| I | 1 | `packages/faults/src/dsy_faults/{kube,docker,wait,alerts,annotate,kill}.py`, `packages/faults/tests/{test_kube,test_docker,test_wait,test_alerts,test_annotate,test_kill}.py`, and after 0.2 merges the real-wrapper subclasses and the owner test of `packages/faults/tests/test_cluster_contract.py` | I.1, I.2, I.3 | 0 |
+| R | 1 | `packages/faults/src/dsy_faults/{record,report}.py` and their tests; the replacement of `scripts/failures.sh` and the recipe lines of `just/failures.just`, and the removal of `packages/acceptance/tests/test_failures_stub.py`; `docs/guarantees.md`, `scripts/check-guarantees.sh` and its test; `docs/runbooks/engine-maintenance.md` and its index line in `docs/runbooks/README.md` | R.1, R.2 | 0; I.2 for R.1's annotations; R.2 needs only 0.3 |
 | X | 1 | `packages/acceptance/src/dsy_acceptance/failures/execution/**`, `packages/acceptance/tests/failures/execution/**` | X.1, X.2, X.3, X.4, X.5 | 0, I, R.1; the `oom_kill` revisit for X.3's OOM shape |
 | E | 1 | `packages/acceptance/src/dsy_acceptance/failures/engines/**`, `packages/acceptance/tests/failures/engines/**` | E.1, E.2 | 0, I, R.1; R.2 for the maintenance procedure |
 | N | 1 | `packages/acceptance/src/dsy_acceptance/failures/intake/**`, `packages/acceptance/tests/failures/intake/**` | N.1, N.2, N.3, N.4 | 0, I (I.3 for N.1, N.2, N.3 and N.4's observed-state waits), R.1 |
@@ -204,9 +204,9 @@ No `revisit` child of #24 or #8 is consumed, because the `pause_point` answer ad
 
 Shared-file rules:
 - `justfile` is touched once, by lane 0, to add `import 'just/failures.just'` (`method.md:83`); no lane edits it again. `just/acceptance.just` and `just/cluster.just` are not touched.
-- `packages/acceptance/pyproject.toml` is touched once, by lane 0, to register the `failure` marker and add the `dsy-faults` dependency; `uv.lock` is rerun with `uv lock` after a rebase and never resolved by hand, and a dependency lands in the PR that needs it.
+- `packages/acceptance/pyproject.toml` and the root `pyproject.toml` are touched once, by lane 0, to register the `failure` marker (root) and add the `dsy-faults` dependency and source; a slot count in a bound is read from `nodes[role=simulate].count` of `deploy/presets/ci.yaml`; `uv.lock` is rerun with `uv lock` after a rebase and never resolved by hand, and a dependency lands in the PR that needs it.
 - `packages/faults` is split by file: lane 0 owns the interface and the fake, I the real wrappers, R the record and report; a file is edited only by the lane in the table, and the package `pyproject.toml` stays with lane 0.
-- `contracts/scenario/catalogue.yaml` is written once by 0.1 with every id of section 4; after the pin a scenario lane that finds a wrong field opens a `contract-change` PR touching `contracts/scenario/` only, with a comment that lists the consumer issues (`method.md:62`). A lane never edits the catalogue inside a feature PR.
+- `contracts/scenario/catalogue.yaml` is written once by 0.1 with every id of issue 0.1 ([#1007](https://github.com/AndoNorth/disyard/issues/1007)); after the pin a scenario lane that finds a wrong field opens a `contract-change` PR touching `contracts/scenario/` only, with a comment that lists the consumer issues (`method.md:62`). A lane never edits the catalogue inside a feature PR.
 - `docs/runbooks/alerts.md` belongs to #13 and is not edited; an alert that is missing or late is a `revisit` issue of #13, and the guarantees document records it.
 - `docs/runbooks/drills/**` is not edited; the guarantees document links the drills.
 - `deploy/**` is not edited by any lane. The kubelet setting is the `revisit` child of #2, and any deploy change a scenario needs is a `revisit` issue of the owning epic.
@@ -214,342 +214,39 @@ Shared-file rules:
 
 ## 4. Issues
 
-One block per issue, in the [lane issue template](../../../.github/ISSUE_TEMPLATE/lane-issue.md).
-Replaced by `#NNN` links after filing.
+The 25 lane issues are filed from the approved spec, labelled `epic:15`, `lane:<x>` and `tier:T<n>`, and are sub-issues of [#15](https://github.com/AndoNorth/disyard/issues/15), with the `revisit` child of #2 ([#1006](https://github.com/AndoNorth/disyard/issues/1006)).
+Each issue holds its scope, owned paths, acceptance criteria and needs, in the [lane issue template](../../../.github/ISSUE_TEMPLATE/lane-issue.md), and the issue is the source of truth after filing.
 Catalogue ids are `lowercase_with_underscores`, and the ids an issue writes are the ones 0.1 pins.
 Done means, for every issue: `nix develop -c just pre-pr` green on the branch (or `just ci --checks` and the named shards when it asks for the full run), the output of the named tests pasted in the PR, the CI `check` job green, and nothing outside Owns and the shared files changed.
 For every scenario issue, each scenario's acceptance line is one run of `nix develop -c just failures -k <id>` on a cluster the worker started, whose record file is attached, with the verdict, the bound and its inputs, and the `over` flag read from it.
 
-### 0.1 Contract `contracts/scenario` v1 and the catalogue
-
-- Scope: the empty `packages/faults` package (its `pyproject.toml` and `__init__`), so the contract test has a home, then the schemas, vectors and `check.sh` of section 2, and `catalogue.yaml` holding one entry for each catalogue id of this section: `worker_crash_hard`, `worker_crash_graceful`, `worker_restart`, `lost_completion`, `scheduler_restart`, `memory_unschedulable`, `memory_pending`, `memory_oom`, `flood`, `rollout_workflow_worker`, `rollout_pool_worker`, `node_loss`, `engine_temporal_short`, `engine_temporal_long`, `engine_appdb_short`, `engine_appdb_long`, `engine_tempdb_short`, `engine_tempdb_long`, `control_in_outage`, `api_killed_100k`, `broker_restart`, `intake_redelivery`, `crash_window_manifest`, `_links`, `_rows`, `_answer`, `_publish`, `_receipt`, `_claim`, `_start_ack` and `_grant`, `poison_message` (wraps N4), `poison_replay_terminal`, `poison_previous_major`, `poison_schema_invalid`, `poison_task`, `cancel_single`, `cancel_batch`, `terminate_single`, `terminate_batch`, `store_down`, `store_corrupt`, `compile_oom`, `compile_mirror_down`, `cached_wasm_corrupt`, `compile_killed`, `compile_stampede`, `malformed_block` (wraps N2), `aggregate_input_lost`, `aggregate_oom`, `aggregate_killed`, `bucket_write_role` and, for lane C, `ckpt_worker_kill`, `ckpt_worker_kill_graceful`, `ckpt_fail_at_97_patch_resume`, `ckpt_corrupt_head_fallback`, `ckpt_format_refused`, `ckpt_compressed_30d`, `ckpt_engine_outage`, `ckpt_rollout`, `ckpt_random_kills`, `ckpt_pause_resume`, `ckpt_state_layout_change` (about 62 entries [estimate]). Each entry names its injection, observed-state trigger, expected outcomes, invariants, preset, tier, bound formula with its contract inputs, and the lane issue that implements it. The README states the invariants, the verdicts and the rule that no bound is a typed number.
-- Consumes: `contracts/temporal`, `contracts/activity` and `contracts/load` as named in section 2.
-- Produces: `contracts/scenario` v1.
-- Owns: the lane 0 row.
-- Needs: the spec merged.
-- Tier: T0.
-- Acceptance criteria:
-  - [ ] `nix develop -c contracts/scenario/check.sh contracts/scenario/catalogue.yaml --as catalogue` exits 0, and exits 1 with a `reason:` line for each invalid vector: a missing `trigger`, a `trigger` that is a duration, a `bound` input that names no contract key, an unknown invariant, an unknown scenario name (`packages/faults/tests/test_scenario_contract.py`).
-  - [ ] the same command with `--as record` accepts every valid record vector and refuses a record with `verdict: pass` and a false invariant, and one with a `bound.value_s` but no `bound.inputs`.
-  - [ ] a test reads every `bound.inputs` key from its contract file and fails when a key does not exist, so a formula cannot name a key that moved (`packages/faults/tests/test_scenario_contract.py`).
-  - [ ] every one of the 27 scenario names of section 1.1 has at least one catalogue entry, and every entry names an owning issue of this section.
-
-### 0.2 `packages/faults` skeleton, the `Cluster` interface and the fake
-
-- Scope: the package, the `Cluster` protocol of section 2, a `FakeCluster` that records calls and applies them to an in-memory model of pods, nodes and deployments, and the contract test that every method is exercised and returns the same shapes against the fake; the real wrappers are not written, so `KubeCluster` and `DockerCluster` raise `NotImplementedError` with the owner named in the exit message.
-- Consumes: 0.1 for the record and bound types.
-- Produces: the interface and the fake.
-- Owns: the lane 0 row.
-- Needs: 0.1.
-- Tier: T0.
-- Acceptance criteria:
-  - [ ] `nix develop -c uv run --frozen python -m pytest packages/faults/tests/test_cluster_contract.py` passes against `FakeCluster`, with a test per method that `delete_pod` of a missing pod raises the typed `NotFound` and `wait_for` past its deadline raises the typed `DeadlineExceeded` carrying the last state, so a fake that swallows either fails.
-  - [ ] the same test runs against the real wrappers in lane I (`-m integration` there) and passes unchanged, so the fake cannot drift (section 5).
-  - [ ] `nix develop -c uv run --frozen python -c "import dsy_faults"` imports with no cluster and no docker.
-
-### 0.3 Recipe stub, marker, glossary and the contracts map
-
-- Scope: `scripts/failures.sh` as a stub that exits 3 with `not implemented: owned by lane R` and takes the cluster lock first like `scripts/e2e.sh`, `just/failures.just` with the recipe `failures *args`, the root `justfile` import line, the `failure` marker and its tier row, the glossary rows for catalogue, scenario record, injector and guarantee (separating the scenario of `contracts/load`), the row in `docs/contracts.md` and the diagram `docs/architecture/15-contracts.drawio` with its export.
-- Consumes: 0.1, 0.2.
-- Produces: the stub and the map row.
-- Owns: the lane 0 row.
-- Needs: 0.2.
-- Tier: T0.
-- Acceptance criteria:
-  - [ ] `nix develop -c just failures` exits 3 with `not implemented: owned by lane R`, and `nix develop -c scripts/tiers.test.sh` passes with the new marker.
-  - [ ] `nix develop -c scripts/check-contracts-map.sh` passes with the new row, and `nix develop -c scripts/export-diagrams.sh --check` is clean.
-  - [ ] a test that runs the stub with the cluster lock held by another process shows exit 4 and no traceback.
-
-### I.1 The kubectl and docker injectors
-
-- Scope: `KubeCluster` (pod delete with a grace period or `--grace-period=0 --force`, rollout restart, scale to zero and back) and `DockerCluster` (stop and start of one kind node, and of the mirror), each refusing a cluster it did not start (`method.md`, lane isolation, rule 5) and taking no action without the cluster lock held.
-- Consumes: 0.2, `packages/clusterkit`.
-- Produces: the real implementations of the `Cluster` methods.
-- Owns: the I row.
-- Needs: 0.2.
-- Tier: T0 for the argument builders; the tests against real wrappers need a cluster or docker nodes and carry the `failure` marker (T2, on demand), never `integration`, so hosted CI does not run them.
-- Acceptance criteria:
-  - [ ] `nix develop -c uv run --frozen python -m pytest packages/faults/tests/test_cluster_contract.py packages/faults/tests/test_kube.py -m failure` shows the same contract passing against the real wrappers (`-m failure`, on a cluster the worker started), and a hard pod delete producing a replacement with a new UID.
-  - [ ] `test_docker.py` stops and starts one node container and shows its pods Ready again, and refuses a container without the cluster's label.
-  - [ ] a call without the lock exits with the typed `LockNotHeld` and runs no command.
-
-### I.2 Waits on observed state, the alert reader and the annotations
-
-- Scope: `wait_for` on the status API, the events, `temporal workflow describe` and Prometheus, each with the deadline that the catalogue entry derives and no sleep; an alert reader of Prometheus's `ALERTS` that returns each firing alert with its start; Grafana annotations for a run (the scenario id and the verdict) and for each disruption (the injection and its end), through the Grafana HTTP API with the credentials `just up` provides.
-- Consumes: 0.1, 0.2; `deploy/obs/**` for the endpoints.
-- Produces: `wait`, `alerts` and `annotate` modules.
-- Owns: the I row.
-- Needs: I.1.
-- Tier: T0 for the logic; the live reads carry the `failure` marker (T2, on demand).
-- Acceptance criteria:
-  - [ ] `nix develop -c uv run --frozen python -m pytest packages/faults/tests/test_wait.py` shows a wait that is satisfied returning at once, one that is not satisfied raising `DeadlineExceeded` with the last state, and a test that fails if the module imports `time.sleep` for a wait (a scan of the module's AST, not of its text).
-  - [ ] `test_alerts.py` reads the `DsyWatchdog` alert on a live stack and an empty list when Prometheus is down, and the reader reports the cause.
-  - [ ] `test_annotate.py` writes one annotation and reads it back with its tags on the Grafana of `just up`; the annotation is removed after the test.
-
-### I.3 The T1 kill wrapper, and the wraps of the harness restart and `dsy_clusterkit`
-
-- Scope: `kill_at(process, observed)` of section 2, which starts a real service process through `dsy_itest`, waits for the observed effect, sends `SIGKILL`, restarts it and returns what it saw; and thin wrappers that let the existing harness restart (the T1 durability harness) and the container stop and pause of `dsy_clusterkit` and `dsy_itest` be called through the `Cluster` interface, without editing those packages.
-- Consumes: I.1, `packages/itest`, `packages/clusterkit`.
-- Produces: `kill.py` and the wrappers.
-- Owns: the I row.
-- Needs: I.1.
-- Tier: T1.
-- Acceptance criteria:
-  - [ ] `nix develop -c uv run --frozen python -m pytest packages/faults/tests/test_kill.py -m integration` shows a child process receiving `SIGKILL` (its exit status is signal 9, not an exception) after a named effect appeared, and the restarted child serving.
-  - [ ] a negative case in the same file shows `kill_at` raising `ObservedStateNeverReached` when the effect never appears within its deadline, rather than killing anyway.
-  - [ ] no file under `packages/itest/**` or `packages/clusterkit/**` is edited, shown by the PR's file list.
-
-### R.1 The record writer, the report and the recipe
-
-- Scope: `record.py` writes one record per run, validated by `contracts/scenario/check.sh`, with the sha, the host and the preset read from the environment; `report.py` renders the Markdown report (expected beside observed, the bound and its inputs, `over` flags, the links); `scripts/failures.sh` replaces the stub (lock rule, `/readyz` check, `-k`, exit codes of section 2), and a run marks its start and end on Grafana through I.2.
-- Consumes: 0.1, I.2.
-- Produces: the records, the report and the working recipe.
-- Owns: the R row.
-- Needs: 0.3, I.2.
-- Tier: T0 for the writer and the report, T2 for the recipe.
-- Acceptance criteria:
-  - [ ] `nix develop -c uv run --frozen python -m pytest packages/faults/tests/test_record.py packages/faults/tests/test_report.py` shows a record written from a real worked example (a recovery of 103 s against a bound of 115 s derived from the contract inputs, not typed) passing the check, a recovery of 140 s marked `over` while the verdict stays `pass`, and a broken invariant forcing `fail`.
-  - [ ] the report is refused for a record with `rehearsal: true`, with a message that names it.
-  - [ ] `nix develop -c just failures` with no cluster exits 4 and names the endpoint, with no traceback, and `nix develop -c just failures -k nothing_here` exits 2.
-
-### R.2 The guarantees document, its check and the engine maintenance procedure
-
-- Scope: `docs/guarantees.md` tracing the four guarantees to catalogue ids with the drills linked, with each `not held` or `not_reachable` item carrying its revisit link; `scripts/check-guarantees.sh` that fails when an id named in the document is not in `contracts/scenario/catalogue.yaml`, when a guarantee names no id, or, with `--final`, when a catalogue id has no test; `docs/runbooks/engine-maintenance.md` (the procedure of section 2) with an index line in `docs/runbooks/README.md`.
-- Consumes: 0.1, the scenarios as they land.
-- Produces: the guarantees document, the check and the runbook.
-- Owns: the R row.
-- Needs: 0.3 only. `scripts/check-guarantees.sh` fails on a catalogue id with no test only with `--final`, which the exit test runs; without it, an id whose test has not landed is printed as `pending` and does not fail, so R.2 can merge before the scenario lanes.
-- Tier: T0; the runbook's steps are run once by E.1.
-- Acceptance criteria:
-  - [ ] `nix develop -c scripts/check-guarantees.sh` exits 0 (printing `pending` ids), `scripts/check-guarantees.sh --final` is run by the exit test, and a test (`scripts/check-guarantees.test.sh`) shows it exiting 1 and naming the id for a document that names an id the catalogue lacks.
-  - [ ] each of the four guarantees names at least one id, and each of the 10 drills in `docs/runbooks/drills/README.md` is linked from the id of the scenario it observes where one exists, and listed as `no scenario` otherwise (pool worker down, admission down, state exporter, telemetry collector and Prometheus down are #13's drills).
-  - [ ] `nix develop -c scripts/check-links.sh` passes.
-
-### X.1 Worker crash, restart and lost completion
-
-- Scope: `worker_crash_hard` (force delete the pod while an attempt runs), `worker_crash_graceful`, `worker_restart` (rollout restart, `SIGTERM`) and `lost_completion` (kill after the task finished and before it reports, by observing the output object and then the delete, with no test-only hook). Asserts a replacement attempt after the heartbeat timeout, no orphan child, the old attempt fenced when it next heartbeats, outputs scoped per attempt, and the first accepted completion winning.
-- Consumes: I.1, I.2, R.1.
-- Produces: the catalogue ids above, as tests.
-- Owns: the X row.
-- Needs: 0, I, R.1.
-- Tier: T2.
-- Acceptance criteria:
-  - [ ] `nix develop -c just failures -k worker_crash_hard` records `pass` with the recovery time and its derived bound; a recovery over the bound is flagged `over` and does not fail.
-  - [ ] `-k worker_crash_graceful` shows the attempt ended `worker_shutdown` and a replacement attempt, and `-k worker_crash_hard` shows the old attempt fenced when it next heartbeats (its completion refused).
-  - [ ] `-k worker_restart` shows the attempt ended `worker_shutdown` and the task rerun from its start on the replacement pod, with no process of the old child group left on the node.
-  - [ ] `-k lost_completion` first asserts the output object exists and no completion was recorded, then kills; it shows the output object of the first attempt present, a second attempt after the timeout, one accepted completion and the job `succeeded` once.
-
-### X.2 Scheduler restart and flood
-
-- Scope: `scheduler_restart` (delete the placement pod in `dsy-control`; one retried placement call, decisions already in workflow history not asked again) and `flood` (submit far more tasks than the pools run, observe that every admitted task eventually runs in FIFO order within its queue, the live-job caps never exceed their limit, and record the admission wait and the placement time).
-- Consumes: I.1, R.1, `dsy-load` for the submit.
-- Produces: the ids above.
-- Owns: the X row.
-- Needs: 0, I, R.1.
-- Tier: T2.
-- Acceptance criteria:
-  - [ ] `nix develop -c just failures -k scheduler_restart` records `pass`, with the number of placement calls after the restart and the history unchanged for decisions already made.
-  - [ ] `-k flood` records the cap, its largest observed value (never above the cap, read from the status), the number of admitted tasks and the number that ran, with the two waits it can read, and records the task-level wait as absent rather than invented; `every_admitted_task_ran` (ran equals admitted) is asserted and fails the run.
-  - [ ] the flood size is derived from the pool slots in `deploy/presets/slots/ci.yaml` and printed with it.
-
-### X.3 Memory, three shapes
-
-- Scope: `memory_unschedulable` (a task larger than any pool gets a typed non-retryable verdict at placement), `memory_pending` (a worker pod stuck Pending raises the schedule-to-start alert and a re-schedule, taking at least 30 minutes with the real timeouts), `memory_oom` (a `memory_kill` task passes its limit; with the kubelet setting on it ends `oom_killed` at once, and the job parks after the retries because each pool has one memory class).
-- Consumes: I.1, R.1; the `oom_kill` revisit of #2 for the third shape.
-- Produces: the ids above.
-- Owns: the X row.
-- Needs: 0, I, R.1; the revisit merged for `memory_oom`.
-- Tier: T2.
-- Acceptance criteria:
-  - [ ] `nix develop -c just failures -k memory_unschedulable` records the typed verdict with no attempt started.
-  - [ ] `-k memory_pending` records the schedule-to-start timeout, the re-schedule with its doubled timeout (`contracts/temporal/pools.yaml` header [read]) and the alert if it fires, with a total of at least the `schedule_to_start_s` read from the contract.
-  - [ ] `-k memory_oom` shows exit 137 typed `oom_killed` within the attempt and no `heartbeat_timeout`; before the revisit merges it records `not_reachable` with the observed `heartbeat_timeout`, and it never forges the kill.
-
-### X.4 Rollouts with open jobs
-
-- Scope: `rollout_workflow_worker` (deploy a new workflow-worker version while jobs are open: earlier jobs finish on old code, new jobs use new code, nothing wedges) and `rollout_pool_worker`.
-- Consumes: I.1, R.1, the worker versioning of #6.
-- Produces: the ids above.
-- Owns: the X row.
-- Needs: 0, I, R.1.
-- Tier: T2.
-- Acceptance criteria:
-  - [ ] `nix develop -c just failures -k rollout_workflow_worker` records the jobs opened before the rollout `succeeded` on the old build id and a job submitted after on the new one, read from the Temporal describe.
-  - [ ] `-k rollout_pool_worker` shows a running task finishing or retrying per the graceful-shutdown rule and the replaced pods ready, with no job lost.
-  - [ ] after each scenario the cluster is back to one ready pod per deployment, shown by the record's cleanup field.
-
-### X.5 Node loss on `soak`
-
-- Scope: `node_loss` (`docker stop` one of the two simulate nodes on preset `soak`; the simulate pod moves to the other node, tasks retry, no job lost, then the node starts again). A run on `ci` records `not_reachable` because that preset has one node per pool.
-- Consumes: I.1, R.1; `soak` brought up by `just up`.
-- Produces: the id above.
-- Owns: the X row.
-- Needs: 0, I, R.1.
-- Tier: T2 on `soak`.
-- Acceptance criteria:
-  - [ ] `nix develop -c just failures -k node_loss` on `soak` records `pass`: the pod Ready on the second node, the in-flight tasks retried, every submitted job terminal and none lost; the bound is derived from the heartbeat timeout, the node-not-ready grace and the pod start.
-  - [ ] the same command on `ci` exits 0 with `not_reachable` named in the output.
-  - [ ] the node is started again and the record shows both nodes Ready before the run ends.
-
-### E.1 Engine outage
-
-- Scope: Temporal, the app database and the Temporal database each stopped for a time shorter and longer than the 60 s heartbeat timeout (`engine_*_short`, `engine_*_long`); the outage lengths are derived as a fraction below and a multiple above that timeout. Asserts that healthy in-flight tasks are re-run as a new attempt only after the long outage, that nothing re-runs after the short one, that no job is lost or completed twice, that outputs are attempt-scoped, and records the heartbeat-timeout count and whether `DsyHeartbeatTimeoutStorm` fired. Runs the steps of the maintenance procedure.
-- Consumes: I.1, I.2, R.1, R.2's procedure.
-- Produces: the six ids above.
-- Owns: the E row.
-- Needs: 0, I, R.1; R.2 for the procedure.
-- Tier: T2.
-- Acceptance criteria:
-  - [ ] `nix develop -c just failures -k engine_temporal_long` records the timed-out attempts, a new attempt each, the job `succeeded` once and the invariants true; `-k engine_temporal_short` records zero re-runs.
-  - [ ] the same two for `engine_appdb_*` and `engine_tempdb_*`, each recording the outage length and the bound with their inputs.
-  - [ ] the record states the number of in-flight tasks that re-ran, measured and not asserted from the epic's "6 of 6".
-
-### E.2 Control during an outage, and the API killed during a 100,000-job call
-
-- Scope: `control_in_outage` (cancel and pause jobs while Temporal is down; the requests are delivered after recovery, no job lost or doubled, slots released only when the job is quiescent) and `api_killed_100k` (kill the dispatch API during a 100,000-job submit call, then resend: no job lost or doubled).
-- Consumes: I.1, I.3's kill, R.1.
-- Produces: the ids above.
-- Owns: the E row.
-- Needs: 0, I, R.1.
-- Tier: T2.
-- Acceptance criteria:
-  - [ ] `nix develop -c just failures -k control_in_outage` shows the control requests applied after Temporal returns and the accepted-jobs count equal before and after.
-  - [ ] `-k api_killed_100k` shows the resend accepted with each job once, the count of accepted rows exactly 100,000, and no duplicate key; the elapsed times are recorded for #16.
-  - [ ] pausing a running checkpointed task is not asserted here; it is `ckpt_pause_resume` in lane C.
-
-### N.1 Broker restart and admission killed between start and ack
-
-- Scope: `broker_restart` (delete the RabbitMQ pod; running jobs unaffected, an unconfirmed publish leaves the row unpublished and the reconciler republishes it, no job lost or duplicated) and `intake_redelivery` (kill admission between workflow start and ack, observed by the workflow existing and the message still held; the message is redelivered, the second start is a harmless repeat, one workflow exists).
-- Consumes: I.1, I.3, R.1.
-- Produces: the ids above.
-- Owns: the N row.
-- Needs: 0, I, R.1.
-- Tier: T2.
-- Acceptance criteria:
-  - [ ] `nix develop -c just failures -k broker_restart` records `pass` with the republished count and no duplicate job id.
-  - [ ] `-k intake_redelivery` shows exactly one workflow for the job id and the broker queue empty after the ack.
-  - [ ] the record of each carries the dashboard link of the DLQ and intake panels at the run's time window.
-
-### N.2 Poison: intake variants and the poison task
-
-- Scope: `poison_message` (a catalogue entry wrapping the existing N4 e2e test), `poison_replay_terminal` (replay of a job already terminal is a no-op), `poison_previous_major` and `poison_schema_invalid` (dead-lettered with `UNSUPPORTED_VERSION` or `MALFORMED`, the original message kept, the alert recorded, other jobs unaffected) and `poison_task` (a task that always fails ends the job `failed` with a typed reason after the drain, and is not a dead letter).
-- Consumes: R.1, `packages/acceptance` N4, `contracts/events`, the `fault` modes.
-- Produces: the ids above.
-- Owns: the N row.
-- Needs: 0, I, R.1.
-- Tier: T2.
-- Acceptance criteria:
-  - [ ] `nix develop -c just failures -k poison_` runs the five ids and records `pass` for each, the dead-letter reason code of each intake case and the original body present.
-  - [ ] `poison_message` runs the existing test and is not re-implemented; the PR's file list shows no edit to `packages/acceptance/tests/e2e/`.
-  - [ ] `poison_task` records zero dead letters and the job `failed`.
-
-### N.3 The crash windows by a real kill
-
-- Scope: the nine `crash_window_*` ids pinned by 0.1, killing the real process with I.3's wrapper at T1 (the dispatch API at each submit step, the reconciler, admission after the claim and between start and ack, the control grant) and, on the cluster, killing the pod on the observed state of the window. Asserts no job is lost, none is started twice, and live-job accounting recovers after the restart.
-- Consumes: I.3, R.1.
-- Produces: the nine ids, at T1 and T2.
-- Owns: the N row.
-- Needs: 0, I, R.1.
-- Tier: T1 and T2.
-- Acceptance criteria:
-  - [ ] `nix develop -c uv run --frozen python -m pytest packages/acceptance/tests/failures/intake/test_crash_windows.py -m integration` shows each of the 9 windows hit by a real `SIGKILL` (the child's exit status is signal 9), and the exceptions of the old tests are not what is asserted.
-  - [ ] `nix develop -c just failures -k crash_window_` records the 9 cluster runs with the state each kill waited for.
-  - [ ] the PR maps each id to its code point; a window the code does not have is reported and changed by a `contract-change` PR touching `contracts/scenario/` only, and is never forged.
-
-### N.4 Cancel and terminate, single and batch
-
-- Scope: `cancel_single`, `cancel_batch`, `terminate_single`, `terminate_batch`, for unstarted and running jobs through the control API: the job row is acted on first, unstarted jobs are never started, running tasks stop within 0.8 times the heartbeat timeout, dependents do not start. The scenario fires on an observed state (an attempt is running), not on an offset.
-- Consumes: I.2, R.1, `dsy-load control`.
-- Produces: the ids above.
-- Owns: the N row.
-- Needs: 0, I, R.1.
-- Tier: T2.
-- Acceptance criteria:
-  - [ ] `nix develop -c just failures -k cancel_` records, for a running job, the time from the request to the task stopping and the promise bound of 0.8 times the heartbeat timeout derived from `contracts/temporal/pools.yaml`, flagged `over` if exceeded and not failing.
-  - [ ] a batch run shows no unstarted job started and no dependent started, read from the events.
-  - [ ] the control request was issued by the library on the observed state and not by `dsy-load`'s time offsets, shown by the record's trigger field.
-
-### A.1 Object store down and a corrupt object
-
-- Scope: `store_down` (stop object storage while a job runs: retry with backoff, then fail visibly, or re-run the producer) and `store_corrupt` (corrupt an object under a running job: a hash mismatch is non-retryable, or the producer re-runs). Records the alert state of the drill (`object-store-down.md` fired none).
-- Consumes: I.1, R.1.
-- Produces: the ids above.
-- Owns: the A row.
-- Needs: 0, I, R.1.
-- Tier: T2.
-- Acceptance criteria:
-  - [ ] `nix develop -c just failures -k store_down` records the retries with their backoff, the final job state and the alert reader's result.
-  - [ ] `-k store_corrupt` shows a flipped byte in an input object producing the non-retryable corruption class with no re-fetch loop.
-  - [ ] the object is restored and the store back before the run ends, shown in the record's cleanup field.
-
-### A.2 The compile scenarios
-
-- Scope: `compile_oom` (a heavy-compile fixture built for this issue that reaches memory before hostcall fuel, so the compile pod is killed, typed `compile_oom`, siblings unaffected, other chains drain), `compile_mirror_down` (`compile_dependency_unavailable` retried with backoff as infrastructure, cache hits unaffected, the alert separating it from bad sources), `cached_wasm_corrupt` (a lookup miss, one rebuild, the job completes), `compile_killed` (a force-deleted compile pod: the attempt re-runs from the start, no partial wasm referenced) and `compile_stampede` (100 jobs sharing one new bundle: the number of compile executions is the recorded result).
-- Consumes: I.1, R.1, the claim of `packages/artifactindex`; the `oom_kill` revisit for `compile_oom`.
-- Produces: the ids above and the heavy-compile fixture.
-- Owns: the A row.
-- Needs: 0, I, R.1; the revisit for `compile_oom`.
-- Tier: T2.
-- Acceptance criteria:
-  - [ ] `nix develop -c just failures -k compile_oom` shows `compile_oom` from exit 137, or records `not_reachable` with the measured peak when the fixture cannot reach it on `ci`.
-  - [ ] `-k compile_stampede` records the number of compile executions beside the compile slot count from `deploy/presets/slots/ci.yaml` and asserts it is at most that count, with the rest cache hits.
-  - [ ] `-k compile_killed` and `-k cached_wasm_corrupt` show one rebuild and no reference to a partial or corrupt wasm in the index.
-  - [ ] `-k compile_mirror_down` shows the mirror stopped and started through I.1, the retried attempts, cache-hit chains finishing unaffected, and the alert separating it from a bad-source failure (or the not-held revisit).
-  - [ ] `-k compile_oom` also shows sibling compile pods unaffected, other chains drained and the failing chain ending with a typed reason; `-k cached_wasm_corrupt` ends with the job `succeeded` after one rebuild.
-
-### A.3 The aggregate scenarios
-
-- Scope: `malformed_block` (a catalogue entry wrapping the existing N2 test), `aggregate_input_lost` (a result object that the index lists is deleted or corrupted: one re-fetch, then `ARTIFACT_LOST`, the aggregate not running unless partial results are allowed, in which case the missing input is recorded), `aggregate_oom` (a heavy-result fixture built for this issue, typed `aggregate_oom`, other aggregates unaffected, the job ends failed with a typed reason) and `aggregate_killed` (a force-deleted aggregate pod: the attempt re-runs from the start, the summary is attempt-scoped, no partial summary is referenced).
-- Consumes: I.1, R.1, the aggregate index; the `oom_kill` revisit for `aggregate_oom`.
-- Produces: the ids above and the heavy-result fixture.
-- Owns: the A row.
-- Needs: 0, I, R.1; the revisit for `aggregate_oom`.
-- Tier: T2.
-- Acceptance criteria:
-  - [ ] `nix develop -c just failures -k aggregate_input_lost` records the re-fetch count 1 and then `ARTIFACT_LOST`, and with partial results allowed the missing input listed.
-  - [ ] `-k aggregate_oom` shows `aggregate_oom` or records `not_reachable` with the measured peak, and `-k aggregate_killed` shows a second attempt and one summary.
-  - [ ] `malformed_block` runs the existing test and the PR shows no edit to its file; a second run with partial results allowed shows the aggregate running on the rest.
-  - [ ] `-k aggregate_oom` also shows other aggregates unaffected and the job ending `failed` with a typed reason.
-
-### A.4 Bucket access by role
-
-- Scope: `bucket_write_role`: a simulate pod's credentials try to write `dsy-components`, which they do not name; the write is refused with a forbidden answer and no object appears.
-- Consumes: I.1, R.1, `contracts/store`.
-- Produces: the id above.
-- Owns: the A row.
-- Needs: 0, I, R.1.
-- Tier: T2.
-- Acceptance criteria:
-  - [ ] `nix develop -c just failures -k bucket_write_role` records `pass`: the refused status from the store, no object under the key, and the same call with the right role's credentials succeeding as the control.
-  - [ ] the forbidden answer is not retried, shown by one request in the store's log.
-  - [ ] the test object written by the control is removed.
-
-### C.1 #18's scenarios through the library
-
-- Scope: replace the body of the kubectl helper that #18's lane E wrote with calls to `dsy_faults`, and register `ckpt_worker_kill`, `ckpt_worker_kill_graceful`, `ckpt_fail_at_97_patch_resume`, `ckpt_corrupt_head_fallback`, `ckpt_format_refused` and `ckpt_compressed_30d` in the catalogue's runner, so they produce records; the scenarios' assertions stay #18's.
-- Consumes: #18 closed, I.1, R.1.
-- Produces: the six ids as records.
-- Owns: the C row.
-- Needs: #18 closed, 0, I, R.1.
-- Tier: T2.
-- Acceptance criteria:
-  - [ ] `nix develop -c just failures -k ckpt_` runs the six ids and records the same verdicts that `just checkpoint-e2e` gives.
-  - [ ] `nix develop -c just checkpoint-e2e -k worker_kill` still exits 0 after the helper's body moved.
-  - [ ] no kubectl command is built in `packages/acceptance/src/dsy_acceptance/checkpoint/**` after the PR, shown by a scan for `kubectl` in that folder.
-
-### C.2 The checkpoint variants: engine outage, rollout, random kills and a changed state layout
-
-- Scope: `ckpt_engine_outage` (Temporal down longer than the heartbeat timeout during a `paced_sim` task: at most one interval plus one heartbeat period lost), `ckpt_rollout`, `ckpt_random_kills` (kills at random observed states of the task, seeded and printed) and `ckpt_pause_resume` (pause a running checkpointed task, with Temporal healthy and then down: the job resumes from its last checkpoint and slots are released only when the job is quiescent) and `ckpt_state_layout_change` (a changed state layout under load: a patch that cannot read the format is refused and the job stays paused, the epic's "lost at most one interval" guarantee holding for the readable format).
-- Consumes: C.1, `paced_sim`.
-- Produces: the four ids above.
-- Owns: the C row.
-- Needs: C.1.
-- Tier: T2.
-- Acceptance criteria:
-  - [ ] `nix develop -c just failures -k ckpt_engine_outage` records the largest lost progress and asserts `ckpt_loss_within_interval`, the bound being one interval plus one heartbeat period read from the checkpoint contract.
-  - [ ] `-k ckpt_pause_resume` shows the job resumed from the last checkpoint, with `ckpt_loss_within_interval` true and the slots freed only once quiescent.
-  - [ ] `-k ckpt_random_kills` prints its seed, runs the number of kills its catalogue entry derives from the task length and the interval, and records each; the same seed reproduces the same kill states.
-  - [ ] `-k ckpt_state_layout_change` shows the refusal and the job paused, and the job succeeding after a patch that reads both formats.
+| Issue | Title | Needs |
+| --- | --- | --- |
+| [#1007](https://github.com/AndoNorth/disyard/issues/1007) | 0.1 Contract `contracts/scenario` v1 and the catalogue | the spec merged |
+| [#1008](https://github.com/AndoNorth/disyard/issues/1008) | 0.2 `packages/faults` skeleton, the `Cluster` interface and the fake | 0.1 |
+| [#1009](https://github.com/AndoNorth/disyard/issues/1009) | 0.3 Recipe stub, marker, glossary and the contracts map | 0.2 |
+| [#1010](https://github.com/AndoNorth/disyard/issues/1010) | I.1 The kubectl and docker injectors | lane 0 |
+| [#1011](https://github.com/AndoNorth/disyard/issues/1011) | I.2 Waits on observed state, the alert reader and the annotations | I.1 |
+| [#1012](https://github.com/AndoNorth/disyard/issues/1012) | I.3 The T1 kill wrapper, and the wraps of the harness restart and `dsy_clusterkit` | I.1 |
+| [#1013](https://github.com/AndoNorth/disyard/issues/1013) | R.1 The record writer, the report and the recipe | 0.3, I.2 |
+| [#1014](https://github.com/AndoNorth/disyard/issues/1014) | R.2 The guarantees document, its check and the engine maintenance procedure | 0.3 only |
+| [#1015](https://github.com/AndoNorth/disyard/issues/1015) | X.1 Worker crash, restart and lost completion | lane 0, lane I, R.1 |
+| [#1016](https://github.com/AndoNorth/disyard/issues/1016) | X.2 Scheduler restart and flood | lane 0, lane I, R.1 |
+| [#1017](https://github.com/AndoNorth/disyard/issues/1017) | X.3 Memory, three shapes | lane 0, lane I, R.1, and the revisit [#1006](https://github.com/AndoNorth/disyard/issues/1006) for `memory_oom` |
+| [#1018](https://github.com/AndoNorth/disyard/issues/1018) | X.4 Rollouts with open jobs | lane 0, lane I, R.1 |
+| [#1019](https://github.com/AndoNorth/disyard/issues/1019) | X.5 Node loss on `soak` | lane 0, lane I, R.1 |
+| [#1020](https://github.com/AndoNorth/disyard/issues/1020) | E.1 Engine outage | lane 0, lane I, R.1, R.2 |
+| [#1021](https://github.com/AndoNorth/disyard/issues/1021) | E.2 Control during an outage, and the API killed during a 100,000-job call | lane 0, lane I, R.1 |
+| [#1022](https://github.com/AndoNorth/disyard/issues/1022) | N.1 Broker restart and admission killed between start and ack | lane 0, lane I, R.1 |
+| [#1023](https://github.com/AndoNorth/disyard/issues/1023) | N.2 Poison: intake variants and the poison task | lane 0, lane I, R.1 |
+| [#1024](https://github.com/AndoNorth/disyard/issues/1024) | N.3 The crash windows by a real kill | lane 0, lane I, R.1 |
+| [#1025](https://github.com/AndoNorth/disyard/issues/1025) | N.4 Cancel and terminate, single and batch | lane 0, lane I, R.1 |
+| [#1026](https://github.com/AndoNorth/disyard/issues/1026) | A.1 Object store down and a corrupt object | lane 0, lane I, R.1 |
+| [#1027](https://github.com/AndoNorth/disyard/issues/1027) | A.2 The compile scenarios | lane 0, lane I, R.1, and the revisit #1006 for `compile_oom` |
+| [#1028](https://github.com/AndoNorth/disyard/issues/1028) | A.3 The aggregate scenarios | lane 0, lane I, R.1, and the revisit #1006 for `aggregate_oom` |
+| [#1029](https://github.com/AndoNorth/disyard/issues/1029) | A.4 Bucket access by role | lane 0, lane I, R.1 |
+| [#1030](https://github.com/AndoNorth/disyard/issues/1030) | C.1 #18's scenarios through the library | #18 closed, lane 0, lane I, R.1 |
+| [#1031](https://github.com/AndoNorth/disyard/issues/1031) | C.2 The checkpoint variants: engine outage, rollout, random kills and a changed state layout | C.1 |
 
 ## 5. Order, stubs and spikes
 
@@ -568,10 +265,10 @@ exit test after all of the above
   The cluster is single-owner, so scenario runs of #15 and the T2 runs of #18 share `/tmp/dsy-cluster.lock` and queue.
 - Stubs, each with a conformance test that runs against the stub and against the real thing:
   - `FakeCluster` (0.2) fakes the kubectl and docker wrappers; `packages/faults/tests/test_cluster_contract.py` runs against it in lane 0 and against the real wrappers at T1 in I.1, so the fake cannot drift. Scenario lanes use the fake for their T0 logic.
-  - `scripts/failures.sh` (0.3) exits 3 with the owner named; R.1 replaces it and flips its `STUB` test.
+  - `scripts/failures.sh` (0.3) exits 3 with the owner named; R.1 replaces it and removes its test.
   - `KubeCluster` and `DockerCluster` (0.2) raise `NotImplementedError` with the owner named in the exit message; I.1 replaces them.
 - Spikes: none gate a lane. The measurement of how long a node loss takes on `soak`, and whether a heavy fixture reaches its OOM on `ci`, are ordinary acceptance criteria of X.5, A.2 and A.3 and not spikes.
-- Revisit issues to file with the lane issues: the child of #2 for `singleProcessOOMKill` (blocks the OOM scenarios of X.3, A.2 and A.3), listed under Consumes. A `revisit` issue for a broken invariant is filed by the run that finds it and holds #15's close.
+- Revisit issues filed with the lane issues: [#1006](https://github.com/AndoNorth/disyard/issues/1006), the child of #2 for `singleProcessOOMKill` (blocks the OOM scenarios of X.3, A.2 and A.3), listed under Consumes. A `revisit` issue for a broken invariant is filed by the run that finds it and holds #15's close.
 - What #15 takes from #18 (the [#18 spec, section 5](22-checkpoint-resume.md#5-order-stubs-and-spikes)): the six scenario ids (`worker_kill`, `fail_at_97_patch_resume`, `corrupt_head_fallback`, `format_refused`, `compressed_30d` and the graceful-delete variant of `worker_kill`, here `ckpt_*`), its E.1 kubectl helper, and the four variants it does not build (an engine outage, a rollout, random kills, a changed state layout under load): lane C.
   What #15 leaves to #16, which takes spec file 24: `paced_sim` as the soak's guest, the upload times, the 60-hour job and the store's expiry, and the disruption timetable over this epic's `Cluster` interface.
 - Where the plan said otherwise, the changes are in section 0.2 (lane C migrates the helper) and section 1.1 (the state counts are carried from the plan and rechecked).

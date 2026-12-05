@@ -26,15 +26,15 @@ done
 ok "every registered marker has a tier row"
 
 tier_args unit
-for m in integration slow e2e; do
+for m in integration slow e2e failure; do
     [[ " ${tier_pytest_args[1]} " == *" not $m "* || "${tier_pytest_args[1]}" == *" not $m" ]] || fail "the unit tier does not leave out $m"
 done
-ok "the unit tier leaves out integration, slow and e2e"
+ok "the unit tier leaves out integration, slow, e2e and failure"
 
-for m in isolated cluster slow e2e; do
+for m in isolated cluster failure slow e2e; do
     [ "${TIER_EXPR[$m]}" = "$m" ] || fail "the $m tier does not select $m by name"
 done
-ok "the isolated, cluster, slow and e2e tiers select their marker by name"
+ok "the isolated, cluster, failure, slow and e2e tiers select their marker by name"
 
 rc=0
 (tier_args nonsense) 2>/dev/null || rc=$?

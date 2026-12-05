@@ -39,6 +39,7 @@ Epic numbers link to the epic issues on GitHub.
 | [status](../contracts/status/README.md) | #4 | a hand-written table, validated by its schema | #3, #6, #8, #24 | Shared data format |
 | [tenancy](../contracts/tenancy/README.md) | #7 | the `dsy_broker` models generate the tenancy schema | #8, #24, #16 | Shared data format |
 | [load](../contracts/load/README.md) | #14 | the `dsy_loadgen` models generate the scenario, ledger, summary, reconcile and calibrate schemas | #15, #16, #17 | Shared data format |
+| [scenario](../contracts/scenario/README.md) | #15 | the `dsy_faults` models generate the catalogue and record schemas | #16 and the scenario lanes of #15 | Shared data format |
 | [instrumentation](../contracts/instrumentation/README.md) | #13, taken over from #4 | a hand-written metrics file, the platform catalogue, validated by its schema | every component that emits a metric, a log line or a span, #14, #15, #16, #17 | Shared data format |
 | [preset](../contracts/preset/README.md) | #2 | the files in `deploy/presets/`, validated by its schema | every epic through `just up`, plus `just doctor` and the cluster renderer | Shared data format |
 | [versions](../contracts/versions.schema.json) (a schema only, see [versions policy](versions-policy.md)) | #1 | `deploy/versions.yaml`, checked by `just versions --check` | #2, #3, #6, #7, #13 | Shared data format |

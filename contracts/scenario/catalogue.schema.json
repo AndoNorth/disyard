@@ -1,0 +1,310 @@
+{
+  "$defs": {
+    "Bound": {
+      "additionalProperties": false,
+      "properties": {
+        "formula": {
+          "minLength": 1,
+          "title": "Formula",
+          "type": "string"
+        },
+        "inputs": {
+          "additionalProperties": {
+            "discriminator": {
+              "mapping": {
+                "contract": "#/$defs/ContractInput",
+                "estimate": "#/$defs/EstimateInput"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/ContractInput"
+              },
+              {
+                "$ref": "#/$defs/EstimateInput"
+              }
+            ]
+          },
+          "minProperties": 1,
+          "title": "Inputs",
+          "type": "object"
+        }
+      },
+      "required": [
+        "formula",
+        "inputs"
+      ],
+      "title": "Bound",
+      "type": "object"
+    },
+    "ContractInput": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "kind": {
+          "const": "contract",
+          "title": "Kind",
+          "type": "string"
+        },
+        "path": {
+          "pattern": "^[^/].*",
+          "title": "Path",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "path",
+        "key"
+      ],
+      "title": "ContractInput",
+      "type": "object"
+    },
+    "Entry": {
+      "additionalProperties": false,
+      "properties": {
+        "bound": {
+          "$ref": "#/$defs/Bound"
+        },
+        "expected": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Expected",
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "injection": {
+          "$ref": "#/$defs/Injection"
+        },
+        "invariants": {
+          "items": {
+            "enum": [
+              "no_job_lost",
+              "no_job_doubled",
+              "caps_hold",
+              "outputs_per_attempt",
+              "every_admitted_task_ran",
+              "ckpt_loss_within_interval"
+            ],
+            "type": "string"
+          },
+          "title": "Invariants",
+          "type": "array"
+        },
+        "issue": {
+          "pattern": "^[0IRXENAC]\\.[0-9]+$",
+          "title": "Issue",
+          "type": "string"
+        },
+        "obs": {
+          "title": "Obs",
+          "type": "boolean"
+        },
+        "preset": {
+          "enum": [
+            "ci",
+            "soak"
+          ],
+          "title": "Preset",
+          "type": "string"
+        },
+        "promise": {
+          "default": false,
+          "title": "Promise",
+          "type": "boolean"
+        },
+        "scenario": {
+          "enum": [
+            "worker_crash_mid_task",
+            "worker_restart",
+            "engine_outage",
+            "scheduler_restart",
+            "broker_restart",
+            "intake_redelivery",
+            "controller_crash_windows",
+            "poison_intake_message",
+            "poison_task",
+            "lost_completion",
+            "insufficient_memory",
+            "cancellation",
+            "control_during_outage",
+            "artifact_unavailable_or_corrupt",
+            "compile_oom",
+            "package_index_outage",
+            "cached_wasm_corrupt_or_missing",
+            "compile_worker_killed",
+            "compile_stampede",
+            "malformed_result_block",
+            "aggregate_input_lost",
+            "aggregate_oom",
+            "aggregate_worker_killed",
+            "bucket_access_by_role",
+            "worker_rollout_with_open_jobs",
+            "node_loss",
+            "flood"
+          ],
+          "title": "Scenario",
+          "type": "string"
+        },
+        "test": {
+          "minLength": 1,
+          "title": "Test",
+          "type": "string"
+        },
+        "tier": {
+          "enum": [
+            "T1",
+            "T2"
+          ],
+          "title": "Tier",
+          "type": "string"
+        },
+        "trigger": {
+          "$ref": "#/$defs/Trigger"
+        }
+      },
+      "required": [
+        "id",
+        "scenario",
+        "issue",
+        "injection",
+        "trigger",
+        "expected",
+        "invariants",
+        "bound",
+        "preset",
+        "tier",
+        "obs",
+        "test"
+      ],
+      "title": "Entry",
+      "type": "object"
+    },
+    "EstimateInput": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "estimate",
+          "title": "Kind",
+          "type": "string"
+        },
+        "source": {
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        },
+        "value": {
+          "exclusiveMinimum": 0,
+          "title": "Value",
+          "type": "number"
+        }
+      },
+      "required": [
+        "kind",
+        "value",
+        "source"
+      ],
+      "title": "EstimateInput",
+      "type": "object"
+    },
+    "Injection": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "minLength": 1,
+          "title": "Action",
+          "type": "string"
+        },
+        "target": {
+          "minLength": 1,
+          "title": "Target",
+          "type": "string"
+        },
+        "tool": {
+          "enum": [
+            "kubectl",
+            "docker",
+            "kill_at",
+            "dsy_load",
+            "http",
+            "fixture"
+          ],
+          "title": "Tool",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tool",
+        "target",
+        "action"
+      ],
+      "title": "Injection",
+      "type": "object"
+    },
+    "Trigger": {
+      "additionalProperties": false,
+      "properties": {
+        "observe": {
+          "enum": [
+            "status_api",
+            "events",
+            "temporal",
+            "prometheus",
+            "kubernetes",
+            "object_store",
+            "broker",
+            "process"
+          ],
+          "title": "Observe",
+          "type": "string"
+        },
+        "state": {
+          "minLength": 1,
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "observe",
+        "state"
+      ],
+      "title": "Trigger",
+      "type": "object"
+    }
+  },
+  "$id": "urn:dsy:schema:scenario:catalogue:1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "entries": {
+      "items": {
+        "$ref": "#/$defs/Entry"
+      },
+      "minItems": 1,
+      "title": "Entries",
+      "type": "array"
+    },
+    "schema": {
+      "const": "urn:dsy:schema:scenario:1.0",
+      "title": "Schema",
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema",
+    "entries"
+  ],
+  "title": "contracts/scenario catalogue",
+  "type": "object"
+}

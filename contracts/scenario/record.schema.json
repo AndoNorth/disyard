@@ -1,0 +1,205 @@
+{
+  "$defs": {
+    "Durations": {
+      "additionalProperties": false,
+      "properties": {
+        "recovery_s": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Recovery S"
+        },
+        "total_s": {
+          "minimum": 0,
+          "title": "Total S",
+          "type": "number"
+        }
+      },
+      "required": [
+        "recovery_s",
+        "total_s"
+      ],
+      "title": "Durations",
+      "type": "object"
+    },
+    "RecordBound": {
+      "additionalProperties": false,
+      "properties": {
+        "inputs": {
+          "additionalProperties": {
+            "$ref": "#/$defs/RecordInput"
+          },
+          "minProperties": 1,
+          "title": "Inputs",
+          "type": "object"
+        },
+        "over": {
+          "title": "Over",
+          "type": "boolean"
+        },
+        "value_s": {
+          "exclusiveMinimum": 0,
+          "title": "Value S",
+          "type": "number"
+        }
+      },
+      "required": [
+        "value_s",
+        "inputs",
+        "over"
+      ],
+      "title": "RecordBound",
+      "type": "object"
+    },
+    "RecordInput": {
+      "additionalProperties": false,
+      "properties": {
+        "estimate": {
+          "title": "Estimate",
+          "type": "boolean"
+        },
+        "source": {
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        },
+        "value": {
+          "exclusiveMinimum": 0,
+          "title": "Value",
+          "type": "number"
+        }
+      },
+      "required": [
+        "value",
+        "estimate",
+        "source"
+      ],
+      "title": "RecordInput",
+      "type": "object"
+    }
+  },
+  "$id": "urn:dsy:schema:scenario:record:1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "bound": {
+      "$ref": "#/$defs/RecordBound"
+    },
+    "dashboard_url": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Dashboard Url"
+    },
+    "durations": {
+      "$ref": "#/$defs/Durations"
+    },
+    "expected": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Expected",
+      "type": "array"
+    },
+    "host": {
+      "minLength": 1,
+      "title": "Host",
+      "type": "string"
+    },
+    "id": {
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "title": "Id",
+      "type": "string"
+    },
+    "invariants": {
+      "additionalProperties": {
+        "type": "boolean"
+      },
+      "propertyNames": {
+        "enum": [
+          "no_job_lost",
+          "no_job_doubled",
+          "caps_hold",
+          "outputs_per_attempt",
+          "every_admitted_task_ran",
+          "ckpt_loss_within_interval"
+        ]
+      },
+      "title": "Invariants",
+      "type": "object"
+    },
+    "observed": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Observed",
+      "type": "array"
+    },
+    "preset": {
+      "enum": [
+        "ci",
+        "soak"
+      ],
+      "title": "Preset",
+      "type": "string"
+    },
+    "rehearsal": {
+      "title": "Rehearsal",
+      "type": "boolean"
+    },
+    "sha": {
+      "pattern": "^[0-9a-f]{40}$",
+      "title": "Sha",
+      "type": "string"
+    },
+    "trace_url": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Trace Url"
+    },
+    "verdict": {
+      "enum": [
+        "pass",
+        "fail",
+        "not_reachable"
+      ],
+      "title": "Verdict",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "expected",
+    "observed",
+    "verdict",
+    "invariants",
+    "durations",
+    "bound",
+    "trace_url",
+    "dashboard_url",
+    "preset",
+    "host",
+    "sha",
+    "rehearsal"
+  ],
+  "title": "contracts/scenario record",
+  "type": "object"
+}

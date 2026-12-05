@@ -10,6 +10,7 @@ dependencies = [
     "dsy-broker",
     "dsy-clusterkit",
     "dsy-eventstore",
+    "dsy-faults",
     "dsy-jobstate",
     "dsy-kernel",
     "dsy-keys",
