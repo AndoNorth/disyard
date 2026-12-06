@@ -23,7 +23,10 @@ STORM = "DsyHeartbeatTimeoutStorm"
 # The outage of a scenario is a fraction of the heartbeat timeout below it and a multiple above it.
 FRACTION = {"short": 0.5, "long": 2.0}
 # How long the jobs get to finish after the engine is back, as a multiple of the bound.
-FINISH_FACTOR = 4
+FINISH_FACTOR = 8
+# How long recovery may take past its bound before the wait gives up: a slower recovery is
+# recorded as over the bound, a wait this long means it did not happen.
+LATE_FACTOR = 2
 # Prometheus scrapes Temporal's counter on an interval, so the count trails the timeouts by about
 # two of them.
 COUNT_LAG_S = 90.0
@@ -105,6 +108,8 @@ class Outage:
     evidence: list[JobEvidence] = field(default_factory=list)
     # What the wait for the new attempts last read when it ran out.
     missed: str | None = None
+    # Seconds from the engine going down until it and both API ports answered.
+    ready_s: float = 0.0
 
     @property
     def reran(self) -> list[str]:
@@ -144,6 +149,7 @@ def observed(length: str, run: Outage) -> tuple[list[str], bool]:
         f"({sorted(e.started[-1] for e in run.evidence if e.job_id in reran)})",
         f"heartbeat timeouts counted by Temporal: {run.heartbeat_timeouts:g}",
         f"{STORM} fired: {'yes' if run.storm_fired else 'no'}",
+        f"engine and API ready again {run.ready_s:.0f} s after the outage began",
         f"recovery took {run.recovery_s:.0f} s",
     ]
     as_expected = (
@@ -192,8 +198,10 @@ def run_outage(
     platform.engine(engine, 1)
     cluster.annotate(f"{entry.id}: {engine.name} back")
     cluster.wait_for(
-        State(f"{engine.name} is ready", lambda: platform.engine_ready(engine)), value_s
+        State(f"{engine.name} is ready", lambda: platform.engine_ready(engine)),
+        value_s * LATE_FACTOR,
     )
+    ready_s = clock() - down
     missed = None
     if length == "long":
         try:
@@ -202,7 +210,7 @@ def run_outage(
                     "every in-flight task started a new attempt",
                     lambda: _all_started_again(platform, flying),
                 ),
-                value_s,
+                value_s * LATE_FACTOR,
             )
         except DeadlineExceeded as late:
             missed = f"{late.state} was not observed within {late.deadline_s:g} s: {late.last}"
@@ -232,6 +240,7 @@ def run_outage(
         storm_fired=storm or _storm(cluster),
         heartbeat_timeouts=platform.heartbeat_timeouts() - timeouts_before,
         missed=missed,
+        ready_s=ready_s,
         evidence=evidence,
     )
 

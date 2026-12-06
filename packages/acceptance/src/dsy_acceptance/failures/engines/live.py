@@ -10,14 +10,14 @@ from collections.abc import Callable
 from pathlib import Path
 
 from dsy_clusterkit import INFRA, kubectl
-from dsy_faults import Observation
+from dsy_faults import Observation, State
 from dsy_faults import record as records
 from dsy_faults.kube import KubeCluster
 from dsy_faults.runner import RUN_DIR_ENV, catalogue, run_dir
 from dsy_workflow.harness.cluster import TERMINAL
 
 from ...clients import Failed, api, observability, postgres, temporal
-from ...e2e import CONTEXT, CONTROL_API, DISPATCH, TENANT, batch_key
+from ...e2e import CONTEXT, CONTROL_API, DISPATCH, TENANT
 from ...e2e.negatives import name_of
 from ...fixtures import bundles
 from ...smoke import forwarded
@@ -27,10 +27,13 @@ from .outage import Engine, JobEvidence
 # About 175 s in the 250m simulate slot, so a task is still running when a long outage ends.
 UNITS = 30000
 HEARTBEAT_EVERY = 100
-JOBS = 2
+# The ci preset has one simulate slot, so a second job would wait behind the first for a run.
+JOBS = 1
 CALL_S = 30.0
 HEARTBEAT_TIMEOUTS = 'sum(activity_task_timeout{timeout_type="Heartbeat"})'
 READY_PORTS = (CONTROL_API, DISPATCH)
+# A cold Temporal frontend takes minutes to answer, so the restore waits well past the bound.
+RESTORE_S = 600.0
 
 
 class EngineCluster(KubeCluster):
@@ -69,7 +72,7 @@ class Live:
         return api.template(self.source, simulate)
 
     def submit(self, count: int) -> list[str]:
-        key = batch_key("engines")
+        key = api.batch_key("engines")
         return [
             self.client.submit_one(self._document(seed), f"{key}-{seed}") for seed in range(count)
         ]
@@ -173,6 +176,9 @@ def perform(
     finally:
         # A run that stopped mid-outage must not leave the engine down for the next scenario.
         cluster.scale_workload(engine, 1)
+        cluster.wait_for(
+            State("the platform is ready", lambda: live.engine_ready(engine)), RESTORE_S
+        )
     sentences, as_expected = outage.observed(length, run)
     if cluster.alert_cause:
         sentences.append(f"the alerts could not be read: {cluster.alert_cause}")
