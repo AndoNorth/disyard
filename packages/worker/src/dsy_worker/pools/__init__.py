@@ -1,10 +1,12 @@
 """The task path of each pool, `dsy_worker.pools.<pool>.run(task, context)`, and the context the
 activity hands it."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 from dsy_artifactclient.client import ArtifactClient
+from dsy_events.models import CheckpointReference
 
 from ..metrics import Metrics
 
@@ -12,7 +14,10 @@ from ..metrics import Metrics
 @dataclass
 class Context:
     """What a task path runs with. The path sets `beat` to each progress beat it parses, and the
-    activity heartbeats the latest one. `metrics` is where a path counts what only it can see."""
+    activity heartbeats the latest one. `checkpoint` is the latest checkpoint the path has
+    uploaded, which every heartbeat and every failure of the task carries; the path calls
+    `beat_now` right after it sets one, so the reference does not wait for the next period.
+    `metrics` is where a path counts what only it can see."""
 
     store: ArtifactClient
     scratch: Path
@@ -20,3 +25,5 @@ class Context:
     mirror: str | None = None
     beat: dict | None = None
     metrics: Metrics | None = None
+    checkpoint: CheckpointReference | None = None
+    beat_now: Callable[[], None] | None = None

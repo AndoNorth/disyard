@@ -21,15 +21,18 @@ COUNTERS = {
     "dsy_worker_tasks_total": ("pool", "exit_class"),
     "dsy_worker_aggregate_inputs_total": (),
     "dsy_worker_aggregate_rows_total": (),
+    "dsy_worker_checkpoint_upload_failures_total": (),
 }
 HISTOGRAMS = {
     "dsy_worker_task_seconds": ("pool", "exit_class"),
     "dsy_worker_heartbeat_lag_seconds": ("pool",),
+    "dsy_worker_checkpoint_upload_seconds": (),
 }
 # The bounds of each histogram, held equal to the catalogue by a test.
 BUCKETS = {
     "dsy_worker_task_seconds": [1, 5, 15, 30, 60, 120, 300, 600, 1800, 3600, 14400, 86400],
     "dsy_worker_heartbeat_lag_seconds": [0.5, 1, 2, 5, 10, 15, 30, 60, 120],
+    "dsy_worker_checkpoint_upload_seconds": [0.1, 0.5, 1, 2, 5, 15, 30, 60],
 }
 
 
@@ -78,3 +81,10 @@ class Metrics:
 
     def heartbeat_lag(self, seconds: float) -> None:
         self.histograms["dsy_worker_heartbeat_lag_seconds"].record(seconds, {"pool": self.pool})
+
+    def checkpoint_uploaded(self, seconds: float) -> None:
+        """Records how long one checkpoint took to verify and upload."""
+        self.histograms["dsy_worker_checkpoint_upload_seconds"].record(seconds)
+
+    def checkpoint_upload_failed(self) -> None:
+        self.counters["dsy_worker_checkpoint_upload_failures_total"].add(1)
