@@ -22,6 +22,8 @@ from .models import Budget
 Kind = Literal["retry", "re-place", "rebuild", "wait", "end"]
 
 LOST = "ARTIFACT_LOST"
+CORRUPT = "CHECKPOINT_CORRUPT"
+Fallback = Literal["previous", "start"]
 
 
 @dataclass(frozen=True)
@@ -57,6 +59,9 @@ class Decision:
     escalate: bool = False
     # The schedule-to-start timeout of the next placement, on `re-place`.
     schedule_to_start_s: int | None = None
+    # What a checkpoint fallback sent the next attempt back to, counted by
+    # `dsy_workflow_checkpoint_fallbacks_total`.
+    fallback: Fallback | None = None
     # The history events the decision is estimated to add, from the plan's limits profile.
     history_events: int = 0
 
@@ -73,10 +78,12 @@ def decide(
     limits: Limits,
     *,
     progress_restores_infra: bool = False,
+    checkpoint_fallback: bool = False,
 ) -> Decision:
     """The decision for one failed attempt of a task, and the budgets it leaves.
 
     An action replaces the budget rule for the occurrence it applies to.
+    With `checkpoint_fallback` an unusable checkpoint follows the chain of `_fall_back`.
     During a manual pause a schedule-to-start timeout is not a failure and never reaches here:
     the task returns to `ready` to be placed after the resume.
     Raises ValueError for a class the table lacks, a workload class of another pool than the
@@ -108,6 +115,10 @@ def decide(
             return made("retry", replace(b, escalated=True), escalate=True)
         return None
 
+    # A lost artifact is a component, never a checkpoint, which the worker reports as corrupt, so
+    # it leaves the task's checkpoints alone.
+    if checkpoint_fallback and failure.class_ == CORRUPT and b.checkpoints:
+        return _fall_back(b, made)
     if row.action == "previous-checkpoint":
         if len(b.checkpoints) > 1:
             return made("retry", replace(b, checkpoints=b.checkpoints[1:]))
@@ -147,3 +158,16 @@ def decide(
         b = replace(b, infra_left=b.infra_left - 1)
         return made("retry", b, charged="infra", backoff_s=infra_backoff_s(b.infra_used))
     return made("end", b)
+
+
+def _fall_back(b: Budgets, made) -> Decision:
+    """The checkpoint chain after a corrupt one: the head is dropped, then the previous one is
+    tried, then the task runs from its start.
+
+    A fallback is free, as the checkpoints bound it. A task that ends after its start with no new
+    checkpoint paused for a lost checkpoint, which `fell_to_start` records.
+    """
+    rest = b.checkpoints[1:]
+    if rest:
+        return made("retry", replace(b, checkpoints=rest), fallback="previous")
+    return made("retry", replace(b, checkpoints=(), fell_to_start=True), fallback="start")

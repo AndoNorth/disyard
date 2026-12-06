@@ -74,10 +74,18 @@ def failure(class_: str, **fields) -> Failure:
     return Failure(class_, **fields)
 
 
-def run(class_: str, budgets: Budgets | None = None, kind: str | None = None, **fields):
+def run(
+    class_: str,
+    budgets: Budgets | None = None,
+    kind: str | None = None,
+    fallback: bool = False,
+    **fields,
+):
     kind = kind or failure_classes()[class_].pool or "simulate"
     budgets = budgets or started(kind)
-    return decide(failure(class_, **fields), task(kind), budgets, LIMITS)
+    return decide(
+        failure(class_, **fields), task(kind), budgets, LIMITS, checkpoint_fallback=fallback
+    )
 
 
 # The first failure of each class on a task with fresh budgets and two checkpoints: the decision,
@@ -326,3 +334,44 @@ def test_checkpoint_class_budgets():
     unreadable = run("checkpoint_format_unreadable")
     assert (unreadable.kind, unreadable.charged) == ("end", None)
     assert (unreadable.budgets.guest_left, unreadable.budgets.infra_left) == (2, INFRA_RETRIES)
+
+
+def test_fallback_chain_previous_then_start_then_lost():
+    """A corrupt checkpoint is dropped, the one behind it is tried, then the task runs from its
+    start, and a task that ends there has lost its checkpoints."""
+    head = run("CHECKPOINT_CORRUPT", fallback=True)
+    assert (head.kind, head.fallback, head.checkpoint) == ("retry", "previous", checkpoint(1))
+    assert head.charged is None
+    both = run("CHECKPOINT_CORRUPT", head.budgets, fallback=True)
+    assert (both.kind, both.fallback, both.checkpoint) == ("retry", "start", None)
+    assert both.charged is None
+    assert both.budgets.infra_left == INFRA_RETRIES
+    assert both.budgets.fell_to_start
+    ended = run("guest_failed", replace(both.budgets, guest_left=0), fallback=True)
+    assert (ended.kind, ended.budgets.fell_to_start) == ("end", True)
+
+
+def test_fallback_start_is_given_back_by_a_new_checkpoint():
+    one = remember(fresh(task("simulate")), checkpoint(1))
+    start = run("CHECKPOINT_CORRUPT", one, fallback=True)
+    assert start.budgets.fell_to_start
+    ended = run("guest_failed", replace(start.budgets, guest_left=0), fallback=True)
+    assert ended.budgets.fell_to_start
+    progressed = run(
+        "guest_failed",
+        replace(start.budgets, guest_left=0),
+        fallback=True,
+        checkpoint=checkpoint(3),
+    )
+    assert (progressed.kind, progressed.budgets.fell_to_start) == ("end", False)
+
+
+def test_fallback_keeps_the_checkpoints_of_a_lost_component():
+    """The worker reports a lost checkpoint as corrupt, so a lost artifact is a component and a
+    task that loses it twice ends with every checkpoint kept."""
+    first = run("ARTIFACT_LOST", fallback=True, cached_component_lost=True)
+    assert (first.kind, first.fallback, first.checkpoint) == ("rebuild", None, checkpoint(2))
+    second = run("ARTIFACT_LOST", first.budgets, fallback=True, cached_component_lost=True)
+    assert (second.kind, second.fallback) == ("end", None)
+    assert second.budgets.checkpoints == (checkpoint(2), checkpoint(1))
+    assert not second.budgets.fell_to_start

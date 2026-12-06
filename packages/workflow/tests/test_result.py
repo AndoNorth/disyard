@@ -95,6 +95,14 @@ def test_paused_and_failed_chain_pauses():
     }
 
 
+def test_lost_checkpoint_pauses_with_its_own_reason():
+    p = plan(CHAINS)
+    states = ended(p, sim_f="failed", sim_p="paused")
+    stopped = outcome(p, states, lost=frozenset({"sim-p"}))
+    assert (stopped.status, stopped.pause_reason) == ("paused", "checkpoint-lost")
+    assert outcome(p, states, lost=frozenset({"sim-f"})).pause_reason == "retries-exhausted"
+
+
 def test_drain_before_pause():
     p = plan(CHAINS)
     states = settle(p, initial(p) | {"build": "succeeded", "sim-p": "paused"})

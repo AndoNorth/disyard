@@ -149,6 +149,10 @@ class JobWorkflow:
             " status.",
             "s",
         )
+        self.fallbacks = meter.create_counter(
+            "dsy_workflow_checkpoint_fallbacks_total",
+            "Resumes that fell back from the newest checkpoint, by what they fell back to.",
+        )
         self.jobs = meter.create_counter("dsy_workflow_jobs_total", JOBS_TOTAL_HELP)
 
     @workflow.run
@@ -221,8 +225,11 @@ class JobWorkflow:
                 acted = self.stop
                 self.interrupt()
             spent = self.history_spent()
+            lost = frozenset(tid for tid, b in self.budgets.items() if b.fell_to_start)
             if (
-                end := outcome(self.plan, self.states, stop=self.stop, fail_reason=self.fail_reason)
+                end := outcome(
+                    self.plan, self.states, stop=self.stop, fail_reason=self.fail_reason, lost=lost
+                )
             ) is not None:
                 return end
             for tid in [] if spent or self.stop else to_place(self.plan, self.states):

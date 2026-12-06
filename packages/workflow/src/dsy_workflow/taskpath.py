@@ -84,6 +84,10 @@ SEGMENTS_PATCH = "checkpoint-segments"
 # them and survives a resume, which histories recorded before it lack, so their budgets restart at
 # each resume and each failure counts.
 INFRA_CAP_PATCH = "checkpoint-infra-cap"
+# The marker of the fallback chain that tries the previous checkpoint, then the start of the
+# task, and pauses the job with `checkpoint-lost` when the task then ends, which histories
+# recorded before it lack, so a corrupt checkpoint of those ends the task as it did.
+FALLBACK_PATCH = "checkpoint-fallback"
 # The class of a guest that ended its segment on the stop marker, which is no failure.
 STOPPED = "stopped"
 
@@ -709,6 +713,7 @@ async def _failed(job, task, failure: TaskFailed, attempt: int) -> Next | None:
             budgets,
             job.limits,
             progress_restores_infra=workflow.patched(INFRA_CAP_PATCH),
+            checkpoint_fallback=workflow.patched(FALLBACK_PATCH),
         )
     except ValueError as defect:
         # A failure the table cannot decide, such as a refused commit of another attempt's
@@ -716,6 +721,8 @@ async def _failed(job, task, failure: TaskFailed, attempt: int) -> Next | None:
         workflow.logger.warning("%s of %s ends the task: %s", failure.failure, task.id, defect)
         return await _end(job, task, events, failure.reason, "failed")
     job.budgets[task.id] = decision.budgets
+    if decision.fallback:
+        job.fallbacks.add(1, {"to": decision.fallback})
     if decision.kind == "end":
         return await _end(job, task, events, failure.reason, None)
     if job.history_spent():
