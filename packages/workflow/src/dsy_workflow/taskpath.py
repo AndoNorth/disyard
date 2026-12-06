@@ -8,7 +8,7 @@ Workflow code, run inside the workflow sandbox with the platform libraries passe
 """
 
 import asyncio
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
 
 from temporalio import workflow
@@ -25,6 +25,7 @@ with workflow.unsafe.imports_passed_through():
     from dsy_keys import attempt_identity
 
     from .aggregate import index_request
+    from .budgets import remember
     from .contract import failure_classes, naming, pools
     from .failures import Failure, decide
     from .models import REASON_MAX, FailureDetails, HeartbeatDetails, Retry, TaskInput, TaskResult
@@ -76,6 +77,11 @@ CLAIM_PATCH = "compile-cache-claim"
 # ceiling. Each ask adds about a dozen events to its job's history.
 CLAIM_WAIT = timedelta(seconds=10)
 CLAIM_WAIT_CEILING = timedelta(seconds=60)
+# The marker of the segments of a checkpointed simulate task, which histories recorded before them
+# lack, so a task of those runs as one activity per attempt.
+SEGMENTS_PATCH = "checkpoint-segments"
+# The class of a guest that ended its segment on the stop marker, which is no failure.
+STOPPED = "stopped"
 
 
 class Withdrawn(Exception):
@@ -254,19 +260,33 @@ def queue_prefix() -> str:
     return workflow.memo_value(QUEUE_PREFIX_MEMO, "", type_hint=str)
 
 
-def _request(task) -> PlacementRequest:
+def segmented(task) -> bool:
+    """Whether the task runs as segments: it has a segment and the build has them."""
+    return getattr(task, "segment_s", None) is not None and workflow.patched(SEGMENTS_PATCH)
+
+
+def segment_left(job, task) -> int:
+    """The length of the task's next segment: `segment_s`, or what is left of the whole run
+    `run_timeout_s` across segments when that is less."""
+    return min(task.segment_s, task.run_timeout_s - job.budgets[task.id].run_s)
+
+
+def _request(job, task) -> PlacementRequest:
+    run_timeout_s = task.run_timeout_s
+    if segmented(task):
+        run_timeout_s = segment_left(job, task)
     return PlacementRequest(
         task_type=task.type,
         cpu_milli=task.cpu_milli,
         memory_mib=task.memory_mib,
-        run_timeout_s=task.run_timeout_s,
+        run_timeout_s=run_timeout_s,
     )
 
 
 async def run(job, task, attempt: int, after: Next) -> TaskResult:
     """Places the task, unless an escalation already did, and runs it once on the queue of its
     placement from the task's newest checkpoint, or raises TaskFailed."""
-    placed = after.placement or (await local(PLACE, [_request(task), False], PlaceResult)).root
+    placed = after.placement or (await local(PLACE, [_request(job, task), False], PlaceResult)).root
     if not isinstance(placed, Placement):
         raise TaskFailed(placed.failure, placed.reason)
     if after.schedule_to_start_s is not None:
@@ -300,6 +320,13 @@ async def run(job, task, attempt: int, after: Next) -> TaskResult:
     halt(job)
     if job.stop == "pause":
         raise Withdrawn()
+    segment = {}
+    if segmented(task):
+        length = segment_left(job, task)
+        segment = {
+            "segment_s": length,
+            "checkpoint_interval_s": min(task.checkpoint_interval_s, length),
+        }
     handle = workflow.start_activity(
         pool.name,
         TaskInput(
@@ -310,6 +337,7 @@ async def run(job, task, attempt: int, after: Next) -> TaskResult:
             seed=job.params.seed,
             params=task.params.model_dump(mode="json"),
             cache_key=job.cache_keys.get(task.id),
+            **segment,
         ),
         task_queue=placed.queue,
         schedule_to_start_timeout=timedelta(seconds=placed.schedule_to_start_s),
@@ -549,11 +577,15 @@ async def _path(job, task) -> None:
             return
         except TaskFailed as failure:
             halt(job)
-            await release_claim(
-                job, task, failed_s=claim_lease_s(task, after) if failure.deterministic else 0
-            )
-            job.attempts[task.id] = attempt
-            following = await _failed(job, task, failure, attempt)
+            if failure.failure == STOPPED and segmented(task):
+                job.attempts[task.id] = attempt
+                following = await _segment_ended(job, task, failure, attempt)
+            else:
+                await release_claim(
+                    job, task, failed_s=claim_lease_s(task, after) if failure.deterministic else 0
+                )
+                job.attempts[task.id] = attempt
+                following = await _failed(job, task, failure, attempt)
         if following is None:
             return
         after = following
@@ -613,6 +645,35 @@ async def _attempt(job, task, attempt: int, after: Next) -> None:
         data = {"result": output.model_dump(mode="json")}
         events.append(job.task_event("task.result.ready", task.id, data, attempt=attempt))
     await job.emit(*events)
+
+
+async def _segment_ended(job, task, failure: TaskFailed, attempt: int) -> Next | None:
+    """Carries out the end of a segment: indexes the checkpoint it uploaded and returns what the
+    next segment takes, an attempt of its own that charges no budget, or None once the task ended.
+
+    A segment that left no new checkpoint would repeat itself, so it ends the task, and so does the
+    segment that used the last of the task's whole run, which the next segment would pass.
+    The history is checked as after any attempt, so a task whose segments would pass the budget
+    ends failed by the same rule.
+    """
+    events = []
+    if failure.started_at:
+        when = failure.started_at
+        events.append(job.task_event("task.started", task.id, {}, attempt=attempt, time=when))
+    head = job.budgets[task.id].checkpoint
+    checkpoint = await _kept(job, task, failure.checkpoint, attempt, events)
+    if checkpoint is None or checkpoint == head:
+        reason = f"{STOPPED}: the segment left no new checkpoint"
+        return await _end(job, task, events, reason, None)
+    budgets = remember(job.budgets[task.id], checkpoint)
+    job.budgets[task.id] = replace(budgets, run_s=budgets.run_s + segment_left(job, task))
+    await job.emit(*events)
+    if job.budgets[task.id].run_s >= task.run_timeout_s:
+        reason = f"timeout: the task used its whole run of {task.run_timeout_s} s"
+        return await _end(job, task, [], reason, None)
+    if job.history_spent():
+        return await _end(job, task, [], f"{STOPPED}: the history budget is spent", "failed")
+    return Next()
 
 
 async def _failed(job, task, failure: TaskFailed, attempt: int) -> Next | None:
@@ -731,7 +792,7 @@ async def _larger_class(job, task, failure: TaskFailed) -> Placement | None:
     oom_again = failure.failure == "oom_killed" and budgets.oom_streak > 0
     if row is None or budgets.escalated or not (row.action == "escalate-once" or oom_again):
         return None
-    placed = (await local(PLACE, [_request(task), True], PlaceResult)).root
+    placed = (await local(PLACE, [_request(job, task), True], PlaceResult)).root
     return placed if isinstance(placed, Placement) and placed.escalated else None
 
 

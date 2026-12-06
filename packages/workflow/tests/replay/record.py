@@ -35,6 +35,7 @@ from dsy_workflow.testing import (
     FakeControl,
     FakePool,
     Hang,
+    Segmented,
     Slow,
     Succeed,
     control_worker,
@@ -274,6 +275,17 @@ async def compile_claim(rig: Rig) -> WorkflowHandle:
     return await rig.start(plan(PAIR))
 
 
+async def segments(rig: Rig) -> WorkflowHandle:
+    """A checkpointed simulate task of 18 simulated hours runs as three segments of 6 hours, each
+    after the first starting from the checkpoint the previous one uploaded."""
+    rig.scripts["simulate"] = lambda t: Segmented(18 * 3600)
+    document = plan(ONE, retries=0, checkpoint=frozenset({"sim"})).model_dump(mode="json")
+    document["tasks"][0].update(
+        run_timeout_s=18 * 3600, segment_s=6 * 3600, checkpoint_interval_s=600
+    )
+    return await rig.start(Plan.model_validate(document))
+
+
 RECORDINGS: dict[str, Callable[[Rig], Awaitable[WorkflowHandle]]] = {
     "plain": plain,
     "retry": retry,
@@ -283,11 +295,12 @@ RECORDINGS: dict[str, Callable[[Rig], Awaitable[WorkflowHandle]]] = {
     "partial-aggregate": partial,
     "cancel": cancel,
     "pause-resume": pause_resume,
+    "segments": segments,
 }
 # The releases a behaviour is recorded for: the compiles of `compile-recheck` that miss together are
 # held by the claim from v3 on, so that behaviour no longer ends, and `compile-claim` is v3's own.
 THROUGH = {"compile-recheck": 2}
-SINCE = {"compile-claim": 3}
+SINCE = {"compile-claim": 3, "segments": 4}
 ENDS = {
     "plain": "succeeded",
     "retry": "succeeded",
@@ -297,6 +310,7 @@ ENDS = {
     "partial-aggregate": "partial",
     "cancel": "cancelled",
     "pause-resume": "succeeded",
+    "segments": "succeeded",
 }
 
 

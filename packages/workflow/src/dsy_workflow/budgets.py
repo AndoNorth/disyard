@@ -38,6 +38,9 @@ class Budgets:
     last_class: str | None = None
     # The checkpoints of the task, newest first, as many as the checkpoint client keeps.
     checkpoints: tuple[CheckpointReference, ...] = ()
+    # The run time of the segments of a checkpointed task that ended on the stop marker, which a
+    # resume starts over, so the whole run of `run_timeout_s` is counted within one run of the job.
+    run_s: int = 0
 
     @property
     def checkpoint(self) -> CheckpointReference | None:
