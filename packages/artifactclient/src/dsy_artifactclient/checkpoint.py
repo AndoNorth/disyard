@@ -99,8 +99,10 @@ def write_checkpoint(
 
     data = as_checkpoint(put(source, DATA_NAME))
     document = Metadata(**header.model_dump(), objects=[data])
+    # progress is opaque and may be null, so only the optional path is left out when unset.
+    skipped = {"path"} if document.path is None else set()
     body = json.dumps(
-        document.model_dump(mode="json", exclude_none=True), sort_keys=True, separators=(",", ":")
+        document.model_dump(mode="json", exclude=skipped), sort_keys=True, separators=(",", ":")
     )
     return as_checkpoint(put(body.encode(), METADATA_NAME))
 
