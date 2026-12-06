@@ -39,6 +39,36 @@ def worker_pods(selector: str) -> list[WorkerPod]:
     ]
 
 
+def _cgroup_value(deployment: str, name: str, namespace: str) -> int:
+    out = subprocess.run(
+        [
+            "kubectl",
+            f"--context={CONTEXT}",
+            "-n",
+            namespace,
+            "exec",
+            f"deploy/{deployment}",
+            "--",
+            "cat",
+            f"/sys/fs/cgroup/{name}",
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    return int(out)
+
+
+def container_memory_bytes(deployment: str, namespace: str = "dsy-workers") -> int:
+    """The memory of the pod of the deployment as its cgroup counts it now."""
+    return _cgroup_value(deployment, "memory.current", namespace)
+
+
+def container_limit_bytes(deployment: str, namespace: str = "dsy-workers") -> int:
+    """The memory limit of the pod of the deployment, as its cgroup holds it."""
+    return _cgroup_value(deployment, "memory.max", namespace)
+
+
 def exit_classes(pool: str) -> dict[str, float]:
     """The attempts of the pool counted so far, by the exit class the worker gave them."""
     query = f'sum by (exit_class) (dsy_worker_tasks_total{{pool="{pool}"}})'

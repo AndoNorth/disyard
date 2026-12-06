@@ -32,7 +32,7 @@ def split(uri: str) -> tuple[str, str]:
 @dataclass(frozen=True)
 class Damage:
     uri: str
-    byte: int
+    byte: int  # the flipped byte, or -1 for an object that was deleted
     sha256_before: str
     original: bytes
 
@@ -52,6 +52,25 @@ def damage(uri: str, role: str = "submit", reader: str | None = None) -> Damage:
         body[at] ^= FLIP
         write.put_object(Bucket=bucket, Key=key, Body=bytes(body))
     return Damage(uri, at, hashlib.sha256(original).hexdigest(), original)
+
+
+def remove(uri: str, remover: str, reader: str) -> Damage:
+    """Deletes the object under its own key, as `remover` signs, and keeps the original that
+    `reader` fetched first so the object can be restored."""
+    bucket, key = split(uri)
+    with forwarded(INFRA, "svc/objectstore", 8333) as address:
+        credentials = store_credentials()
+        read = client(f"http://{address}", credentials[reader])
+        original = read.get_object(Bucket=bucket, Key=key)["Body"].read()
+        client(f"http://{address}", credentials[remover]).delete_object(Bucket=bucket, Key=key)
+    return Damage(uri, -1, hashlib.sha256(original).hexdigest(), original)
+
+
+def read_text(uri: str, role: str) -> str:
+    bucket, key = split(uri)
+    with forwarded(INFRA, "svc/objectstore", 8333) as address:
+        s3 = client(f"http://{address}", store_credentials()[role])
+        return s3.get_object(Bucket=bucket, Key=key)["Body"].read().decode()
 
 
 def restore(done: Damage, role: str = "submit", reader: str | None = None) -> bool:
