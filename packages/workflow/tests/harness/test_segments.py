@@ -160,3 +160,35 @@ def test_a_segment_that_leaves_no_new_checkpoint_ends_the_task_after_one_segment
     assert len(this.pools["simulate"].calls) == 1
     assert len(reasons) == 1 and "the segment left no new checkpoint" in reasons[0]
     assert status == "cancelled"
+
+
+def test_segments_end_the_task_as_a_timeout_once_they_used_its_whole_run(temporal):
+    run_timeout_s = 20 * HOUR_S
+
+    def ended(control) -> bool:
+        return any(e.type.endswith("task.retries.exhausted.v1") for e in control.events.values())
+
+    placer = RecordingPlacer()
+    this, status, _ = asyncio.run(
+        asyncio.wait_for(
+            run(
+                temporal,
+                lambda task: Segmented(TASK_S),
+                segmented_plan(6 * HOUR_S, run_timeout_s),
+                placer=placer,
+                end=ended,
+            ),
+            LIMIT_S,
+        )
+    )
+    calls = this.pools["simulate"].calls
+    # Three whole segments and a last one of the 2 hours left of the 20.
+    assert [call.segment_s for call in calls] == [6 * HOUR_S] * 3 + [2 * HOUR_S]
+    assert placer.run_timeouts == [call.segment_s for call in calls]
+    [reason] = [
+        e.data["reason"]
+        for e in this.control.events.values()
+        if e.type.endswith("task.retries.exhausted.v1")
+    ]
+    assert reason.startswith("timeout: ")
+    assert status == "cancelled"

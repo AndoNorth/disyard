@@ -8,7 +8,7 @@ Workflow code, run inside the workflow sandbox with the platform libraries passe
 """
 
 import asyncio
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
 
 from temporalio import workflow
@@ -265,12 +265,16 @@ def segmented(task) -> bool:
     return getattr(task, "segment_s", None) is not None and workflow.patched(SEGMENTS_PATCH)
 
 
-def _request(task) -> PlacementRequest:
-    # A segment is capped by its own length and never by more than the whole run, since
-    # `run_timeout_s` of a segmented task is the whole run across segments.
+def segment_left(job, task) -> int:
+    """The length of the task's next segment: `segment_s`, or what is left of the whole run
+    `run_timeout_s` across segments when that is less."""
+    return min(task.segment_s, task.run_timeout_s - job.budgets[task.id].run_s)
+
+
+def _request(job, task) -> PlacementRequest:
     run_timeout_s = task.run_timeout_s
     if segmented(task):
-        run_timeout_s = min(task.segment_s, run_timeout_s)
+        run_timeout_s = segment_left(job, task)
     return PlacementRequest(
         task_type=task.type,
         cpu_milli=task.cpu_milli,
@@ -282,7 +286,7 @@ def _request(task) -> PlacementRequest:
 async def run(job, task, attempt: int, after: Next) -> TaskResult:
     """Places the task, unless an escalation already did, and runs it once on the queue of its
     placement from the task's newest checkpoint, or raises TaskFailed."""
-    placed = after.placement or (await local(PLACE, [_request(task), False], PlaceResult)).root
+    placed = after.placement or (await local(PLACE, [_request(job, task), False], PlaceResult)).root
     if not isinstance(placed, Placement):
         raise TaskFailed(placed.failure, placed.reason)
     if after.schedule_to_start_s is not None:
@@ -318,7 +322,11 @@ async def run(job, task, attempt: int, after: Next) -> TaskResult:
         raise Withdrawn()
     segment = {}
     if segmented(task):
-        segment = {"segment_s": task.segment_s, "checkpoint_interval_s": task.checkpoint_interval_s}
+        length = segment_left(job, task)
+        segment = {
+            "segment_s": length,
+            "checkpoint_interval_s": min(task.checkpoint_interval_s, length),
+        }
     handle = workflow.start_activity(
         pool.name,
         TaskInput(
@@ -643,7 +651,8 @@ async def _segment_ended(job, task, failure: TaskFailed, attempt: int) -> Next |
     """Carries out the end of a segment: indexes the checkpoint it uploaded and returns what the
     next segment takes, an attempt of its own that charges no budget, or None once the task ended.
 
-    A segment that left no new checkpoint would repeat itself, so it ends the task.
+    A segment that left no new checkpoint would repeat itself, so it ends the task, and so does the
+    segment that used the last of the task's whole run, which the next segment would pass.
     The history is checked as after any attempt, so a task whose segments would pass the budget
     ends failed by the same rule.
     """
@@ -656,8 +665,12 @@ async def _segment_ended(job, task, failure: TaskFailed, attempt: int) -> Next |
     if checkpoint is None or checkpoint == head:
         reason = f"{STOPPED}: the segment left no new checkpoint"
         return await _end(job, task, events, reason, None)
-    job.budgets[task.id] = remember(job.budgets[task.id], checkpoint)
+    budgets = remember(job.budgets[task.id], checkpoint)
+    job.budgets[task.id] = replace(budgets, run_s=budgets.run_s + segment_left(job, task))
     await job.emit(*events)
+    if job.budgets[task.id].run_s >= task.run_timeout_s:
+        reason = f"timeout: the task used its whole run of {task.run_timeout_s} s"
+        return await _end(job, task, [], reason, None)
     if job.history_spent():
         return await _end(job, task, [], f"{STOPPED}: the history budget is spent", "failed")
     return Next()
@@ -779,7 +792,7 @@ async def _larger_class(job, task, failure: TaskFailed) -> Placement | None:
     oom_again = failure.failure == "oom_killed" and budgets.oom_streak > 0
     if row is None or budgets.escalated or not (row.action == "escalate-once" or oom_again):
         return None
-    placed = (await local(PLACE, [_request(task), True], PlaceResult)).root
+    placed = (await local(PLACE, [_request(job, task), True], PlaceResult)).root
     return placed if isinstance(placed, Placement) and placed.escalated else None
 
 
