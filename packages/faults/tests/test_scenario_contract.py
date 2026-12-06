@@ -246,11 +246,10 @@ def test_a_formula_may_only_add_subtract_multiply_and_divide(formula):
     assert raised.value.code == "bad-formula"
 
 
-def test_the_two_wrapped_end_to_end_tests_exist():
+def test_the_wrapped_end_to_end_test_exists():
     wrapped = [e.test for e in load_catalogue().entries if "/tests/e2e/" in e.test]
-    assert sorted(wrapped) == [
+    assert wrapped == [
         "packages/acceptance/tests/e2e/test_negative_intake.py::test_malformed_and_unsupported_major_events_dead_letter",
-        "packages/acceptance/tests/e2e/test_negative_jobs.py::test_malformed_block",
     ]
     for node in wrapped:
         file, name = node.split("::")
