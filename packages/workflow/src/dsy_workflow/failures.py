@@ -23,8 +23,6 @@ Kind = Literal["retry", "re-place", "rebuild", "wait", "end"]
 
 LOST = "ARTIFACT_LOST"
 CORRUPT = "CHECKPOINT_CORRUPT"
-# The classes that mean the checkpoint a resumed attempt started from cannot be used.
-FALLBACK_CLASSES = (CORRUPT, LOST)
 Fallback = Literal["previous", "start"]
 
 
@@ -117,9 +115,10 @@ def decide(
             return made("retry", replace(b, escalated=True), escalate=True)
         return None
 
-    rebuilding = failure.class_ == LOST and failure.cached_component_lost and not b.rebuilt
-    if checkpoint_fallback and failure.class_ in FALLBACK_CLASSES and not rebuilding:
-        return _fall_back(failure, b, made)
+    # A lost artifact is a component, never a checkpoint, which the worker reports as corrupt, so
+    # it leaves the task's checkpoints alone.
+    if checkpoint_fallback and failure.class_ == CORRUPT and b.checkpoints:
+        return _fall_back(b, made)
     if row.action == "previous-checkpoint":
         if len(b.checkpoints) > 1:
             return made("retry", replace(b, checkpoints=b.checkpoints[1:]))
@@ -161,20 +160,14 @@ def decide(
     return made("end", b)
 
 
-def _fall_back(failure: Failure, b: Budgets, made) -> Decision:
-    """The checkpoint chain after an unusable one: the head is dropped, then the previous one is
-    tried, then the task runs from its start, and a failure of that start pauses the job.
+def _fall_back(b: Budgets, made) -> Decision:
+    """The checkpoint chain after a corrupt one: the head is dropped, then the previous one is
+    tried, then the task runs from its start.
 
-    A fallback is free, as the checkpoints and the one start bound it, and a new checkpoint
-    gives the start back.
+    A fallback is free, as the checkpoints bound it. A task that ends after its start with no new
+    checkpoint paused for a lost checkpoint, which `fell_to_start` records.
     """
-    if b.checkpoints:
-        rest = b.checkpoints[1:]
-        if rest:
-            return made("retry", replace(b, checkpoints=rest), fallback="previous")
-        return made("retry", replace(b, checkpoints=(), fell_to_start=True), fallback="start")
-    if b.fell_to_start:
-        return made("end", replace(b, last_class=LOST, checkpoint_lost=True), LOST)
-    if failure.class_ == CORRUPT:
-        return made("end", replace(b, last_class=LOST), LOST)
-    return made("end", b)
+    rest = b.checkpoints[1:]
+    if rest:
+        return made("retry", replace(b, checkpoints=rest), fallback="previous")
+    return made("retry", replace(b, checkpoints=(), fell_to_start=True), fallback="start")

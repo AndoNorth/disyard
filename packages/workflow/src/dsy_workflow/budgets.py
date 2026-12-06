@@ -45,11 +45,9 @@ class Budgets:
     # The run time of the segments of a checkpointed task that ended on the stop marker, which a
     # resume starts over, so the whole run of `run_timeout_s` is counted within one run of the job.
     run_s: int = 0
-    # Whether the fallback sent the task back to its start, so one more lost artifact before a
-    # new checkpoint leaves nothing to fall back to.
+    # Whether the fallback sent the task back to its start and no checkpoint came since, so the
+    # task ending now pauses the job with `checkpoint-lost`.
     fell_to_start: bool = False
-    # Whether the fallback found nothing left, which pauses the job with `checkpoint-lost`.
-    checkpoint_lost: bool = False
 
     @property
     def checkpoint(self) -> CheckpointReference | None:

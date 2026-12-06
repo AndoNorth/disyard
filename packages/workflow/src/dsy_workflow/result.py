@@ -58,7 +58,7 @@ def outcome(
     A job whose every task is done succeeds, whatever the request in force.
     `stop` is the control request in force, and `fail_reason` ends the job failed once nothing
     runs, as the history budget does.
-    `lost` are the tasks that found no checkpoint left to resume from.
+    `lost` are the tasks that ran from their start after their checkpoints proved corrupt.
     Terminate stops at once and cancel once nothing runs, and both, like a failure, cancel every
     task that would still run, paused tasks included.
     A manual pause waits for its running tasks and then pauses with reason `operator`, even when a

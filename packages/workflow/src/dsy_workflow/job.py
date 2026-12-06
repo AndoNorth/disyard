@@ -225,7 +225,7 @@ class JobWorkflow:
                 acted = self.stop
                 self.interrupt()
             spent = self.history_spent()
-            lost = frozenset(tid for tid, b in self.budgets.items() if b.checkpoint_lost)
+            lost = frozenset(tid for tid, b in self.budgets.items() if b.fell_to_start)
             if (
                 end := outcome(
                     self.plan, self.states, stop=self.stop, fail_reason=self.fail_reason, lost=lost

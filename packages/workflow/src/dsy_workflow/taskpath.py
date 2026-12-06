@@ -85,8 +85,8 @@ SEGMENTS_PATCH = "checkpoint-segments"
 # each resume and each failure counts.
 INFRA_CAP_PATCH = "checkpoint-infra-cap"
 # The marker of the fallback chain that tries the previous checkpoint, then the start of the
-# task, then pauses the job with `checkpoint-lost`, which histories recorded before it lack, so a
-# lost checkpoint of those ends the task as it did.
+# task, and pauses the job with `checkpoint-lost` when the task then ends, which histories
+# recorded before it lack, so a corrupt checkpoint of those ends the task as it did.
 FALLBACK_PATCH = "checkpoint-fallback"
 # The class of a guest that ended its segment on the stop marker, which is no failure.
 STOPPED = "stopped"
