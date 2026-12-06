@@ -374,19 +374,26 @@ class FakeControl:
 
     @activity.defn(name="emit")
     async def emit(self, request: Emit) -> Emitted:
+        await self.check(request)
+        return self.write(request)
+
+    async def check(self, request: Emit) -> None:
+        """Refuses a batch with an event that breaks its schema, before the row moves, as the real
+        emit does inside its transaction, and no retry mends it. The first check compiles the
+        schemas, so it runs off the loop that serves the test's workers. A fake that swaps rows
+        around `write` awaits this before the swap, since `write` must not yield."""
         self._enter("emit")
-        if self.status is None:
-            raise control_error("JobNotFound", f"no row for {request.job_id}")
         for event in request.events:
             try:
                 await asyncio.to_thread(to_bytes, event)
             except EventError as error:
-                # The real emit refuses a batch with an event that breaks its schema before it moves
-                # the row, and no retry mends it. The first check compiles the schemas, so it runs
-                # off the loop that serves the test's workers.
                 raise ApplicationError(
                     str(error), type="SchemaInvalid", non_retryable=True
                 ) from error
+
+    def write(self, request: Emit) -> Emitted:
+        if self.status is None:
+            raise control_error("JobNotFound", f"no row for {request.job_id}")
         move = request.transition
         if move is not None:
             row_only = status_vocabulary().transitions.get((move.expected, move.to))

@@ -373,11 +373,12 @@ class Rows(FakeControl):
 
     @activity.defn(name="emit")
     async def emit(self, request: Emit) -> Emitted:
-        # FakeControl moves its one row, and the call never yields, so no other job's emit runs
+        # FakeControl moves its one row, and `write` never yields, so no other job's emit runs
         # between the swap in and the swap out.
+        await self.check(request)
         self.status = self.rows.get(request.job_id)
         try:
-            return await FakeControl.emit(self, request)
+            return self.write(request)
         finally:
             if request.job_id in self.rows:
                 self.rows[request.job_id] = self.status

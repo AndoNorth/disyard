@@ -175,7 +175,11 @@ class RecordingControl(FakeControl):
 
     @activity.defn(name="emit")
     async def emit(self, request: Emit) -> Emitted:
-        emitted = await FakeControl.emit(self, request)
+        await self.check(request)
+        return self.record(request)
+
+    def record(self, request: Emit) -> Emitted:
+        emitted = self.write(request)
         info = activity.info()
         send = (info.workflow_run_id, info.activity_id)
         if (move := request.transition) is not None and send not in self.sends:
@@ -190,8 +194,9 @@ class PerJobControl(RecordingControl):
 
     @activity.defn(name="emit")
     async def emit(self, request: Emit) -> Emitted:
+        await self.check(request)
         self.status = self.job_rows.get(request.job_id, "admitted")
-        return await RecordingControl.emit(self, request)
+        return self.record(request)
 
 
 @dataclass
