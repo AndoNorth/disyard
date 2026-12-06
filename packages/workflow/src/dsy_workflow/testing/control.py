@@ -2,7 +2,9 @@
 conformance test that the real ones pass.
 
 Every control activity takes one model and returns one value of the type that SIGNATURES pins,
-and raises only the ApplicationError types of `error_types()`.
+and raises only the ApplicationError types of `error_types()`. The one exception is the fake
+`emit`, which also refuses an event that breaks its schema as a non-retryable `SchemaInvalid`, so
+a test fails fast where the real one raises it from its store.
 """
 
 import hashlib
@@ -374,6 +376,15 @@ class FakeControl:
         self._enter("emit")
         if self.status is None:
             raise control_error("JobNotFound", f"no row for {request.job_id}")
+        for event in request.events:
+            try:
+                to_bytes(event)
+            except EventError as error:
+                # The real emit refuses a batch with an event that breaks its schema before it moves
+                # the row, and no retry mends it.
+                raise ApplicationError(
+                    str(error), type="SchemaInvalid", non_retryable=True
+                ) from error
         move = request.transition
         if move is not None:
             row_only = status_vocabulary().transitions.get((move.expected, move.to))
@@ -383,14 +394,6 @@ class FakeControl:
                 return Emitted(inserted=0, lost=self.status)
             self.status = move.to
             self.job_rows[request.job_id] = move.to
-        for event in request.events:
-            try:
-                to_bytes(event)
-            except EventError as error:
-                # The real emit refuses an event that breaks its schema, and no retry mends it.
-                raise ApplicationError(
-                    str(error), type="SchemaInvalid", non_retryable=True
-                ) from error
         new = [event for event in request.events if event.id not in self.events]
         self.events.update((event.id, event) for event in new)
         return Emitted(inserted=len(new), lost=None)
