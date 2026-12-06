@@ -255,3 +255,49 @@ def test_locked_dependency_install(tmp_path, capsys):
     assert code == 4
     assert reason.startswith("reason: compile_dependency_unavailable: uv: ")
     assert "hash" in reason.lower()
+
+
+def declaring(tmp_path: Path, declaration: str | None) -> Path:
+    tree = project(tmp_path / "tree", ENTRY)
+    if declaration is not None:
+        (tree / building.FORMATS_FILE).write_text(declaration)
+    return bundle.write(tree, tmp_path / "b")
+
+
+def test_checkpoint_formats_declared(tmp_path):
+    """Issue #986: a declared bundle yields a build info the workload loader accepts."""
+    path = declaring(tmp_path / "yes", '{"reads": [1], "writes": [1]}')
+    built = building.build(path, "app", tmp_path / "out")
+    assert json.loads(built.build_info.read_text())["checkpoint_formats"] == {
+        "reads": [1],
+        "writes": [1],
+    }
+    check = subprocess.run(
+        [str(ROOT / "contracts/workload/check.sh"), str(built.build_info)],
+        capture_output=True,
+        text=True,
+    )
+    assert check.returncode == 0, check.stderr
+
+
+def test_checkpoint_formats_absent_without_declaration(tmp_path):
+    """Issue #986: a bundle with no declaration gives a build info without the field."""
+    built = building.build(declaring(tmp_path / "no", None), "app", tmp_path / "out")
+    assert "checkpoint_formats" not in json.loads(built.build_info.read_text())
+
+
+@pytest.mark.parametrize(
+    "declaration",
+    [
+        '{"reads": [], "writes": [1]}',
+        '{"reads": [1], "writes": [1, 2]}',
+        '{"reads": [1]}',
+        "not json",
+    ],
+)
+def test_checkpoint_formats_refused(tmp_path, capsys, declaration):
+    """Issue #986: a module that checkpoints but cannot read its own format is refused."""
+    path = declaring(tmp_path / "x", declaration)
+    code, _, reason = compile_(capsys, path, tmp_path / "out")
+    assert code == 3
+    assert reason.startswith("reason: compile_failed: checkpoint-formats-invalid: "), reason

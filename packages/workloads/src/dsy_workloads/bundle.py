@@ -7,6 +7,7 @@ bytes, and in source hash, while holding the same modules.
 
 import argparse
 import io
+import json
 import sys
 import tarfile
 from pathlib import Path
@@ -19,6 +20,7 @@ STUBBED = ()
 
 NAME = "bundle.tar"
 VARIANT_FILE = "VARIANT"
+FORMATS_FILE = "checkpoint-formats.json"
 PACKAGES = (dsy_kernel, dsy_workloads)
 PYPROJECT = b"""\
 [project]
@@ -40,10 +42,14 @@ source = { virtual = "." }
 """
 
 
-def files(variant: str | None = None) -> dict[str, bytes]:
-    """Every file of the bundle by its path in the archive: the source modules of each package, and
-    the marker of the variant when there is one."""
+def files(
+    variant: str | None = None, checkpoint_formats: dict[str, list[int]] | None = None
+) -> dict[str, bytes]:
+    """Every file of the bundle by its path in the archive: the source modules of each package, the
+    marker of the variant and the declared checkpoint formats when there are any."""
     found = {"pyproject.toml": PYPROJECT, "uv.lock": LOCKFILE}
+    if checkpoint_formats is not None:
+        found[FORMATS_FILE] = json.dumps(checkpoint_formats, sort_keys=True).encode()
     if variant is not None:
         found[VARIANT_FILE] = variant.encode()
     for package in PACKAGES:
@@ -53,10 +59,14 @@ def files(variant: str | None = None) -> dict[str, bytes]:
     return found
 
 
-def write(out: Path, variant: str | None = None) -> Path:
+def write(
+    out: Path,
+    variant: str | None = None,
+    checkpoint_formats: dict[str, list[int]] | None = None,
+) -> Path:
     """Writes out/bundle.tar sorted, with zero times and owners, so equal sources and variants
     give equal bytes."""
-    return pack(out, files(variant))
+    return pack(out, files(variant, checkpoint_formats))
 
 
 def pack(out: Path, found: dict[str, bytes]) -> Path:
