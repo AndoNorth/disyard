@@ -21,6 +21,8 @@ STUBBED = ()
 NAME = "bundle.tar"
 VARIANT_FILE = "VARIANT"
 FORMATS_FILE = "checkpoint-formats.json"
+# The formats paced_sim reads and writes, which its module declares in the build info.
+CHECKPOINT_FORMATS = {"reads": [1], "writes": [1]}
 PACKAGES = (dsy_kernel, dsy_workloads)
 PYPROJECT = b"""\
 [project]
@@ -85,7 +87,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--variant")
     args = parser.parse_args(argv)
-    write(args.out, args.variant)
+    write(args.out, args.variant, CHECKPOINT_FORMATS)
     return 0
 
 

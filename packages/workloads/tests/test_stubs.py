@@ -5,7 +5,7 @@ import inspect
 
 import pytest
 
-LANES = {"main": "W", "bundle": "W", "level1": "W", "fault": "W"}
+LANES = {"main": "W", "bundle": "W", "level1": "W", "fault": "W", "paced_sim": "G"}
 MODULES = {name: importlib.import_module(f"dsy_workloads.{name}") for name in LANES}
 
 

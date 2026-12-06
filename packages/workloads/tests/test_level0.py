@@ -78,6 +78,7 @@ def test_every_workload_is_dispatched():
         "cpu_burn",
         "mem_hold",
         "io_churn",
+        "paced_sim",
         "fault",
     }
     for name in level1.STUBBED:

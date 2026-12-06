@@ -5,23 +5,96 @@ fake cannot drift from what a real guest does.
 """
 
 import hashlib
+import json
 import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 
 import pytest
 import yaml
+from dsy_compile.build import build
 from dsy_runtime.checkpoint_contract import check_stderr, parse_line
-from dsy_runtime.testing.checkpointing_guest import FakeCheckpointingGuest
+from dsy_runtime.command import CKPT, OUTPUT, RESUME, command
+from dsy_runtime.contract import canonical
+from dsy_runtime.run import copy_input, warm
+from dsy_runtime.testing.checkpointing_guest import FakeCheckpointingGuest, GuestRun
+from dsy_workloads import bundle
 
 ROOT = Path(__file__).resolve().parents[3]
 LAYOUT = yaml.safe_load((ROOT / "contracts/checkpoint/layout.yaml").read_text())
 INTERVAL_S = 10
 TOTAL = 100
+MEMORY_MIB = 384
+STOP_MARKER = ".stop"
 
 
-@pytest.fixture(params=["fake"])
+class PacedSimComponent:
+    """The built paced_sim component run by wasmtime, playing the worker as the fake's runner does.
+
+    One simulated second stands for one step, and one interval of the test is `interval_s` steps
+    at a pace of that many simulated seconds per real second, so a checkpoint every real second
+    matches a checkpoint every `interval_s` steps of the fake.
+    """
+
+    def __init__(self, component: Path, cache: Path) -> None:
+        self.component, self.cache = component, cache
+
+    def run(self, interval_s, ckpt, resume=None, stop_after_lines=None) -> GuestRun:
+        with tempfile.TemporaryDirectory(prefix="dsy-conformance-") as scratch:
+            scratch = Path(scratch)
+            params = {
+                "args": {
+                    "duty_pct": 1,
+                    "heartbeat_every": 5,
+                    "pace": interval_s,
+                    "sim_seconds": TOTAL,
+                },
+                "checkpoint": {"interval_s": 1},
+                "seed": 1,
+                "workload": "paced_sim",
+            }
+            (scratch / "input.json").write_text(canonical(params))
+            copy_input(scratch / "input.json", scratch)
+            (scratch / OUTPUT).mkdir()
+            (scratch / CKPT).symlink_to(ckpt)
+            if resume is not None:
+                (scratch / RESUME).symlink_to(resume)
+            argv = command(
+                self.component, scratch, MEMORY_MIB, 120, self.cache,
+                checkpoint=True, resume=resume is not None,
+            )  # fmt: skip
+            process = subprocess.Popen(
+                argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE, text=True,
+            )  # fmt: skip
+            lines, seen = [], 0
+            for line in process.stderr:
+                lines.append(line)
+                seen += line.startswith("CHECKPOINT")
+                if stop_after_lines is not None and seen == stop_after_lines:
+                    (ckpt / STOP_MARKER).write_bytes(b"")
+            if process.wait() != 0:
+                raise RuntimeError("the guest exited with a failure: " + "".join(lines))
+        last = json.loads([x for x in lines if x.startswith("CHECKPOINT")][-1].split(" ", 1)[1])
+        stopped = (ckpt / STOP_MARKER).exists() and last["progress"] < 1
+        return GuestRun("".join(lines), "stopped" if stopped else "ok")
+
+
+@pytest.fixture(scope="module")
+def component(tmp_path_factory) -> PacedSimComponent:
+    work = tmp_path_factory.mktemp("paced-sim")
+    declared = bundle.write(work, checkpoint_formats=bundle.CHECKPOINT_FORMATS)
+    built = build(declared, "dsy_workloads.main", work / "built").component
+    warm(built, work / "cache")
+    return PacedSimComponent(built, work / "cache")
+
+
+@pytest.fixture(params=["fake", "paced_sim"])
 def guest(request):
-    return FakeCheckpointingGuest(TOTAL)
+    if request.param == "fake":
+        return FakeCheckpointingGuest(TOTAL)
+    return request.getfixturevalue("component")
 
 
 @pytest.fixture

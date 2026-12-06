@@ -8,6 +8,7 @@ import hashlib
 import json
 from collections.abc import Iterator
 
+from . import paced
 from .digest import PRIME
 from .rng import MASK, SplitMix64
 
@@ -99,6 +100,16 @@ def _io_churn(seed: int, args: dict) -> list[dict]:
     return [{"id": "payload", "kind": "payload", "rows": rows}]
 
 
+def _paced_sim(seed: int, args: dict) -> list[dict]:
+    seconds = _count(args, "sim_seconds")
+    weight = _count(args, "duty_pct")
+    if not 1 <= weight <= paced.MAX_WEIGHT:
+        raise ValueError(f"argument duty_pct must be from 1 to {paced.MAX_WEIGHT}, not {weight}")
+    final = paced.advance(paced.start(seed), 0, seconds, weight)
+    rows = iter([{"name": "paced_sim", "value": final.to_bytes(8, "big")}])
+    return [{"id": "result", "kind": "digest", "rows": rows}]
+
+
 WORKLOADS = {
     "echo": _echo,
     "sum_squares": _sum_squares,
@@ -107,6 +118,7 @@ WORKLOADS = {
     "cpu_burn": _cpu_burn,
     "mem_hold": _mem_hold,
     "io_churn": _io_churn,
+    "paced_sim": _paced_sim,
 }
 
 

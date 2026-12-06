@@ -14,7 +14,7 @@ from dsy_kernel.expected import expected_digest
 from dsy_kernel.summary import expected_summary
 
 LEVEL1 = files("dsy_kernel") / "fixtures/level1"
-WORKLOADS = ("noop", "cpu_burn", "mem_hold", "io_churn")
+WORKLOADS = ("noop", "cpu_burn", "mem_hold", "io_churn", "paced_sim")
 
 
 def canonical(document) -> str:

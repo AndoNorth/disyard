@@ -15,11 +15,11 @@ versions:
   wasmtime: 48.0.7
   wit: 1.0.0
 tolerance: 0.2
-units_per_second: 677.9
+units_per_second: 508.4
 spread:
   runs: 5
-  min: 672.2
-  max: 682.8
+  min: 500.1
+  max: 590.4
 durations:
   cpu_burn:
     params:
@@ -28,7 +28,7 @@ durations:
         units: 100
       seed: 12
       workload: cpu_burn
-    seconds: 0.404
+    seconds: 0.364
   io_churn:
     params:
       args:
@@ -37,7 +37,7 @@ durations:
         rows: 1024
       seed: 14
       workload: io_churn
-    seconds: 0.314
+    seconds: 0.224
   mem_hold:
     params:
       args:
@@ -46,11 +46,21 @@ durations:
         units: 50
       seed: 13
       workload: mem_hold
-    seconds: 0.351
+    seconds: 0.33
   noop:
     params:
       args:
         heartbeat_every: 1
       seed: 11
       workload: noop
-    seconds: 0.258
+    seconds: 0.182
+  paced_sim:
+    params:
+      args:
+        duty_pct: 2
+        heartbeat_every: 1
+        pace: 10
+        sim_seconds: 30
+      seed: 15
+      workload: paced_sim
+    seconds: 2.17

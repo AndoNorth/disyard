@@ -326,5 +326,53 @@
       "seed": 19,
       "workload": "io_churn"
     }
+  },
+  {
+    "blocks": [
+      {
+        "id": "result",
+        "kind": "digest",
+        "rows": [
+          {
+            "name": "paced_sim",
+            "value": "adf0bb0285bdbcb0"
+          }
+        ]
+      }
+    ],
+    "digest": "0682419a6af0ef82",
+    "input": {
+      "args": {
+        "duty_pct": 1,
+        "pace": 1,
+        "sim_seconds": 10
+      },
+      "seed": 0,
+      "workload": "paced_sim"
+    }
+  },
+  {
+    "blocks": [
+      {
+        "id": "result",
+        "kind": "digest",
+        "rows": [
+          {
+            "name": "paced_sim",
+            "value": "4d06b8bd6c7fc43d"
+          }
+        ]
+      }
+    ],
+    "digest": "f5ebff2a78a4a481",
+    "input": {
+      "args": {
+        "duty_pct": 4,
+        "pace": 60,
+        "sim_seconds": 3600
+      },
+      "seed": 42,
+      "workload": "paced_sim"
+    }
   }
 ]
