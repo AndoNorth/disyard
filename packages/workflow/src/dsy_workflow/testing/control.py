@@ -17,7 +17,7 @@ from typing import Annotated, Any, Literal
 
 from dsy_artifactclient.keys import content_key, uri_of
 from dsy_artifactclient.models import IndexEntry
-from dsy_events import Event
+from dsy_events import Event, EventError, to_bytes
 from dsy_events.models import (
     UUID_PATTERN,
     ArtifactReference,
@@ -383,6 +383,14 @@ class FakeControl:
                 return Emitted(inserted=0, lost=self.status)
             self.status = move.to
             self.job_rows[request.job_id] = move.to
+        for event in request.events:
+            try:
+                to_bytes(event)
+            except EventError as error:
+                # The real emit refuses an event that breaks its schema, and no retry mends it.
+                raise ApplicationError(
+                    str(error), type="SchemaInvalid", non_retryable=True
+                ) from error
         new = [event for event in request.events if event.id not in self.events]
         self.events.update((event.id, event) for event in new)
         return Emitted(inserted=len(new), lost=None)

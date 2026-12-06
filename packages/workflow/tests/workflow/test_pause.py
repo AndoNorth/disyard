@@ -460,6 +460,15 @@ def test_pause_cancel_without_a_final_checkpoint_keeps_the_head(temporal, rig, p
     assert result == "succeeded"
 
 
+async def ended(handle):
+    """The status of a job that has ended, read again until the query of the closed workflow
+    answers, which it does not always do at once."""
+    async with asyncio.timeout(60):
+        while (found := await query(handle)) is None:
+            await asyncio.sleep(0.2)
+    return found
+
+
 def paused_reasons(control) -> list:
     """The reason of each `job.paused` event, in the order written."""
     return [
@@ -483,7 +492,8 @@ def test_format_refusal_keeps_the_job_paused(temporal, rig, plan):
             await granted(this, handle, 1)
             refused = await paused(handle, resume_counter=1)
             await granted(this, handle, 2)
-            return this, first, refused, await handle.result(), await query(handle)
+            result = await handle.result()
+            return this, first, refused, result, await ended(handle)
 
     this, first, refused, result, final = asyncio.run(asyncio.wait_for(body(), LIMIT_S))
     assert (first.pause_reason, first.last_refusal) == ("retries-exhausted", None)
@@ -528,7 +538,8 @@ def test_format_refusal_after_a_patched_resume(temporal, rig, plan):
             await granted(this, handle, 2, refused_patch)
             still = await paused(handle, resume_counter=2)
             await granted(this, handle, 3, readable)
-            return this, refused, still, await handle.result(), await query(handle)
+            result = await handle.result()
+            return this, refused, still, result, await ended(handle)
 
     this, refused, still, result, final = asyncio.run(asyncio.wait_for(body(), LIMIT_S))
     assert (refused.pause_reason, refused.last_refusal) == (

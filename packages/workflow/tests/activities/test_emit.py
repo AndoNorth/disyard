@@ -2,6 +2,7 @@
 login."""
 
 import asyncio
+import json
 from datetime import UTC, datetime, timedelta
 
 import psycopg
@@ -59,6 +60,32 @@ def test_emit_writes_events_and_moves_row(emitter, job, batch, status, stored):
     assert (answer.inserted, answer.lost) == (2, None)
     assert status(job_id) == "running"
     assert sorted(i for i, _ in stored(job_id)) == sorted(to_event_row(e)[0] for e in sent.events)
+
+
+def test_emit_stores_the_pause_reason(emitter, job, batch, status, db):
+    """The `job.paused` that carries its reason passes the store's schema check as 1.1 and reads
+    back with the reason."""
+    job_id = job("admitted", "running")
+    sent = batch(job_id, "job.paused", "running", "paused")
+    [event] = sent.events
+    reasoned = build_event(
+        "job.paused",
+        source=event.source,
+        tenant=event.tenant,
+        jobid=job_id,
+        priorityclass=event.priorityclass,
+        jobclass=event.jobclass,
+        traceparent=event.traceparent,
+        time=FACT,
+        data={"reason": "checkpoint-format-unreadable"},
+        minor=1,
+    )
+    answer = emitter.emit(sent.model_copy(update={"events": [reasoned]}))
+    assert (answer.inserted, status(job_id)) == (1, "paused")
+    [(body,)] = db.execute("SELECT body FROM event WHERE job_id = %s", (job_id,)).fetchall()
+    stored_event = json.loads(body)
+    assert stored_event["dataschema"] == "urn:dsy:schema:job.paused:1.1"
+    assert stored_event["data"] == {"reason": "checkpoint-format-unreadable"}
 
 
 def test_emit_replay_inserts_nothing(emitter, job, batch, status, stored):

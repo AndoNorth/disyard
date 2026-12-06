@@ -398,13 +398,15 @@ class JobWorkflow:
     async def end(self, result: Outcome) -> None:
         """Writes the job's end event and moves the row to its status."""
         data: dict[str, Any] = {}
+        # job.paused 1.0 has no properties, so a reason takes the 1.1 data schema.
+        minor = 0
         if result.status == "failed":
             data = {"reason": result.reason}
         elif result.status == "partial":
             data = {"skipped_tasks": list(result.skipped_tasks)}
         elif result.status == "paused" and workflow.patched(taskpath.PAUSE_PATCH):
-            data = {"reason": result.pause_reason}
-        await self.emit(self.job_event(f"job.{result.status}", data), move=result.status)
+            data, minor = {"reason": result.pause_reason}, 1
+        await self.emit(self.job_event(f"job.{result.status}", data, minor), move=result.status)
         self.record_end(result.status)
         self.pause_reason = result.pause_reason
         if result.pause_reason == "checkpoint-format-unreadable":
@@ -429,9 +431,11 @@ class JobWorkflow:
             extra={"job_id": self.job_id},
         )
 
-    def job_event(self, name: str, data: dict) -> Event:
+    def job_event(self, name: str, data: dict, minor: int = 0) -> Event:
         # A resume starts the job's events over under its own sequence.
-        return self.identity.event(name, workflow.now(), data, sequence=self.resume_counter)
+        return self.identity.event(
+            name, workflow.now(), data, sequence=self.resume_counter, minor=minor
+        )
 
     def task_event(
         self,
