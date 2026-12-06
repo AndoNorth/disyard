@@ -53,6 +53,7 @@ from dsy_dispatchapi.models import (
 )
 from dsy_dispatchapi.ndjson import Reader, Rejected, Stop, Writer, request_body
 from dsy_events.models import UUID_PATTERN, ContentReference, ResultReference
+from dsy_workflow.models import StatusQuery, TaskStatus
 from pydantic import BaseModel, ValidationError
 
 from .store import FakeStore, sha256_of
@@ -132,6 +133,9 @@ class FakeJob:
     terminal_at: datetime | None = None
     results: list[ResultReference] = field(default_factory=list)
     dead_letter: DeadLetter | None = None
+    workflow: bool = False
+    refuses_patch: str | None = None
+    last_refusal: str | None = None
 
     @property
     def status(self) -> str:
@@ -210,6 +214,7 @@ class FakeApi:
         self._lock = threading.RLock()
         self._batches: dict[tuple[str, str], _Batch] = {}
         self._jobs: dict[tuple[str, str], FakeJob] = {}
+        self._patches: dict[tuple[str, str], list[dict]] = {}
         self._failures: dict[str, list[_Failure]] = {}
         self._depth: dict[str, list[Mapping]] = {}
         self._in_flight = 0
@@ -323,6 +328,19 @@ class FakeApi:
             if results is not None:
                 self.set_results(tenant, job_id, results)
             job.dead_letter = dead_letter
+
+    def give_workflow(self, tenant: str, job_id: str, *, refuses_patch: str | None = None) -> None:
+        """Makes the job one that started, so its resume takes a patch and its status read carries
+        the workflow's detail. With `refuses_patch` the workflow refuses each patched resume with
+        that code after the call answered, and the job returns to paused."""
+        with self._lock:
+            job = self.job(tenant, job_id)
+            job.workflow, job.refuses_patch = True, refuses_patch
+
+    def patches_of(self, tenant: str, job_id: str) -> list[dict]:
+        """The templates of the patched resumes the job was sent, oldest first."""
+        with self._lock:
+            return list(self._patches.get((tenant, job_id), []))
 
     def script_status(self, tenant: str, job_id: str, statuses: Iterable[str]) -> None:
         """Each read of the job answers the next status, the last for ever. A batch read counts the
@@ -669,8 +687,8 @@ class _Handler(BaseHTTPRequestHandler):
                 updated_at=job.updated_at,
                 terminal_at=job.terminal_at,
                 trace_id=job.trace_id,
-                detail=None,
-                detail_error=None,
+                detail=_detail(job),
+                detail_error=None if job.workflow else "no-workflow",
                 results=job.results,
                 dead_letter=job.dead_letter,
             )
@@ -695,6 +713,8 @@ class _Handler(BaseHTTPRequestHandler):
             if body.template is not None and action != "resume":
                 raise Refused("TEMPLATE_NOT_ALLOWED", "a template is sent with a resume only")
             answer = _apply(job, action, body.template is not None)
+            if body.template is not None:
+                self.api._patches.setdefault((tenant, job_id), []).append(body.template)
         self.answer(200, answer)
 
     def _control_batch(self, params, query, failure) -> None:
@@ -736,6 +756,34 @@ class _NoRoute(Exception):
     pass
 
 
+def _detail(job: FakeJob) -> StatusQuery | None:
+    if not job.workflow:
+        return None
+    paused = job.status == "paused"
+    refusal = job.last_refusal if paused else None
+    return StatusQuery(
+        job_status=job.status,
+        pause_reason=("checkpoint-format-unreadable" if refusal else "operator")
+        if paused
+        else None,
+        last_refusal=refusal,
+        resume_counter=0,
+        control_seq=job.control_seq,
+        tasks=[
+            TaskStatus(
+                id="t0",
+                state="paused" if paused else "running",
+                task_attempt=1,
+                guest_left=0,
+                infra_left=0,
+                reschedules=0,
+                last_class=None,
+                checkpoint=None,
+            )  # fmt: skip
+        ],
+    )
+
+
 def _apply(job: FakeJob, action: str, patch: bool) -> ControlAnswer:
     """The control table of a row with no workflow, for the statuses a fake can be at."""
     status, outcome = job.status, "noop"
@@ -762,8 +810,13 @@ def _apply(job: FakeJob, action: str, patch: bool) -> ControlAnswer:
             outcome = "requested" if status in ("admitted", "running") else "applied"
     elif status != "paused" and status != "resume-pending":
         raise Refused("NOT_PAUSED", f"the job is {status}")
-    elif patch:
+    elif patch and not job.workflow:
         raise Refused("PATCH_NOT_STARTED", "the job never started")
+    elif job.workflow:
+        outcome = "requested"
+        refused = patch and job.refuses_patch
+        job.statuses = ["resume-pending", "paused" if refused else "accepted"]
+        job.last_refusal = job.refuses_patch if refused else None
     elif status == "paused":
         outcome = "applied"
     if outcome != "noop":

@@ -5,6 +5,7 @@ Every control writes one `control` line with the outcome counts, then an `observ
 the batch counts per status. A refusal of one job is counted and never stops the rest.
 """
 
+import hashlib
 import http.client
 import json
 import random
@@ -28,6 +29,9 @@ OUTCOMES = ("applied", "requested", "noop", "refused")
 # A pause is a request the workflow takes up after the call answers, so the observation waits for
 # the jobs asked to pause to read as paused, for this long at most.
 SETTLE_S = 30.0
+# The refusal of a patch whose module cannot read the checkpoint format comes from the workflow
+# after the call answered, and is carried by the job's status query.
+FORMAT_REFUSAL = "CHECKPOINT_FORMAT_UNREADABLE"
 SETTLE_POLL_S = 1.0
 
 
@@ -52,12 +56,12 @@ class Outcome:
         return ControlCounts(**{name: self.counts[name] for name in OUTCOMES})
 
 
-def _post(url: str) -> tuple[int, list[dict]]:
-    """The status and JSON lines of a POST with an empty control request."""
+def _post(url: str, body: bytes = b"{}") -> tuple[int, list[dict]]:
+    """The status and JSON lines of a POST with a control request, empty unless `body` is given."""
     parts = urlsplit(url)
     connection = http.client.HTTPConnection(parts.hostname, parts.port, timeout=CALL_TIMEOUT_S)
     try:
-        connection.request("POST", parts.path, body=b"{}")
+        connection.request("POST", parts.path, body=body)
         answer = connection.getresponse()
         text = answer.read().decode()
     except (OSError, http.client.HTTPException) as error:
@@ -107,6 +111,23 @@ class Controller:
             else:
                 outcome.counts["refused"] += 1
                 outcome.refusals[body.get("code", str(status))] += 1
+        return outcome
+
+    def resume_patched(self, tenant: str, job_ids: Iterable[str], template: dict) -> Outcome:
+        """One resume call for each job, each carrying the patched template. A refused call counts
+        as `refused` with its code."""
+        body = json.dumps({"template": template}).encode()
+        outcome = Outcome()
+        for job_id in job_ids:
+            status, lines = _post(
+                f"{self.base}/v1/tenants/{quote(tenant)}/jobs/{job_id}/resume", body
+            )
+            answer = lines[0] if lines else {}
+            if status == 200:
+                outcome.counts[answer["outcome"]] += 1
+            else:
+                outcome.counts["refused"] += 1
+                outcome.refusals[answer.get("code", str(status))] += 1
         return outcome
 
 
@@ -200,6 +221,78 @@ class Executor:
             if batch is None or batch["counts"].get("paused", 0) >= goal:
                 return
             self.clock.sleep(SETTLE_POLL_S)
+
+    def _patch_refused(self, jobs: list[Job]) -> list[Job]:
+        """The jobs whose patched resume the workflow refused, read once each job has left
+        resume-pending, for SETTLE_S at most."""
+        refused = []
+        for job in jobs:
+            deadline = self.clock.now() + SETTLE_S
+            while True:
+                read = self.reads.job(job.tenant, job.job_id)
+                if read is None or read["status"] != "resume-pending":
+                    break
+                if self.clock.now() >= deadline:
+                    read = None
+                    break
+                self.clock.sleep(SETTLE_POLL_S)
+            detail = (read or {}).get("detail") or {}
+            if read and read["status"] == "paused" and detail.get("last_refusal") == FORMAT_REFUSAL:
+                refused.append(job)
+        return refused
+
+    def resume_patched(self, jobs: list[Job], template: dict, name: str) -> Outcome:
+        """Resumes the jobs with `template` as their patch, and records the patch and its answer.
+
+        A job the workflow refuses to resume with FORMAT_REFUSAL stays paused, so it is counted
+        `refused` and not as the `requested` the call answered. The command still succeeds, since
+        the job is paused as the run asked."""
+        canonical = json.dumps(template, sort_keys=True, separators=(",", ":")).encode()
+        digest = hashlib.sha256(canonical).hexdigest()
+        outcome = Outcome()
+        by_tenant: dict[str, list[Job]] = {}
+        for job in jobs:
+            by_tenant.setdefault(job.tenant, []).append(job)
+        for tenant, tenant_jobs in sorted(by_tenant.items()):
+            outcome.add(
+                self.controller.resume_patched(
+                    tenant, [job.job_id for job in tenant_jobs], template
+                )
+            )
+        if outcome.counts["applied"] + outcome.counts["requested"]:
+            for _ in self._patch_refused(jobs):
+                taken = "requested" if outcome.counts["requested"] else "applied"
+                outcome.counts[taken] -= 1
+                outcome.counts["refused"] += 1
+                outcome.refusals[FORMAT_REFUSAL] += 1
+        ts = self.now()
+        self._record(
+            NoteLine(
+                kind="note",
+                ts=ts,
+                run_id=self.run_id,
+                text=f"control resume: patch {name} sha256 {digest}",
+            )  # fmt: skip
+        )
+        self._write_resume(jobs, outcome, ts)
+        return outcome
+
+    def _write_resume(self, jobs: list[Job], outcome: Outcome, ts: datetime) -> None:
+        ids = [job.job_id for job in jobs]
+        target: dict = {"job_ids": ids}
+        if len(ids) == 1:
+            target = {"job_id": ids[0]}
+        elif len(ids) > IDS_INLINE_MAX:
+            self._ids_written += 1
+            path, digest = self.run_dir.write_ids(self._ids_written, ids)
+            target = {"ids_file": path, "ids_sha256": digest}
+        line = ControlLine(
+            kind="control", ts=ts, run_id=self.run_id, action="resume",
+            counts=outcome.model(), **target,
+        )  # fmt: skip
+        self._written(line, outcome)
+        size = Counter((job.tenant, job.batch_key) for job in jobs)
+        self._observe(ts, size)
 
     def _observe(
         self,
