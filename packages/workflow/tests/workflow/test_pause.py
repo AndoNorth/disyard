@@ -11,7 +11,7 @@ from dsy_events.models import ManifestReference
 from dsy_stages.recording import type_name
 from dsy_workflow.job import JobWorkflow
 from dsy_workflow.models import ControlSignal, ResumeSignal
-from dsy_workflow.testing import Fail, Interruptible, Succeed, connect
+from dsy_workflow.testing import Fail, Hang, Interruptible, Succeed, connect
 from dsy_workflow.testing.control import LoadedPlan
 
 pytestmark = pytest.mark.integration
@@ -431,3 +431,118 @@ def test_resume_places_withdrawn_task_again(temporal, rig, plan):
     [call] = this.pools["simulate"].calls
     assert (call.task_attempt, call.resume_counter) == (1, 1)
     assert task_events(this.control, "sim").count("task.placed") == 2
+
+
+def test_pause_cancel_without_a_final_checkpoint_keeps_the_head(temporal, rig, plan):
+    """A manual pause that cancels a running checkpointed task, which a worker answers with a plain
+    cancel and no failure details, leaves the task `ready` under the attempt that ran, with the
+    head it had, and the next resume starts the task from that head under the next attempt."""
+
+    async def body():
+        client = await connect(temporal)
+        scripts = {"simulate": by_attempt(TIMED_OUT, Hang(checkpoint=True), Succeed())}
+        async with rig(client, scripts) as this:
+            handle = await this.start(plan(ONE, retries=2, checkpoint=CHECKPOINTED))
+            await called(this.pools["simulate"], 2)
+            await handle.signal(JobWorkflow.pause, ControlSignal(control_seq=1, reason=None))
+            status = await paused(handle)
+            await granted(this, handle, 2)
+            return this, status, await handle.result()
+
+    this, status, result = asyncio.run(asyncio.wait_for(body(), LIMIT_S))
+    [task] = status.tasks
+    assert (status.pause_reason, task.state, task.task_attempt) == ("operator", "ready", 2)
+    calls = this.pools["simulate"].calls
+    assert [c.task_attempt for c in calls] == [1, 2, 3]
+    head = task.checkpoint
+    assert head is not None
+    assert calls[2].request.data["resume_checkpoint"] == head.model_dump(mode="json")
+    assert result == "succeeded"
+
+
+def paused_reasons(control) -> list:
+    """The reason of each `job.paused` event, in the order written."""
+    return [
+        e.data.get("reason") for e in control.events.values() if type_name(e.type) == "job.paused"
+    ]
+
+
+def test_format_refusal_keeps_the_job_paused(temporal, rig, plan):
+    """A resume whose task the worker refuses for a checkpoint format its module cannot read runs
+    no guest and pauses the job again for `checkpoint-format-unreadable`, with the refusal in the
+    status query and the task's head kept; the next resume that is accepted clears the refusal and
+    runs the task from that head."""
+    refusal = Fail("checkpoint_format_unreadable")
+
+    async def body():
+        client = await connect(temporal)
+        scripts = {"simulate": by_attempt(TIMED_OUT, refusal, Succeed())}
+        async with rig(client, scripts) as this:
+            handle = await this.start(plan(ONE, retries=0, checkpoint=CHECKPOINTED))
+            first = await paused(handle)
+            await granted(this, handle, 1)
+            refused = await paused(handle, resume_counter=1)
+            await granted(this, handle, 2)
+            return this, first, refused, await handle.result(), await query(handle)
+
+    this, first, refused, result, final = asyncio.run(asyncio.wait_for(body(), LIMIT_S))
+    assert (first.pause_reason, first.last_refusal) == ("retries-exhausted", None)
+    [task] = refused.tasks
+    assert (refused.pause_reason, refused.last_refusal) == (
+        "checkpoint-format-unreadable",
+        "CHECKPOINT_FORMAT_UNREADABLE",
+    )
+    assert (task.state, task.last_class) == ("paused", "checkpoint_format_unreadable")
+    [head] = this.control.checkpoints
+    assert task.checkpoint == head
+    calls = this.pools["simulate"].calls
+    assert [c.resume_counter for c in calls] == [0, 1, 2]
+    assert calls[2].request.data["resume_checkpoint"] == head.model_dump(mode="json")
+    assert paused_reasons(this.control) == ["retries-exhausted", "checkpoint-format-unreadable"]
+    assert (result, final.pause_reason, final.last_refusal) == ("succeeded", None, None)
+
+
+def test_format_refusal_after_a_patched_resume(temporal, rig, plan):
+    """A patched source whose module reads another format than the kept checkpoint's leaves the job
+    paused with the reason, and a later patch that reads it resumes the task from the same head;
+    the refusal stays through a patch the patch check refuses."""
+    refusal = Fail("checkpoint_format_unreadable")
+
+    async def body():
+        client = await connect(temporal)
+        scripts = {"simulate": by_attempt(TIMED_OUT, refusal, Succeed())}
+        async with rig(client, scripts) as this:
+            handle = await this.start(plan(ONE, retries=0, checkpoint=CHECKPOINTED))
+            await paused(handle)
+            unreadable, refused_patch, readable = manifest(), manifest(), manifest()
+            for reference in (unreadable, readable):
+                loaded = LoadedPlan(
+                    plan=plan(ONE, retries=0, checkpoint=CHECKPOINTED), max_history_events=10_000
+                )
+                this.control.plans[reference.uri] = loaded
+            changed = plan(ONE, retries=3, checkpoint=CHECKPOINTED)
+            loaded = LoadedPlan(plan=changed, max_history_events=10_000)
+            this.control.plans[refused_patch.uri] = loaded
+            await granted(this, handle, 1, unreadable)
+            refused = await paused(handle, resume_counter=1)
+            await granted(this, handle, 2, refused_patch)
+            still = await paused(handle, resume_counter=2)
+            await granted(this, handle, 3, readable)
+            return this, refused, still, await handle.result(), await query(handle)
+
+    this, refused, still, result, final = asyncio.run(asyncio.wait_for(body(), LIMIT_S))
+    assert (refused.pause_reason, refused.last_refusal) == (
+        "checkpoint-format-unreadable",
+        "CHECKPOINT_FORMAT_UNREADABLE",
+    )
+    assert (still.pause_reason, still.last_refusal) == (
+        "checkpoint-format-unreadable",
+        "CHECKPOINT_FORMAT_UNREADABLE",
+    )
+    # The refused patch ran nothing, and the readable one ran the task once, from the head.
+    calls = this.pools["simulate"].calls
+    assert [c.resume_counter for c in calls] == [0, 1, 3]
+    [head] = this.control.checkpoints
+    assert calls[2].request.data["resume_checkpoint"] == head.model_dump(mode="json")
+    assert result == "succeeded"
+    assert (final.pause_reason, final.last_refusal) == (None, None)
