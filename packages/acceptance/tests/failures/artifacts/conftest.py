@@ -5,6 +5,7 @@ that the folder above gives to every test."""
 import sys
 from collections.abc import Callable, Iterator
 
+import psycopg
 import pytest
 from dsy_acceptance.clients import api, postgres
 from dsy_acceptance.e2e import CONTROL_API, DISPATCH, TENANT
@@ -34,10 +35,16 @@ def client() -> api.Api:
 
 
 @pytest.fixture(scope="session")
-def events() -> Iterator[Callable[[str], list]]:
-    """The event rows of a job, read through a read-only connection held for the session."""
+def database() -> Iterator[psycopg.Connection]:
+    """A read-only connection to the application database, held for the session."""
     with forwarded(INFRA, "pod/appdb-0", 5432) as address, postgres.connect(address) as conn:
-        yield lambda job_id: postgres.events(conn, job_id)
+        yield conn
+
+
+@pytest.fixture(scope="session")
+def events(database) -> Callable[[str], list]:
+    """The event rows of a job."""
+    return lambda job_id: postgres.events(database, job_id)
 
 
 @pytest.fixture(scope="session")

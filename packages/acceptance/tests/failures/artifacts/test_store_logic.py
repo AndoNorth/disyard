@@ -1,5 +1,5 @@
-"""What the A.1 scenarios read from a job's events, on the rows of the two real runs kept in
-`fixtures/` (issue #1026: the retries and their backoff, and one failed attempt with no loop).
+"""What the store scenarios read from a job's events, on the rows of the two real runs kept in
+`fixtures/`: the retries and their backoff, and one failed attempt with no loop.
 
 The fixtures are the event rows and status of the jobs of a run of `just failures -k store_` on
 preset ci.
