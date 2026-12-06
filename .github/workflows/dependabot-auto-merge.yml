@@ -1,0 +1,50 @@
+name: dependabot-auto-merge
+
+# Enables auto-merge on Dependabot patch and minor bumps. Auto-merge only completes
+# once the branch protection checks on main (`check`, `title`) pass, so they stay the gate.
+# Major bumps are left for a person.
+#
+# pull_request_target is required because a Dependabot PR's GITHUB_TOKEN is read-only
+# under pull_request. This workflow never checks out or runs code from the PR; it only
+# reads the PR's metadata through a pinned action and calls the GitHub CLI.
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  auto-merge:
+    if: ${{ github.event.pull_request.user.login == 'dependabot[bot]' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Read the Dependabot update metadata
+        id: metadata
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98  # v3.1.0
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Enable auto-merge for patch and minor bumps
+        if: >-
+          ${{ steps.metadata.outputs.update-type == 'version-update:semver-patch'
+          || steps.metadata.outputs.update-type == 'version-update:semver-minor' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          if [ "$(gh pr view "$PR_URL" --json autoMergeRequest --jq '.autoMergeRequest != null')" = "true" ]; then
+            echo "Auto-merge is already enabled on this pull request."
+            exit 0
+          fi
+          gh pr merge --auto --squash "$PR_URL"
+
+      - name: Leave major bumps for a person
+        if: "${{ steps.metadata.outputs.update-type == 'version-update:semver-major' }}"
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          echo "Major bump left for a person to review: $PR_URL"
