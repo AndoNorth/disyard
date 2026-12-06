@@ -53,6 +53,7 @@ Each engine is scaled to zero and back, which is the failure a rollout mistake o
    For Temporal use `deploy/temporal-frontend`, and for the Temporal database `statefulset/temporaldb`.
 
 While Temporal is down the control API still accepts cancel and pause requests, holds them in its outbox and delivers them after Temporal returns, see [the Temporal drill](drills/temporal-down.md) (`control_in_outage`).
+While the app database is down, both API ports answer 503 on `/readyz`, and a batch submit answers 503 `DATABASE_UNAVAILABLE` and writes nothing ([reason codes](../../contracts/api/reasons.yaml)), so the submitter resends it once the database is back.
 
 ## Confirm recovery
 
