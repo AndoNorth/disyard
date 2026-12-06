@@ -11,7 +11,7 @@ from dsy_artifactclient.staging import collect_outputs, stage_inputs, upload_tai
 from dsy_events import format_time
 from dsy_events.models import ProducerRef
 from dsy_keys import attempt_identity
-from dsy_runtime.checkpoint_parser import LineParser, Malformed
+from dsy_runtime.checkpoint_parser import Checkpoint, LineParser, Malformed
 from dsy_runtime.classify import RESULTS, Classified, Facts, classify, read_error_file
 from dsy_runtime.command import CKPT, INPUT_FILE, OUTPUT, CapRefused, command, warm_up
 from dsy_runtime.contract import canonical
@@ -22,6 +22,7 @@ from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
 from .. import read_request
+from ..checkpointing import Uploader, UploadFailed
 from ..runner import Child, Exit
 from . import Context
 
@@ -71,14 +72,20 @@ async def run(task: TaskInput, context: Context) -> TaskResult:
             input_file = staged.directory / INPUT_FILE
             input_file.write_text(canonical(task.params.model_dump(mode="json")))
             memory_mib = context.slot_memory_mib - WORKER_RESERVE_MIB
+            uploader = None
+            if task.checkpoint_interval_s is not None:
+                uploader = Uploader(
+                    context.store,
+                    work / CKPT,
+                    producer,
+                    request.tenant,
+                    task.batch_id,
+                    task.seed,
+                    request.inputs[0]["sha256"],
+                    context.metrics,
+                )
             classified, tail = await _guest(
-                component,
-                input_file,
-                work,
-                context,
-                memory_mib,
-                deadline,
-                checkpoint=task.checkpoint_interval_s is not None,
+                component, input_file, work, context, memory_mib, deadline, uploader
             )
             if classified.cls == "ok":
                 collected = await asyncio.to_thread(
@@ -114,7 +121,7 @@ async def run(task: TaskInput, context: Context) -> TaskResult:
         deterministic=classified.deterministic,
         reason=classified.reason[:REASON_MAX],
         started_at=started_at,
-        checkpoint=None,
+        checkpoint=context.checkpoint,
         log_tail=log_tail,
     )
     raise ApplicationError(
@@ -129,9 +136,11 @@ async def _guest(
     context: Context,
     memory_mib: int,
     deadline: datetime,
-    checkpoint: bool = False,
+    uploader: Uploader | None = None,
 ) -> tuple[Classified, bytes]:
-    """Runs the guest once the module cache holds the component, and its class and log tail."""
+    """Runs the guest once the module cache holds the component, and its class and log tail. With
+    an `uploader` the guest checkpoints and each of its checkpoints is stored as it is printed."""
+    checkpoint = uploader is not None
     try:
         # Refused before any warm-up, since no warm-up can make room for the guest.
         command(component, work, memory_mib, None, checkpoint=checkpoint)
@@ -148,11 +157,11 @@ async def _guest(
         if checkpoint:
             (work / CKPT).mkdir(parents=True, exist_ok=True)
         argv = command(component, work, memory_mib, timeout_s, cache, checkpoint=checkpoint)
-        exit, tail, malformed = await _run(
-            argv, work, context, LineParser() if checkpoint else None
+        exit, tail, ended = await _run(
+            argv, work, context, LineParser() if checkpoint else None, uploader
         )
-        if malformed is not None:
-            return malformed.classified(), tail
+        if ended is not None:
+            return ended.classified(), tail
     except OSError as error:
         return classify(None, "", None, Facts(host_error=str(error))), b""
     results = work / OUTPUT / RESULTS["file"]
@@ -193,10 +202,13 @@ async def _run(
     cwd: Path,
     context: Context | None = None,
     parser: LineParser | None = None,
-) -> tuple[Exit, bytes, Malformed | None]:
+    uploader: Uploader | None = None,
+) -> tuple[Exit, bytes, Malformed | UploadFailed | None]:
     """Runs a child to its end, handing each beat it prints to `context` when given, and stops
     its group if the task ends first, as on a cancel. With a `parser`, a malformed checkpoint
-    line stops the child at once and is returned."""
+    line stops the child at once and is returned. With an `uploader`, each checkpoint line is
+    stored before the next line is read, and a checkpoint that cannot be stored stops the child
+    the same way."""
     child = await Child.start(argv, cwd)
     try:
         async for line in child.lines():
@@ -205,9 +217,12 @@ async def _run(
             if parser is None:
                 continue
             for event in parser.feed(line.encode() + b"\n"):
-                if isinstance(event, Malformed):
+                ended = event
+                if isinstance(event, Checkpoint) and uploader is not None:
+                    ended = await uploader.commit(event.line, context)
+                if isinstance(ended, Malformed | UploadFailed):
                     await child.stop()
-                    return await child.wait(), child.tail, event
+                    return await child.wait(), child.tail, ended
         return await child.wait(), child.tail, None
     except BaseException:
         await child.stop()

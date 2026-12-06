@@ -25,7 +25,7 @@ from dsy_storecheck.s3 import load_credentials
 from dsy_temporal.client import connect
 from temporalio.worker import Worker
 
-from .activity import run_task, serving
+from .activity import HEARTBEAT_THROTTLE, run_task, serving
 from .config import Config
 from .metrics import Metrics, runtime_of
 from .pools import Context
@@ -69,6 +69,7 @@ async def serve(config: Config, stop: asyncio.Event | None = None) -> None:
             activities=[run_task],
             max_concurrent_activities=1,
             graceful_shutdown_timeout=DRAIN,
+            max_heartbeat_throttle_interval=HEARTBEAT_THROTTLE,
         )
         with serving(context, tmp, Metrics(runtime.metric_meter, config.pool)):
             log.info(

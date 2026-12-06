@@ -7,6 +7,7 @@ import pytest
 from dsy_artifactclient.errors import ArtifactNotFound, StoreUnavailable
 from dsy_stages import Facts, run_stage_contract
 from dsy_worker.activity import heartbeat_details, path_of, run_task
+from dsy_worker.pools import Context
 from temporalio.exceptions import ApplicationError
 from temporalio.testing import ActivityEnvironment
 
@@ -93,7 +94,9 @@ def test_each_task_starts_with_no_beat(context, task, path, succeed):
     ],
 )
 def test_heartbeat_details_of_a_beat(beat, progress):
-    details = heartbeat_details(beat, STARTED)
+    details = heartbeat_details(
+        Context(store=None, scratch=None, slot_memory_mib=1, beat=beat), STARTED
+    )
     assert details.progress == progress
     assert details.checkpoint is None
     assert details.started_at == STARTED

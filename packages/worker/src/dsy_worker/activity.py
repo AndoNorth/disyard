@@ -11,6 +11,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import replace
+from datetime import timedelta
 from pathlib import Path
 
 from dsy_artifactclient.errors import ArtifactError
@@ -42,6 +43,10 @@ log = logging.getLogger(__name__)
 [POOL_ACTIVITY] = naming().activities.pool
 # The longest wait between two heartbeats, shortened to a third of a shorter heartbeat timeout.
 HEARTBEAT_EVERY_S = 10.0
+# The SDK batches the heartbeats of an activity for 0.8 of its heartbeat timeout, 48 s for the
+# pools', so a reference set at once would still reach the server late. The batch is capped at one
+# heartbeat period, which is the delay the lost-work bound of a checkpoint adds.
+HEARTBEAT_THROTTLE = timedelta(seconds=HEARTBEAT_EVERY_S)
 
 _SERVING: ContextVar[tuple[Context, Path, Metrics | None]] = ContextVar("serving")
 
@@ -99,8 +104,9 @@ async def run_task(task: TaskInput) -> TaskResult:
 
 async def _run(task: TaskInput) -> TaskResult:
     served, tmp, metrics = _SERVING.get()
-    context = replace(served, beat=None, metrics=metrics)
+    context = replace(served, beat=None, metrics=metrics, checkpoint=None)
     started_at = format_time(activity.info().started_time)
+    context.beat_now = lambda: activity.heartbeat(heartbeat_details(context, started_at))
     context.scratch.mkdir(parents=True, exist_ok=True)
     _empty(tmp)
     beating = asyncio.create_task(_heartbeat(context, started_at, metrics))
@@ -133,21 +139,23 @@ def path_of(event):
     return importlib.import_module(f"{__package__}.pools.{task_type}").run
 
 
-def heartbeat_details(beat: dict | None, started_at: str) -> HeartbeatDetails:
-    """The latest progress beat, or nulls before the first beat or for one that does not fit."""
+def heartbeat_details(context: Context, started_at: str) -> HeartbeatDetails:
+    """The latest progress beat, or nulls before the first beat or for one that does not fit, and
+    the latest checkpoint uploaded."""
+    beat, checkpoint = context.beat, context.checkpoint
     if beat is not None:
         try:
             return HeartbeatDetails(
                 progress=beat["progress"],
                 step=beat["step"],
                 steps=beat["steps"],
-                checkpoint=None,
+                checkpoint=checkpoint,
                 started_at=started_at,
             )
         except (KeyError, ValueError):
             pass
     return HeartbeatDetails(
-        progress=None, step=None, steps=None, checkpoint=None, started_at=started_at
+        progress=None, step=None, steps=None, checkpoint=checkpoint, started_at=started_at
     )
 
 
@@ -159,7 +167,7 @@ async def _heartbeat(context: Context, started_at: str, metrics: Metrics | None)
     every = min(HEARTBEAT_EVERY_S, timeout.total_seconds() / 3) if timeout else HEARTBEAT_EVERY_S
     last = None
     while True:
-        activity.heartbeat(heartbeat_details(context.beat, started_at))
+        activity.heartbeat(heartbeat_details(context, started_at))
         now = time.monotonic()
         if metrics is not None and last is not None:
             metrics.heartbeat_lag(now - last)
@@ -182,7 +190,7 @@ async def _failure(
         deterministic=deterministic,
         reason=reason[:REASON_MAX],
         started_at=started_at,
-        checkpoint=None,
+        checkpoint=context.checkpoint,
         log_tail=await _log_tail(context, task, "".join(traceback.format_exception(error))),
     )
     return ApplicationError(details.reason, details, type=failure, non_retryable=deterministic)
