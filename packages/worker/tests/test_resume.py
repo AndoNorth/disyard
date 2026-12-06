@@ -109,7 +109,7 @@ def guest_log(monkeypatch, tmp_path):
     started = []
 
     async def _guest(component, input_file, work, context, memory_mib, deadline, uploader=None,
-                     resumed=False):  # fmt: skip
+                     resumed=False, segment_s=None):  # fmt: skip
         file = work / RESUME / fake.OBJECT
         started.append((resumed, file.read_bytes() if file.exists() else None))
         return simulate.Classified("ok", False, ""), b""

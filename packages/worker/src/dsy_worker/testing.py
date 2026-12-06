@@ -24,6 +24,15 @@ ROOT = Path(__file__).resolve().parents[4]
 VECTORS = ROOT / "contracts/activity/vectors/task-input/valid"
 ECHO = ROOT / "contracts/workload/vectors/level0/echo/input.json"
 ENTRY = "dsy_workloads.main"
+# A checkpointing guest that outlives any wait of the contract, so the cancel always meets it
+# running: a checkpoint every second of a run of about ten minutes.
+PACED = {
+    "args": {"duty_pct": 2, "heartbeat_every": 1, "pace": 10, "sim_seconds": 6000},
+    "seed": 15,
+    "workload": "paced_sim",
+}
+PACED_INTERVAL_S = 1
+PACED_SEGMENT_S = 3600
 # The class a pool worker fails each pool's failing case with, all deterministic: an entry
 # module the bundle lacks, a workload the library lacks, and a result cut short.
 FAILS = {
@@ -44,7 +53,9 @@ def contract_cases(pool: str, store) -> ContractCases:
     def role(name: str) -> ArtifactClient:
         return ArtifactClient(store.endpoint, store.credentials[name])
 
-    def case(attempt: int, params: dict, inputs: list, cache_key: str | None = None) -> TaskInput:
+    def case(
+        attempt: int, params: dict, inputs: list, cache_key: str | None = None, **extra
+    ) -> TaskInput:
         data = {**vector["request"]["data"], "inputs": inputs}
         return TaskInput.model_validate(
             {
@@ -53,6 +64,7 @@ def contract_cases(pool: str, store) -> ContractCases:
                 "task_attempt": attempt,
                 "params": params,
                 "cache_key": cache_key,
+                **extra,
             }
         )
 
@@ -75,6 +87,13 @@ def contract_cases(pool: str, store) -> ContractCases:
             return ContractCases(
                 succeeds=case(1, echo, inputs),
                 fails=case(2, {**echo, "workload": "missing"}, inputs),
+                interrupts=case(
+                    3,
+                    PACED,
+                    inputs,
+                    segment_s=PACED_SEGMENT_S,
+                    checkpoint_interval_s=PACED_INTERVAL_S,
+                ),
             )
         return ContractCases(
             succeeds=case(1, *_index(vector, role, work / "whole", "sim-0")),

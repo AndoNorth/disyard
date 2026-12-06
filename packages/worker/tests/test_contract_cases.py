@@ -11,7 +11,14 @@ from dsy_artifactclient.keys import split_uri
 from dsy_storecheck.s3 import client as s3_client
 from dsy_worker.testing import FAILS
 from dsy_workflow.contract import check_task_input
-from dsy_workflow.testing import Fail, FakePool, Succeed, activity_contract, connect
+from dsy_workflow.testing import (
+    Fail,
+    FakePool,
+    Interruptible,
+    Succeed,
+    activity_contract,
+    connect,
+)
 
 pytestmark = [pytest.mark.integration, pytest.mark.pair]
 
@@ -26,9 +33,12 @@ def stored_inputs(task) -> list[str]:
 @pytest.mark.parametrize("pool", ["compile", "simulate", "aggregate"])
 def test_contract_cases_pass_activity_contract_on_fake_pool(temporal, pool_store, cases, pool):
     given = cases(pool)
-    assert given.interrupts is None
+    # Only the simulate pool has a guest that checkpoints, so only its cases hold an interrupt.
+    assert (given.interrupts is not None) == (pool == "simulate")
     admin = s3_client(pool_store.endpoint, pool_store.credentials["admin"])
-    for task in (given.succeeds, given.fails):
+    for task in (given.succeeds, given.fails, given.interrupts):
+        if task is None:
+            continue
         check_task_input(task)
         for uri in stored_inputs(task):
             bucket, key = split_uri(uri)
@@ -37,7 +47,11 @@ def test_contract_cases_pass_activity_contract_on_fake_pool(temporal, pool_store
     assert (given.succeeds.cache_key is not None) == (pool == "compile")
 
     def script(task):
-        return Succeed() if task.task_attempt == given.succeeds.task_attempt else Fail(FAILS[pool])
+        if task.task_attempt == given.succeeds.task_attempt:
+            return Succeed()
+        if given.interrupts is not None and task.task_attempt == given.interrupts.task_attempt:
+            return Interruptible()
+        return Fail(FAILS[pool])
 
     async def body():
         client = await connect(temporal)
@@ -48,4 +62,4 @@ def test_contract_cases_pass_activity_contract_on_fake_pool(temporal, pool_store
         return fake.calls
 
     calls = asyncio.run(body())
-    assert [task.task_attempt for task in calls] == [1, 2]
+    assert [task.task_attempt for task in calls] == ([1, 2, 3] if pool == "simulate" else [1, 2])

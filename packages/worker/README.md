@@ -19,6 +19,12 @@ Delivered:
 
 No module has a stub, so every `STUBBED` is empty, and `tests/test_stubs.py` fails on a name that raises the stub error without being listed there.
 
+## Stopping a checkpointing guest
+
+`interrupt.py` creates the stop marker `/ckpt/.stop` of `contracts/checkpoint` in three cases, and the guest's last checkpoint is stored and heartbeated before the attempt ends.
+A server cancel of a checkpointed task is a pause and ends as `operator_interrupt`, `segment_s` of run time ends a segment as `stopped`, and the drain's cancel at a SIGTERM ends as `worker_shutdown`.
+A guest that has not ended `STOP_WAIT_S` later (`SHUTDOWN_WAIT_S` at a shutdown, so that the drain, the wait, the upload and the kill fit the 75 s grace) is killed with its group and the previous checkpoint stands.
+
 ## Extras
 
 Each pool image installs one extra beside the core: `compile` adds `dsy-compile` and `uv`, `simulate` adds `dsy-runtime`, and `aggregate` adds `dsy-aggregate`.
