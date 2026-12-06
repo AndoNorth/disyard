@@ -276,7 +276,10 @@ class JobWorkflow:
         self.states = resume(self.plan, self.states, rerun)
         for tid, state in self.states.items():
             if state not in DONE:
-                self.budgets[tid] = resumed(self.tasks[tid], self.budgets[tid])
+                keep_infra = workflow.patched(taskpath.INFRA_CAP_PATCH)
+                self.budgets[tid] = resumed(
+                    self.tasks[tid], self.budgets[tid], keep_infra=keep_infra
+                )
         return True
 
     async def patch(self, manifest: ManifestReference) -> tuple[str, ...] | None:

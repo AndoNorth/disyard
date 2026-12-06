@@ -57,19 +57,32 @@ def fresh(task: PlanTask) -> Budgets:
     return Budgets(guest_left=task.retries, infra_left=INFRA_RETRIES)
 
 
-def resumed(task: PlanTask, budgets: Budgets) -> Budgets:
-    """The budgets of a task after a resume: all fresh, and the checkpoints kept."""
-    return replace(fresh(task), checkpoints=budgets.checkpoints)
+def resumed(task: PlanTask, budgets: Budgets, *, keep_infra: bool = False) -> Budgets:
+    """The budgets of a task after a resume: all fresh, and the checkpoints kept.
+
+    With `keep_infra` the infrastructure budget stays as the run left it, so a crash loop that no
+    resume gets past still ends, and only a new checkpoint restores it.
+    """
+    infra = budgets.infra_left if keep_infra else INFRA_RETRIES
+    return replace(fresh(task), infra_left=infra, checkpoints=budgets.checkpoints)
 
 
-def remember(budgets: Budgets, checkpoint: CheckpointReference | None) -> Budgets:
+def remember(
+    budgets: Budgets,
+    checkpoint: CheckpointReference | None,
+    *,
+    progress_restores_infra: bool = False,
+) -> Budgets:
     """The budgets with a checkpoint the task reported at the head of the kept list.
 
     A reference already at the head is not kept twice, because heartbeats repeat the latest one.
+    With `progress_restores_infra` a new checkpoint gives the infrastructure budget back, since
+    only failures with no checkpoint between them count against its cap.
     """
     if checkpoint is None or budgets.checkpoint == checkpoint:
         return budgets
-    return replace(budgets, checkpoints=(checkpoint, *budgets.checkpoints)[:MIN_KEEP])
+    kept = replace(budgets, checkpoints=(checkpoint, *budgets.checkpoints)[:MIN_KEEP])
+    return replace(kept, infra_left=INFRA_RETRIES) if progress_restores_infra else kept
 
 
 def infra_backoff_s(used: int) -> int:
