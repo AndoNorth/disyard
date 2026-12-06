@@ -263,11 +263,11 @@ class FakePool:
             case Succeed():
                 return await self._succeed(task, started_at)
             case Fail(failure, deterministic, checkpoint):
-                reference = await self._checkpoint(task, 0) if checkpoint else None
+                reference = await self._checkpoint(task, 1) if checkpoint else None
                 await self._fail(task, failure, started_at, deterministic, reference)
             case Interruptible(seconds):
                 end = asyncio.get_running_loop().time() + seconds
-                sequence = 0
+                sequence = 1
                 try:
                     while asyncio.get_running_loop().time() < end:
                         self._beat(started_at, await self._checkpoint(task, sequence))
@@ -293,7 +293,7 @@ class FakePool:
                     await asyncio.sleep(self.beat_s)
                 return await self._succeed(task, started_at)
             case Hang(checkpoint):
-                sequence = 0
+                sequence = 1
                 while True:
                     reference = await self._checkpoint(task, sequence) if checkpoint else None
                     self._beat(started_at, reference)

@@ -32,7 +32,7 @@ with workflow.unsafe.imports_passed_through():
     from .placement import ACTIVITY as PLACE
     from .placement import Placement, PlacementRequest, PlaceResult
     from .ready import DONE
-    from .result import checkpoint_committed, exhausted
+    from .result import checkpoint_committed, exhausted, numbered_segment
     from .testing.control import (
         CacheAnswer,
         CacheClaim,
@@ -776,11 +776,10 @@ async def _kept(job, task, checkpoint, attempt: int, events: list[Event]):
     none or the index refused it."""
     if checkpoint is None or checkpoint in job.budgets[task.id].checkpoints:
         return checkpoint
-    try:
-        data = checkpoint_committed(checkpoint)
-    except ValueError as unnumbered:
-        workflow.logger.warning("the checkpoint of %s is dropped: %s", task.id, unnumbered)
-        return None
+    if numbered_segment(checkpoint) is None:
+        workflow.logger.warning(
+            "the checkpoint of %s has no numbered segment: %s", task.id, checkpoint.uri
+        )
     request = IndexCheckpoint(
         reference=checkpoint,
         job_id=job.job_id,
@@ -793,6 +792,7 @@ async def _kept(job, task, checkpoint, attempt: int, events: list[Event]):
         # An unindexed checkpoint is not one the next attempt may start from.
         workflow.logger.warning("the checkpoint of %s is dropped: %s", task.id, refused.reason)
         return None
+    data = checkpoint_committed(checkpoint)
     events.append(job.task_event("task.checkpoint.committed", task.id, data, attempt=attempt))
     return checkpoint
 

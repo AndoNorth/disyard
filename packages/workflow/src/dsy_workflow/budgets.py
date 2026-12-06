@@ -20,7 +20,11 @@ INFRA_BACKOFF_MAX_S = 600
 
 @dataclass(frozen=True)
 class Budgets:
-    """What a task may still spend in this run, between two resumes."""
+    """What a task may still spend in this run, between two resumes.
+
+    The infrastructure budget is the exception under the `checkpoint-infra-cap` marker: it survives
+    a resume and is restored only by a new checkpoint.
+    """
 
     # The plan's `retries` of the task at the start of the run.
     guest_left: int

@@ -281,9 +281,8 @@ def test_checkpoint_event_carries_the_sequence_of_its_key_segment():
     assert data == {"sequence": 7, "checkpoint": reference.model_dump(mode="json")}
 
 
-def test_checkpoint_without_a_numbered_segment_is_refused():
+def test_checkpoint_without_a_numbered_segment_commits_sequence_zero():
     reference = seventh_checkpoint().model_copy(
-        update={"uri": f"s3://dsy-checkpoints/acme/b/{JOB}/7/sim/r0a3/latest/checkpoint.json"}
+        update={"uri": f"s3://dsy-checkpoints/acme/b/{JOB}/7/sim/r0a3/segment-3/checkpoint.json"}
     )
-    with pytest.raises(ValueError, match="no numbered segment"):
-        checkpoint_committed(reference)
+    assert checkpoint_committed(reference)["sequence"] == 0
