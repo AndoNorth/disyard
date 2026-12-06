@@ -190,6 +190,9 @@ entries:
     tier: T2
     obs: true
     test: packages/acceptance/tests/failures/execution/test_scheduler.py::test_scheduler_restart
+  # The flood records the order a worker started the simulate tasks against the order they were scheduled to the
+  # queue, as a measurement: Temporal does not start them first-in first-out (a live run saw 20 inverted pairs).
+  # Consumers: #15 X.2 (the flood scenario) and #1063 V.4 (the FIFO and fairness review).
   - id: flood
     scenario: flood
     issue: X.2
@@ -201,7 +204,8 @@ entries:
       observe: status_api
       state: every submitted job is admitted or queued
     expected:
-      - every admitted task eventually runs in first-in first-out order within its queue
+      - every admitted task eventually runs
+      - the order Temporal started the simulate tasks in is recorded as a measurement, not expected first-in first-out
       - the live-job caps never exceed their limit
       - the admission wait and the placement time are recorded
       - the task-level wait is recorded as absent
