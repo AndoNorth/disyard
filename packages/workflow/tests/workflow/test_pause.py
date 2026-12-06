@@ -165,7 +165,8 @@ def test_resume_from_checkpoint(temporal, rig, plan):
             handle = await this.start(plan(ONE, retries=1, checkpoint=CHECKPOINTED))
             status = await paused(handle)
             await granted(this, handle, 1)
-            return this, status, await handle.result(), await query(handle)
+            result = await handle.result()
+            return this, status, result, await ended(handle)
 
     this, status, result, final = asyncio.run(asyncio.wait_for(body(), LIMIT_S))
     first, second = this.control.checkpoints
@@ -207,7 +208,8 @@ def test_corrupt_checkpoint_falls_back(temporal, rig, plan):
             handle = await this.start(plan(ONE, retries=1, checkpoint=CHECKPOINTED))
             await paused(handle)
             await granted(this, handle, 1)
-            return this, await handle.result(), await query(handle)
+            result = await handle.result()
+            return this, result, await ended(handle)
 
     this, result, final = asyncio.run(asyncio.wait_for(body(), LIMIT_S))
     first, second = this.control.checkpoints
@@ -296,7 +298,8 @@ def test_resume_compile_failure_stays_paused(temporal, rig, plan):
             status = await paused(handle, resume_counter=1)
             moves = list(this.control.moves)
             await granted(this, handle, 2, patched(this, fixed))
-            return this, status, moves, await handle.result(), await query(handle)
+            result = await handle.result()
+            return this, status, moves, result, await ended(handle)
 
     this, status, moves, result, final = asyncio.run(asyncio.wait_for(body(), LIMIT_S))
     # The status table has no move from resume-pending to paused, so the job runs before it pauses.
