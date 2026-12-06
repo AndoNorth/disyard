@@ -4,12 +4,13 @@ name: dependabot-auto-merge
 # once the branch protection checks on main (`check`, `title`) pass, so they stay the gate.
 # Major bumps are left for a person.
 #
-# pull_request_target is required because a Dependabot PR's GITHUB_TOKEN is read-only
-# under pull_request. This workflow never checks out or runs code from the PR; it only
-# reads the PR's metadata through a pinned action and calls the GitHub CLI.
+# It runs on pull_request, not pull_request_target, because GitHub blocks
+# pull_request_target on public repositories by default. A Dependabot PR's GITHUB_TOKEN
+# is read-only under pull_request unless the workflow asks for more, so the job declares
+# the write permissions it needs. Other authors' PRs skip the job.
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize]
 
 permissions: {}
