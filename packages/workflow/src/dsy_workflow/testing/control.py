@@ -7,6 +7,7 @@ and raises only the ApplicationError types of `error_types()`. The one exception
 a test fails fast where the real one raises it from its store.
 """
 
+import asyncio
 import hashlib
 import inspect
 import json
@@ -378,10 +379,11 @@ class FakeControl:
             raise control_error("JobNotFound", f"no row for {request.job_id}")
         for event in request.events:
             try:
-                to_bytes(event)
+                await asyncio.to_thread(to_bytes, event)
             except EventError as error:
                 # The real emit refuses a batch with an event that breaks its schema before it moves
-                # the row, and no retry mends it.
+                # the row, and no retry mends it. The first check compiles the schemas, so it runs
+                # off the loop that serves the test's workers.
                 raise ApplicationError(
                     str(error), type="SchemaInvalid", non_retryable=True
                 ) from error
