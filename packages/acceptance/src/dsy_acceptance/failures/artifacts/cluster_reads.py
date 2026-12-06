@@ -2,6 +2,7 @@
 exit classes its attempts were counted under, and the compile cache entries of the index."""
 
 import json
+import re
 import subprocess
 import urllib.parse
 import urllib.request
@@ -104,3 +105,38 @@ def newest_entry(conn: psycopg.Connection, since) -> CacheEntry | None:
         (since,),
     ).fetchone()
     return None if row is None else CacheEntry(*row)
+
+
+STORE_METRICS = "wget -qO- http://$(hostname -i):9328/metrics"
+_STORE_COUNT = re.compile(
+    r'^SeaweedFS_s3_request_seconds_count\{bucket="([^"]*)",type="([A-Z]+)"\} (\d+)$', re.M
+)
+
+
+def parse_store_counts(metrics: str) -> dict[tuple[str, str], int]:
+    return {(b, verb): int(n) for b, verb, n in _STORE_COUNT.findall(metrics)}
+
+
+def store_request_counts() -> dict[tuple[str, str], int]:
+    """The requests the object store counted since it started, by bucket and verb. A request it
+    refused has no bucket, so it is counted under the empty one."""
+    out = subprocess.run(
+        [
+            "kubectl",
+            f"--context={CONTEXT}",
+            "-n",
+            "dsy-infra",
+            "exec",
+            "objectstore-0",
+            "-c",
+            "store",
+            "--",
+            "sh",
+            "-c",
+            STORE_METRICS,
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    return parse_store_counts(out)
