@@ -6,7 +6,7 @@ Pure functions with no Temporal import, over the state map of `dsy_workflow.read
 from dataclasses import dataclass
 from typing import Literal
 
-from dsy_events.models import PAUSE_REASONS
+from dsy_events.models import PAUSE_REASONS, CheckpointReference
 from dsy_jobdoc.plan_models import Plan
 
 from .models import REASON_MAX, TaskState
@@ -101,3 +101,21 @@ def _ended(states: States) -> dict[str, TaskState]:
 
 def _clip(reason: str) -> str:
     return reason if len(reason) <= REASON_MAX else reason[: REASON_MAX - 3] + "..."
+
+
+def numbered_segment(checkpoint: CheckpointReference) -> int | None:
+    """The number of the key segment a checkpoint is stored under, or None when it is no number."""
+    segment = checkpoint.uri.removeprefix("s3://").split("/")[-2]
+    return int(segment) if segment.isascii() and segment.isdigit() else None
+
+
+def checkpoint_committed(checkpoint: CheckpointReference) -> dict:
+    """The data of `task.checkpoint.committed`: the sequence of the checkpoint, which is the
+    key segment the worker stored it under and counts from 1 within an attempt, and the reference.
+
+    A segment that is no number gives sequence 0, the value before the sequence was read.
+    """
+    return {
+        "sequence": numbered_segment(checkpoint) or 0,
+        "checkpoint": checkpoint.model_dump(mode="json"),
+    }

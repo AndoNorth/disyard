@@ -66,7 +66,14 @@ class Decision:
         return self.budgets.checkpoint
 
 
-def decide(failure: Failure, task: PlanTask, budgets: Budgets, limits: Limits) -> Decision:
+def decide(
+    failure: Failure,
+    task: PlanTask,
+    budgets: Budgets,
+    limits: Limits,
+    *,
+    progress_restores_infra: bool = False,
+) -> Decision:
     """The decision for one failed attempt of a task, and the budgets it leaves.
 
     An action replaces the budget rule for the occurrence it applies to.
@@ -88,7 +95,8 @@ def decide(failure: Failure, task: PlanTask, budgets: Budgets, limits: Limits) -
     streak = budgets.oom_streak + 1 if oom else budgets.oom_streak
     if not oom and failure.class_ != "schedule_to_start_timeout":
         streak = 0
-    b = replace(remember(budgets, failure.checkpoint), last_class=failure.class_, oom_streak=streak)
+    kept = remember(budgets, failure.checkpoint, progress_restores_infra=progress_restores_infra)
+    b = replace(kept, last_class=failure.class_, oom_streak=streak)
     retry = limits.history_events_per_retry
 
     def made(kind: Kind, budgets: Budgets, class_: str = failure.class_, **fields) -> Decision:

@@ -32,7 +32,7 @@ with workflow.unsafe.imports_passed_through():
     from .placement import ACTIVITY as PLACE
     from .placement import Placement, PlacementRequest, PlaceResult
     from .ready import DONE
-    from .result import exhausted
+    from .result import checkpoint_committed, exhausted, numbered_segment
     from .testing.control import (
         CacheAnswer,
         CacheClaim,
@@ -80,6 +80,10 @@ CLAIM_WAIT_CEILING = timedelta(seconds=60)
 # The marker of the segments of a checkpointed simulate task, which histories recorded before them
 # lack, so a task of those runs as one activity per attempt.
 SEGMENTS_PATCH = "checkpoint-segments"
+# The marker of the infrastructure cap that counts only failures with no new checkpoint between
+# them and survives a resume, which histories recorded before it lack, so their budgets restart at
+# each resume and each failure counts.
+INFRA_CAP_PATCH = "checkpoint-infra-cap"
 # The class of a guest that ended its segment on the stop marker, which is no failure.
 STOPPED = "stopped"
 
@@ -665,7 +669,11 @@ async def _segment_ended(job, task, failure: TaskFailed, attempt: int) -> Next |
     if checkpoint is None or checkpoint == head:
         reason = f"{STOPPED}: the segment left no new checkpoint"
         return await _end(job, task, events, reason, None)
-    budgets = remember(job.budgets[task.id], checkpoint)
+    budgets = remember(
+        job.budgets[task.id],
+        checkpoint,
+        progress_restores_infra=workflow.patched(INFRA_CAP_PATCH),
+    )
     job.budgets[task.id] = replace(budgets, run_s=budgets.run_s + segment_left(job, task))
     await job.emit(*events)
     if job.budgets[task.id].run_s >= task.run_timeout_s:
@@ -700,6 +708,7 @@ async def _failed(job, task, failure: TaskFailed, attempt: int) -> Next | None:
             task,
             budgets,
             job.limits,
+            progress_restores_infra=workflow.patched(INFRA_CAP_PATCH),
         )
     except ValueError as defect:
         # A failure the table cannot decide, such as a refused commit of another attempt's
@@ -767,6 +776,10 @@ async def _kept(job, task, checkpoint, attempt: int, events: list[Event]):
     none or the index refused it."""
     if checkpoint is None or checkpoint in job.budgets[task.id].checkpoints:
         return checkpoint
+    if numbered_segment(checkpoint) is None:
+        workflow.logger.warning(
+            "the checkpoint of %s has no numbered segment: %s", task.id, checkpoint.uri
+        )
     request = IndexCheckpoint(
         reference=checkpoint,
         job_id=job.job_id,
@@ -779,7 +792,7 @@ async def _kept(job, task, checkpoint, attempt: int, events: list[Event]):
         # An unindexed checkpoint is not one the next attempt may start from.
         workflow.logger.warning("the checkpoint of %s is dropped: %s", task.id, refused.reason)
         return None
-    data = {"sequence": 0, "checkpoint": checkpoint.model_dump(mode="json")}
+    data = checkpoint_committed(checkpoint)
     events.append(job.task_event("task.checkpoint.committed", task.id, data, attempt=attempt))
     return checkpoint
 

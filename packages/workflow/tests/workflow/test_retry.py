@@ -239,7 +239,11 @@ def test_checkpoint_indexed_and_committed(temporal, rig, plan, placer):
     committed = [
         e for e in this.control.events.values() if type_name(e.type) == "task.checkpoint.committed"
     ]
-    assert [(e.attempt, e.data["sequence"]) for e in committed] == [(1, 0), (2, 0)]
+    # The hanging attempt's last heartbeat is its n-th checkpoint for a timing-dependent n, and the
+    # failing attempt's only checkpoint is its first.
+    assert [e.attempt for e in committed] == [1, 2]
+    assert committed[0].data["sequence"] >= 1
+    assert committed[1].data["sequence"] == 1
     assert [e.data["checkpoint"] for e in committed] == [c.model_dump(mode="json") for c in indexed]
     starts = [t.request.data.get("resume_checkpoint") for t in this.pools["simulate"].calls]
     assert starts == [None, *(c.model_dump(mode="json") for c in indexed)]
@@ -248,7 +252,9 @@ def test_checkpoint_indexed_and_committed(temporal, rig, plan, placer):
         indexed[1],
         3,
         1,
-        9,
+        # The heartbeat timeout of the first attempt was charged to the infrastructure budget, and
+        # the checkpoint of the second attempt gave it back.
+        10,
     )
 
 

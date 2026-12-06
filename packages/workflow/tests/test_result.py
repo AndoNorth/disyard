@@ -1,15 +1,16 @@
 """The job result: pause or fail of an exhausted task, and the status a job stops in."""
 
 import pytest
-from dsy_events.models import PartialData
+from dsy_events.models import CheckpointReference, PartialData
 from dsy_jobdoc.plan_models import Plan
 from dsy_workflow.models import REASON_MAX
 from dsy_workflow.ready import initial, resume, settle, to_place
-from dsy_workflow.result import exhausted, outcome
+from dsy_workflow.result import checkpoint_committed, exhausted, outcome
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
 HASH = "b" * 64
+JOB = "0b7e3f4a-5c6d-4e8f-9a0b-1c2d3e4f5a6b"
 PARAMS = {
     "compile": {
         "source": {
@@ -260,3 +261,28 @@ class TestProperty:
         assert (stopped.status == "paused") == (stopped.pause_reason is not None)
         assert (stopped.status == "partial") == bool(stopped.skipped_tasks)
         assert (stopped.status == "failed") == (stopped.reason is not None)
+
+
+def seventh_checkpoint() -> CheckpointReference:
+    uri = f"s3://dsy-checkpoints/acme/b/{JOB}/7/sim/r0a3/7/checkpoint.json"
+    return CheckpointReference(
+        uri=uri,
+        sha256="a" * 64,
+        size=1,
+        name="checkpoint.json",
+        kind="checkpoint",
+        producer={"job": JOB, "task": "sim", "attempt": "r0a3"},
+    )
+
+
+def test_checkpoint_event_carries_the_sequence_of_its_key_segment():
+    reference = seventh_checkpoint()
+    data = checkpoint_committed(reference)
+    assert data == {"sequence": 7, "checkpoint": reference.model_dump(mode="json")}
+
+
+def test_checkpoint_without_a_numbered_segment_commits_sequence_zero():
+    reference = seventh_checkpoint().model_copy(
+        update={"uri": f"s3://dsy-checkpoints/acme/b/{JOB}/7/sim/r0a3/segment-3/checkpoint.json"}
+    )
+    assert checkpoint_committed(reference)["sequence"] == 0

@@ -312,3 +312,17 @@ def test_a_reschedule_without_its_timeout_names_what_is_missing():
         ValueError, match="^a schedule-to-start timeout needs the timeout that expired$"
     ):
         decide(Failure("schedule_to_start_timeout"), task("simulate"), started(), LIMITS)
+
+
+def test_checkpoint_class_budgets():
+    """The classes of a failed checkpoint: an upload that failed is the platform's, a line the
+    guest printed wrong is the guest's, and a format nothing can read pauses with no charge."""
+    upload = run("checkpoint_upload_failed")
+    assert (upload.kind, upload.charged, upload.budgets.infra_left) == ("retry", "infra", 9)
+    assert upload.budgets.guest_left == 2
+    line = run("checkpoint_line_malformed")
+    assert (line.kind, line.charged, line.budgets.guest_left) == ("retry", "guest", 1)
+    assert line.budgets.infra_left == INFRA_RETRIES
+    unreadable = run("checkpoint_format_unreadable")
+    assert (unreadable.kind, unreadable.charged) == ("end", None)
+    assert (unreadable.budgets.guest_left, unreadable.budgets.infra_left) == (2, INFRA_RETRIES)
