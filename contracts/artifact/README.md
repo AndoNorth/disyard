@@ -1,7 +1,7 @@
 # Artifact contract
 
 Owner epic: #4 (job event envelope and state propagation).
-Version: 6
+Version: 7
 The artifacts epic (#12) adds the failure taxonomy, the staging contract, the object caps, the aggregate index format and the reaper windows.
 The [Consumers](#consumers) section names who reads each file.
 
@@ -29,6 +29,7 @@ A reference has no field beyond these, so none can hold bytes, and the consumer 
 The key templates are in `layout.yaml` and match the bucket layout of the storage epic.
 A content-addressed key is `sha256/<first two hex digits of the hash>/<hash>`, so identical bytes are stored once and a changed object is a new key.
 An attempt-scoped key names the tenant, batch, job, seed, task and attempt, and a checkpoint adds a segment, so two runs of one task never write the same key, because an attempt identity is never reused and a store never deduplicates one run against another.
+The segment of a checkpoint key is the `sequence` of the guest's line in [contracts/checkpoint](../checkpoint/README.md#the-checkpoint-line), in decimal with no leading zero, so the checkpoints of one attempt sit under `1/`, `2/` and onward, and a reader takes the sequence back from the key.
 A summary of an aggregate task sits under `<tenant>/<batch>/aggregate/<job>/<task>/<attempt>/<name>`.
 The file `build-info.json` and its schema belong to the toolchain epic (#11), and this contract pins only the reference of a `build-info` object and its bucket.
 
@@ -36,6 +37,7 @@ The file `build-info.json` and its schema belong to the toolchain epic (#11), an
 
 `contracts/artifact/check.sh <file>` validates one reference against the schema and checks that its `uri` is a key of the template of its kind.
 It exits 0 when valid, 1 with `reason: <code>: <detail>` on stderr when not, and 2 on usage.
+It checks that a checkpoint key has a segment, and leaves its sequence to the writer.
 
 | Reason | Fails when |
 | --- | --- |
@@ -125,14 +127,14 @@ The loader reads the safety net and the terminal statuses through package data a
 | #3 durable state and storage | the layout, the kind caps, the reaper windows that stay below its safety net, and the failure inputs that it counts |
 | #4 job event envelope | the reference shape and the layout, and the failure reasons that `task.attempt.failed` carries |
 | #5 DAG configuration and validator | the declared outputs, which equal the registry that the validator reads, and the index format that an aggregate-only job submits |
-| #6 workflow engine | the failure taxonomy, which it maps into its failure classes, and the index format that its index activity writes |
+| #6 workflow engine | the failure taxonomy, which it maps into its failure classes, the index format that its index activity writes, and the checkpoint sequence in the segment of a checkpoint key |
 | #10 Kubernetes workers | the staging contract and the caps |
 | #11 toolchain and guest contract | the file names of the declared outputs |
 | #13 observability | the failure codes that become metrics and alerts |
 | #15 failure scenarios | the failure codes that its scenarios provoke |
 | #16 characterization and soak | the caps and the failure codes that the soak observes |
 | #17 test ladder and acceptance | the caps and the failure codes that the acceptance run checks |
-| #18 checkpoint and resume | the checkpoint cap and `CHECKPOINT_CORRUPT` |
+| #18 checkpoint and resume | the checkpoint cap, `CHECKPOINT_CORRUPT`, and the segment of a checkpoint key, which its worker writes as the sequence |
 | #24 dispatch and control API | the caps of the manifest, the source bundle and the index, and the index format that it verifies for a submitter supplied index |
 
 ## Contract files and their loader
