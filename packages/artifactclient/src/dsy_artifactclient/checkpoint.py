@@ -34,6 +34,9 @@ class Header(BaseModel):
     format_version: Any
     progress: Any
     wasm_sha256: str = Field(pattern="^[0-9a-f]{64}$")
+    # The name the guest gave the file in /ckpt, which a resume restores it under. Absent in a
+    # checkpoint written before the name was kept.
+    path: str | None = None
 
 
 class Metadata(Header):
@@ -51,6 +54,7 @@ class Verified:
     progress: Any
     wasm_sha256: str
     objects: tuple[CheckpointReference, ...]
+    path: str | None = None
 
 
 def as_checkpoint(reference: Any) -> CheckpointReference:
@@ -72,7 +76,7 @@ def write_checkpoint(
 ) -> CheckpointReference:
     """Stores the data object, then checkpoint.json, and returns the reference of the latter.
 
-    `meta` holds exactly `format_version`, `progress` and `wasm_sha256`.
+    `meta` holds `format_version`, `progress` and `wasm_sha256`, and may hold `path`.
     """
     header = Header.model_validate(meta)
     limit = Deadline(client.retry, deadline)
@@ -95,7 +99,11 @@ def write_checkpoint(
 
     data = as_checkpoint(put(source, DATA_NAME))
     document = Metadata(**header.model_dump(), objects=[data])
-    body = json.dumps(document.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
+    # progress is opaque and may be null, so only the optional path is left out when unset.
+    skipped = {"path"} if document.path is None else set()
+    body = json.dumps(
+        document.model_dump(mode="json", exclude=skipped), sort_keys=True, separators=(",", ":")
+    )
     return as_checkpoint(put(body.encode(), METADATA_NAME))
 
 
@@ -138,6 +146,7 @@ def verify_checkpoint(
         document.progress,
         document.wasm_sha256,
         tuple(document.objects),
+        document.path,
     )
 
 

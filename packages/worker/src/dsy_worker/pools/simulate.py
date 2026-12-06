@@ -13,9 +13,17 @@ from dsy_events.models import ProducerRef
 from dsy_keys import attempt_identity
 from dsy_runtime.checkpoint_parser import Checkpoint, LineParser, Malformed
 from dsy_runtime.classify import RESULTS, Classified, Facts, classify, read_error_file
-from dsy_runtime.command import CKPT, INPUT_FILE, OUTPUT, CapRefused, command, warm_up
+from dsy_runtime.command import (
+    CKPT,
+    INPUT_FILE,
+    OUTPUT,
+    RESUME,
+    CapRefused,
+    command,
+    warm_up,
+)
 from dsy_runtime.contract import canonical
-from dsy_runtime.run import _marker, copy_input, input_digest, warmed
+from dsy_runtime.run import _marker, copy_input, input_digest, tree_digest, warmed
 from dsy_workflow.contract import failure_classes
 from dsy_workflow.models import REASON_MAX, FailureDetails, LogTailReference, TaskInput, TaskResult
 from temporalio import activity
@@ -23,6 +31,7 @@ from temporalio.exceptions import ApplicationError
 
 from .. import read_request
 from ..checkpointing import Uploader, UploadFailed
+from ..resume import FormatUnreadable, restore
 from ..runner import Child, Exit
 from . import Context
 
@@ -73,6 +82,7 @@ async def run(task: TaskInput, context: Context) -> TaskResult:
             input_file.write_text(canonical(task.params.model_dump(mode="json")))
             memory_mib = context.slot_memory_mib - WORKER_RESERVE_MIB
             uploader = None
+            resumed = False
             if task.checkpoint_interval_s is not None:
                 uploader = Uploader(
                     context.store,
@@ -84,8 +94,18 @@ async def run(task: TaskInput, context: Context) -> TaskResult:
                     request.inputs[0]["sha256"],
                     context.metrics,
                 )
+                if request.resume_checkpoint is not None:
+                    await asyncio.to_thread(
+                        restore,
+                        context.store,
+                        request.resume_checkpoint,
+                        work / RESUME,
+                        context.checkpoint_reads,
+                        _left(deadline),
+                    )
+                    resumed = True
             classified, tail = await _guest(
-                component, input_file, work, context, memory_mib, deadline, uploader
+                component, input_file, work, context, memory_mib, deadline, uploader, resumed
             )
             if classified.cls == "ok":
                 collected = await asyncio.to_thread(
@@ -99,6 +119,8 @@ async def run(task: TaskInput, context: Context) -> TaskResult:
                 outputs, undeclared = collected.references, collected.undeclared
         except ArtifactError as error:
             classified = _artifact(error)
+        except FormatUnreadable as error:
+            classified = error.classified()
         try:
             log_tail = await asyncio.to_thread(
                 upload_tail,
@@ -137,13 +159,15 @@ async def _guest(
     memory_mib: int,
     deadline: datetime,
     uploader: Uploader | None = None,
+    resumed: bool = False,
 ) -> tuple[Classified, bytes]:
     """Runs the guest once the module cache holds the component, and its class and log tail. With
-    an `uploader` the guest checkpoints and each of its checkpoints is stored as it is printed."""
+    an `uploader` the guest checkpoints and each of its checkpoints is stored as it is printed.
+    With `resumed` the restored checkpoint is mounted at /resume."""
     checkpoint = uploader is not None
     try:
         # Refused before any warm-up, since no warm-up can make room for the guest.
-        command(component, work, memory_mib, None, checkpoint=checkpoint)
+        command(component, work, memory_mib, None, checkpoint=checkpoint, resume=resumed)
     except CapRefused as refused:
         return classify(None, "", None, Facts(cap_refused=str(refused))), b""
     cache = context.scratch / MODULES
@@ -156,7 +180,10 @@ async def _guest(
         (work / OUTPUT).mkdir(parents=True, exist_ok=True)
         if checkpoint:
             (work / CKPT).mkdir(parents=True, exist_ok=True)
-        argv = command(component, work, memory_mib, timeout_s, cache, checkpoint=checkpoint)
+        restored = tree_digest(work / RESUME) if resumed else None
+        argv = command(
+            component, work, memory_mib, timeout_s, cache, checkpoint=checkpoint, resume=resumed
+        )
         exit, tail, ended = await _run(
             argv, work, context, LineParser() if checkpoint else None, uploader
         )
@@ -168,6 +195,7 @@ async def _guest(
     facts = Facts(
         oom_event=exit.oom,
         input_modified=input_digest(work) != digest,
+        resume_modified=restored is not None and tree_digest(work / RESUME) != restored,
         results_bytes=results.stat().st_size if results.is_file() else None,
     )
     code = -exit.signal if exit.code is None else exit.code

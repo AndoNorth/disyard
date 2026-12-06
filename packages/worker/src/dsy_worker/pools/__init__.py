@@ -17,6 +17,7 @@ class Context:
     activity heartbeats the latest one. `checkpoint` is the latest checkpoint the path has
     uploaded, which every heartbeat and every failure of the task carries; the path calls
     `beat_now` right after it sets one, so the reference does not wait for the next period.
+    `checkpoint_reads` is what a resume checks the format of its checkpoint against.
     `metrics` is where a path counts what only it can see."""
 
     store: ArtifactClient
@@ -27,3 +28,6 @@ class Context:
     metrics: Metrics | None = None
     checkpoint: CheckpointReference | None = None
     beat_now: Callable[[], None] | None = None
+    # The checkpoint formats the module of the task reads, from its build info, or None when the
+    # worker does not know them.
+    checkpoint_reads: list[int] | None = None

@@ -129,6 +129,7 @@ class Uploader:
             "format_version": line.format_version,
             "progress": line.progress,
             "wasm_sha256": self.wasm_sha256,
+            "path": line.path,
         }
         taken = self._exists(segment)
         reference = write_checkpoint(self.guarded, file, *self.where, segment, meta)
