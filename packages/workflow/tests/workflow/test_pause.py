@@ -221,6 +221,42 @@ def test_corrupt_checkpoint_falls_back(temporal, rig, plan):
     assert (task.guest_left, task.infra_left) == (1, 10)
 
 
+def test_corrupt_checkpoints_fall_back_to_the_start_then_pause_lost(temporal, rig, plan):
+    """#994: with both checkpoints corrupt a resumed task runs from its start, and a lost artifact
+    there pauses the job with `checkpoint-lost`; a resume then runs it from the start again."""
+
+    async def body():
+        client = await connect(temporal)
+        outcomes = (
+            TIMED_OUT,
+            TIMED_OUT,
+            Fail("CHECKPOINT_CORRUPT"),
+            Fail("CHECKPOINT_CORRUPT"),
+            Fail("ARTIFACT_LOST"),
+            Succeed(),
+        )
+        async with rig(client, {"simulate": by_attempt(*outcomes)}) as this:
+            handle = await this.start(plan(ONE, retries=1, checkpoint=CHECKPOINTED))
+            await paused(handle)
+            await granted(this, handle, 1)
+            lost = await paused(handle, resume_counter=1)
+            await granted(this, handle, 2)
+            return this, lost, await handle.result()
+
+    this, lost, result = asyncio.run(asyncio.wait_for(body(), LIMIT_S))
+    first, second = this.control.checkpoints
+    assert (lost.pause_reason, result) == ("checkpoint-lost", "succeeded")
+    starts = [c.request.data.get("resume_checkpoint") for c in this.pools["simulate"].calls]
+    assert starts == [
+        None,
+        first.model_dump(mode="json"),
+        second.model_dump(mode="json"),
+        first.model_dump(mode="json"),
+        None,
+        None,
+    ]
+
+
 def test_resume_compile_failure_stays_paused(temporal, rig, plan):
     """A resume with a patched source compiles it again, a deterministic failure of that compile
     moves the job from `running` back to `paused` for `resume-compile-failed`, and a later resume

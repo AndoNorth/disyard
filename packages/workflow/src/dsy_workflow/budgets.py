@@ -45,6 +45,11 @@ class Budgets:
     # The run time of the segments of a checkpointed task that ended on the stop marker, which a
     # resume starts over, so the whole run of `run_timeout_s` is counted within one run of the job.
     run_s: int = 0
+    # Whether the fallback sent the task back to its start, so one more lost artifact before a
+    # new checkpoint leaves nothing to fall back to.
+    fell_to_start: bool = False
+    # Whether the fallback found nothing left, which pauses the job with `checkpoint-lost`.
+    checkpoint_lost: bool = False
 
     @property
     def checkpoint(self) -> CheckpointReference | None:
@@ -85,7 +90,9 @@ def remember(
     """
     if checkpoint is None or budgets.checkpoint == checkpoint:
         return budgets
-    kept = replace(budgets, checkpoints=(checkpoint, *budgets.checkpoints)[:MIN_KEEP])
+    kept = replace(
+        budgets, checkpoints=(checkpoint, *budgets.checkpoints)[:MIN_KEEP], fell_to_start=False
+    )
     return replace(kept, infra_left=INFRA_RETRIES) if progress_restores_infra else kept
 
 
