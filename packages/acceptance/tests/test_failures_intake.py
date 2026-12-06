@@ -1,6 +1,7 @@
 """The verdicts of N.1 against fakes (issue #1022: no job lost or doubled, the reconciler
 republishes an unconfirmed publish, one workflow per job, a redelivered start is a repeat)."""
 
+import itertools
 import json
 from collections import Counter
 
@@ -97,20 +98,23 @@ def test_a_restart_that_leaves_every_publish_confirmed_did_not_reach_the_unconfi
 def redelivery(run, *, repeats, workflows=1, attempts=2):
     calls = {"n": 0}
     killed = []
+    frozen = []
+    counter = itertools.count(1)
 
     def submit(count):
         calls["n"] += 1
         return [f"a{calls['n']}-{n}" for n in range(count)]
 
-    return broker.intake_redelivery(
+    verdict = broker.intake_redelivery(
         run,
         hold=killed.clear,
         submit=submit,
         release=lambda: None,
-        started=lambda ids: 3,
+        started=lambda ids: next(counter),
+        drop_acks=lambda: (frozen.append("DROP"), lambda: frozen.append("LIFT"))[1],
         delete_admission=lambda: killed.append(1),
         admission_ready=lambda: True,
-        duplicates=lambda: repeats,
+        repeats=lambda: repeats,
         queue_held=lambda: 0 if killed else 1,
         status=lambda j: "succeeded",
         workflows=lambda ids: Counter({j: workflows for j in ids}),
@@ -119,23 +123,26 @@ def redelivery(run, *, repeats, workflows=1, attempts=2):
         attempts=attempts,
         jobs=10,
     )
+    return verdict, frozen, killed
 
 
 def test_a_redelivered_start_settled_as_a_repeat_with_one_workflow_each_passes(make_run):
-    verdict = redelivery(make_run("intake_redelivery"), repeats=1)
+    verdict, frozen, killed = redelivery(make_run("intake_redelivery"), repeats=1)
+    assert frozen == ["DROP", "LIFT"]
     assert verdict.outcome == "pass"
     assert verdict.invariants == {"no_job_lost": True, "no_job_doubled": True}
 
 
 def test_a_kill_that_no_redelivery_followed_is_retried_and_then_not_reachable(make_run):
     run = make_run("intake_redelivery")
-    verdict = redelivery(run, repeats=0, attempts=2)
+    verdict, frozen, _ = redelivery(run, repeats=0, attempts=2)
     assert verdict.outcome == "not_reachable"
-    assert sum("outside the window" in o for o in run.observed) == 2
+    assert frozen == ["DROP", "LIFT"] * 2
+    assert sum("met an existing workflow" in o for o in run.observed) == 2
 
 
 def test_a_second_workflow_after_the_redelivery_fails_the_run(make_run):
-    verdict = redelivery(make_run("intake_redelivery"), repeats=1, workflows=2)
+    verdict, _, _ = redelivery(make_run("intake_redelivery"), repeats=1, workflows=2)
     assert verdict.outcome == "fail"
 
 

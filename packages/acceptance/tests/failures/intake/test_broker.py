@@ -3,6 +3,7 @@
 
 import time
 
+import pytest
 from dsy_acceptance.failures.intake import broker, wiring
 from dsy_acceptance.failures.intake.harness import Run
 from dsy_clusterkit import CONTROL, INFRA
@@ -11,7 +12,9 @@ from dsy_faults.bounds import bound_s
 # A restart that takes longer than its bound is flagged `over` in the record, so the waits hold
 # four bounds before they give up.
 PATIENCE = 4
-ENDED_S = 300.0
+ENDED_S = 600.0
+# Above the 300 s of the repository, because the jobs of a scenario end inside it.
+TIMEOUT_S = 1800
 
 
 def finish(run: Run, verdict: broker.Verdict) -> None:
@@ -19,6 +22,7 @@ def finish(run: Run, verdict: broker.Verdict) -> None:
     assert verdict.outcome != "fail", run.observed
 
 
+@pytest.mark.timeout(TIMEOUT_S)
 def test_broker_restart(client, cluster):
     run = Run.begin("broker_restart")
     limit = bound_s(run.entry)[0] * PATIENCE
@@ -46,6 +50,7 @@ def test_broker_restart(client, cluster):
         finish(run, verdict)
 
 
+@pytest.mark.timeout(TIMEOUT_S)
 def test_intake_redelivery(client, cluster):
     run = Run.begin("intake_redelivery")
     limit = bound_s(run.entry)[0] * PATIENCE
@@ -71,11 +76,12 @@ def test_intake_redelivery(client, cluster):
                 submit=world.submit,
                 release=lambda: wiring.scale_admission(replicas),
                 started=world.started,
+                drop_acks=lambda: wiring.drop_acks(cluster),
                 delete_admission=delete_admission,
                 admission_ready=lambda: wiring.replacement_ready(
                     CONTROL, wiring.ADMISSION_SELECTOR, gone
                 )(),
-                duplicates=wiring.admission_duplicates,
+                repeats=wiring.admission_repeats,
                 queue_held=wiring.queue_held,
                 status=world.status,
                 workflows=world.workflows,

@@ -116,54 +116,72 @@ def intake_redelivery(
     submit: Callable[[int], list[str]],
     release: Callable[[], None],
     started: Callable[[list[str]], int],
+    drop_acks: Callable[[], Callable[[], None]],
     delete_admission: Callable[[], None],
     admission_ready: Callable[[], bool],
-    duplicates: Callable[[], float],
+    repeats: Callable[[], float],
     queue_held: Callable[[], int],
     status: Callable[[str], str],
     workflows: Callable[[list[str]], Counter],
     bound_s: float,
     ended_s: float,
-    attempts: int = 5,
+    attempts: int = 3,
     jobs: int = 40,
 ) -> Verdict:
-    """Admission is held at no replica while a batch is submitted, then released, and its pod is
-    force deleted as soon as a workflow exists for one job while others still wait on the queue.
+    """Admission is held at no replica while a batch is submitted, then released. Once it is
+    admitting, what it sends to the broker is dropped so that no acknowledgement arrives. A workflow
+    that then starts has a message the broker still holds, which is the window between start and
+    ack, and the admission pod is force deleted in it. The drop is lifted once the new pod is
+    ready, because the killed pod's socket can still retransmit an acknowledgement until its
+    network namespace is gone.
     The scenario passes when the restarted admission settled a redelivered message whose workflow
-    already existed (its duplicate counter above 0) and exactly one workflow exists per job."""
+    already existed (its repeat counters above 0) and exactly one workflow exists per job."""
     for attempt in range(1, attempts + 1):
         hold()
         ids = submit(jobs)
         release()
+        restore = None
         try:
             poll(
-                lambda ids=ids: 0 < started(ids) < len(ids) and queue_held() > 0,
+                lambda ids=ids: started(ids) >= 1,
                 bound_s,
-                "a workflow started while the queue still holds messages",
+                "admission starting a workflow",
                 every_s=0.2,
             )
-        except TimeoutError:
-            run.observe(f"attempt {attempt}: no state to kill in")
-            settle(ids, status, workflows, ended_s)
+            at_drop = started(ids)
+            restore = drop_acks()
+            poll(
+                lambda ids=ids, at=at_drop: started(ids) > at,
+                bound_s,
+                "a workflow started while acknowledgements were dropped",
+                every_s=0.1,
+            )
+            run.observe(
+                f"attempt {attempt}: a workflow started after the acknowledgements were dropped, "
+                f"{started(ids)} of {len(ids)} jobs had one, so its message was still held"
+            )
+            run.disrupt()
+            delete_admission()
+            poll(admission_ready, bound_s, "the admission pod ready")
+        except TimeoutError as error:
+            run.observe(f"attempt {attempt}: {error}")
             continue
-        run.observe(
-            f"attempt {attempt}: a workflow existed for {started(ids)} of {len(ids)} jobs "
-            "and the queue still held messages when admission was deleted"
-        )
-        run.disrupt()
-        delete_admission()
-        poll(admission_ready, bound_s, "the admission pod ready")
+        finally:
+            if restore:
+                restore()
         recovered = time.time()
         invariants, said = settle(ids, status, workflows, ended_s)
         for sentence in said:
             run.observe(sentence)
         poll(lambda: queue_held() == 0, bound_s, "the queue empty after the acks")
         run.observe("the intake queue is empty after the acks")
-        repeats = duplicates()
-        run.observe(f"the restarted admission settled {repeats:g} redelivered starts as repeats")
+        seen = repeats()
+        run.observe(
+            f"the restarted admission settled {seen:g} redelivered messages of started jobs"
+        )
         if not all(invariants.values()):
             return Verdict("fail", invariants, recovered)
-        if repeats > 0:
+        if seen > 0:
             return Verdict("pass", invariants, recovered)
-        run.observe(f"attempt {attempt}: the kill fell outside the window of start and ack")
+        run.observe(f"attempt {attempt}: no redelivered message met an existing workflow")
     return Verdict("not_reachable", {"no_job_lost": True, "no_job_doubled": True}, None)

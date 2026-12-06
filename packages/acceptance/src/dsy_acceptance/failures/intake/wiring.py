@@ -8,12 +8,14 @@ import asyncio
 import contextlib
 import json
 import re
+import subprocess
 import urllib.request
 from collections import Counter
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
 from dsy_clusterkit import CONTROL, INFRA, kubectl, ready
+from dsy_faults.docker import require_lock, require_started
 from dsy_faults.kube import KubeCluster
 from dsy_workflow.harness import echo_params
 
@@ -48,7 +50,7 @@ class Intake:
 
     def submit(self, count: int) -> list[str]:
         """A fresh batch of `count` jobs, and the ids of the entries that were accepted."""
-        lines = api.batch(batch_key("n1"), self.document, count)
+        lines = api.batch(batch_key(), self.document, count)
         answers = api.stream(self.client.url(DISPATCH, "batches"), lines, self.client.timeout_s)
         return [a["job_id"] for a in answers if a.get("outcome") == "accepted"]
 
@@ -133,13 +135,16 @@ def queue_held() -> int:
     )
 
 
-def admission_duplicates() -> float:
-    """The starts the running admission pod settled as repeats of a workflow that existed."""
+def admission_repeats() -> float:
+    """The messages the running admission pod acknowledged for a job whose workflow was already
+    started: a start that found the workflow, or a row already running or ended. The pod is new
+    after a kill, so each is a redelivery."""
     text = scrape(CONTROL, ADMISSION, 9464)
     return sum(
         float(line.rsplit(" ", 1)[1])
         for line in text.splitlines()
         if line.startswith("dsy_admission_duplicates_total")
+        or re.match(r'dsy_admission_skipped_total\{[^}]*reason="(started|ended)"', line)
     )
 
 
@@ -152,3 +157,45 @@ def admission_replicas() -> int:
 
 def scale_admission(replicas: int) -> None:
     kubectl(CONTEXT, f"--namespace={CONTROL}", "scale", ADMISSION, f"--replicas={replicas}")
+
+
+def _pod_ip(namespace: str, selector: str) -> tuple[str, str]:
+    """The node and address of the one pod the selector names."""
+    found = pods(namespace, selector)
+    if len(found) != 1:
+        raise RuntimeError(f"{selector} names {len(found)} pods, not one")
+    return found[0]["spec"]["nodeName"], found[0]["status"]["podIP"]
+
+
+def drop_acks(cluster: KubeCluster) -> Callable[[], None]:
+    """Adds a rule on the admission pod's node that drops what the pod sends to the broker, so an
+    acknowledgement it writes never arrives while the pod keeps running. Returns the call that
+    takes the rule away. Needs the cluster lock and a cluster `just up` started, as every
+    injection does."""
+    require_lock()
+    require_started(cluster.cluster)
+    node, admission = _pod_ip(CONTROL, ADMISSION_SELECTOR)
+    _, broker_ip = _pod_ip(INFRA, BROKER_SELECTOR)
+    rule = [
+        "FORWARD",
+        "-s",
+        admission,
+        "-d",
+        broker_ip,
+        "-p",
+        "tcp",
+        "--dport",
+        "5672",
+        "-j",
+        "DROP",
+    ]
+
+    def run(flag: str) -> None:
+        done = subprocess.run(
+            ["docker", "exec", node, "iptables", flag, *rule], capture_output=True, text=True
+        )
+        if done.returncode != 0:
+            raise RuntimeError(f"iptables {flag} failed on {node}: {done.stderr.strip()}")
+
+    run("-I")
+    return lambda: run("-D")
