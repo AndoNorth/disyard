@@ -266,13 +266,16 @@ def segmented(task) -> bool:
 
 
 def _request(task) -> PlacementRequest:
-    # A segment is capped by its own length, since `run_timeout_s` of a segmented task is the
-    # whole run across segments, which the activity timeouts must not take.
+    # A segment is capped by its own length and never by more than the whole run, since
+    # `run_timeout_s` of a segmented task is the whole run across segments.
+    run_timeout_s = task.run_timeout_s
+    if segmented(task):
+        run_timeout_s = min(task.segment_s, run_timeout_s)
     return PlacementRequest(
         task_type=task.type,
         cpu_milli=task.cpu_milli,
         memory_mib=task.memory_mib,
-        run_timeout_s=task.segment_s if segmented(task) else task.run_timeout_s,
+        run_timeout_s=run_timeout_s,
     )
 
 
