@@ -37,25 +37,39 @@ class Damage:
     original: bytes
 
 
-def damage(uri: str, role: str = "submit") -> Damage:
-    """Inverts the middle byte of the object under its own key, as `role` signs, and keeps the
-    original so the object can be restored."""
+def damage(uri: str, role: str = "submit", reader: str | None = None) -> Damage:
+    """Inverts the middle byte of the object under its own key, writing as `role` and reading as
+    `reader` when the role that may write the bucket may not read it, and keeps the original so
+    the object can be restored."""
     bucket, key = split(uri)
     with forwarded(INFRA, "svc/objectstore", 8333) as address:
-        s3 = client(f"http://{address}", store_credentials()[role])
-        body = bytearray(s3.get_object(Bucket=bucket, Key=key)["Body"].read())
+        credentials = store_credentials()
+        read = client(f"http://{address}", credentials[reader or role])
+        write = client(f"http://{address}", credentials[role])
+        body = bytearray(read.get_object(Bucket=bucket, Key=key)["Body"].read())
         original = bytes(body)
         at = len(body) // 2
         body[at] ^= FLIP
-        s3.put_object(Bucket=bucket, Key=key, Body=bytes(body))
+        write.put_object(Bucket=bucket, Key=key, Body=bytes(body))
     return Damage(uri, at, hashlib.sha256(original).hexdigest(), original)
 
 
-def restore(done: Damage, role: str = "submit") -> bool:
+def restore(done: Damage, role: str = "submit", reader: str | None = None) -> bool:
     """Writes the original bytes back and reads them again: whether the object is intact."""
     bucket, key = split(done.uri)
     with forwarded(INFRA, "svc/objectstore", 8333) as address:
-        s3 = client(f"http://{address}", store_credentials()[role])
-        s3.put_object(Bucket=bucket, Key=key, Body=done.original)
-        back = s3.get_object(Bucket=bucket, Key=key)["Body"].read()
+        credentials = store_credentials()
+        write = client(f"http://{address}", credentials[role])
+        read = client(f"http://{address}", credentials[reader or role])
+        write.put_object(Bucket=bucket, Key=key, Body=done.original)
+        back = read.get_object(Bucket=bucket, Key=key)["Body"].read()
     return hashlib.sha256(back).hexdigest() == done.sha256_before
+
+
+def holds_its_key(uri: str, role: str) -> bool:
+    """Whether the object of a content-addressed uri hashes to the last part of its key."""
+    bucket, key = split(uri)
+    with forwarded(INFRA, "svc/objectstore", 8333) as address:
+        s3 = client(f"http://{address}", store_credentials()[role])
+        body = s3.get_object(Bucket=bucket, Key=key)["Body"].read()
+    return hashlib.sha256(body).hexdigest() == key.rsplit("/", 1)[-1]

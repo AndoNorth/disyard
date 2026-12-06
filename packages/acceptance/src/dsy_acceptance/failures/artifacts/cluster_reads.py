@@ -1,0 +1,76 @@
+"""Reads of the cluster that the compile scenarios judge a run by: the pods of a worker pool, the
+exit classes its attempts were counted under, and the compile cache entries of the index."""
+
+import json
+import subprocess
+import urllib.parse
+import urllib.request
+from dataclasses import dataclass
+
+import psycopg
+from dsy_faults.alerts import forwarded
+
+CONTEXT = "kind-dsy"
+PROMETHEUS_TIMEOUT_S = 10
+
+
+@dataclass(frozen=True)
+class WorkerPod:
+    name: str
+    uid: str
+    restarts: int
+
+
+def worker_pods(selector: str) -> list[WorkerPod]:
+    """The pods matching a label selector, with the restarts of their containers."""
+    out = subprocess.run(
+        ["kubectl", f"--context={CONTEXT}", "get", "pods", "-A", "-l", selector, "-o", "json"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    return [
+        WorkerPod(
+            item["metadata"]["name"],
+            item["metadata"]["uid"],
+            sum(c["restartCount"] for c in item["status"].get("containerStatuses", [])),
+        )
+        for item in json.loads(out)["items"]
+    ]
+
+
+def exit_classes(pool: str) -> dict[str, float]:
+    """The attempts of the pool counted so far, by the exit class the worker gave them."""
+    query = f'sum by (exit_class) (dsy_worker_tasks_total{{pool="{pool}"}})'
+    with forwarded(CONTEXT, "dsy-obs", "svc/prometheus", 9090) as address:
+        url = f"{address.rstrip('/')}/api/v1/query?{urllib.parse.urlencode({'query': query})}"
+        with urllib.request.urlopen(url, timeout=PROMETHEUS_TIMEOUT_S) as response:
+            result = json.loads(response.read())["data"]["result"]
+    return {item["metric"]["exit_class"]: float(item["value"][1]) for item in result}
+
+
+@dataclass(frozen=True)
+class CacheEntry:
+    row_id: int
+    wasm_uri: str
+    key: str
+
+
+def live_entries(conn: psycopg.Connection, source_key: str) -> list[CacheEntry]:
+    """The live compile cache entries of a key, which at most one may be."""
+    rows = conn.execute(
+        "select row_id, wasm_uri, cache_key from artifact"
+        " where kind = 'compile-cache' and cache_key = %s and deleted_at is null",
+        (source_key,),
+    ).fetchall()
+    return [CacheEntry(*row) for row in rows]
+
+
+def newest_entry(conn: psycopg.Connection, since) -> CacheEntry | None:
+    """The newest live compile cache entry recorded at or after `since`."""
+    row = conn.execute(
+        "select row_id, wasm_uri, cache_key from artifact where kind = 'compile-cache'"
+        " and deleted_at is null and created_at >= %s order by created_at desc limit 1",
+        (since,),
+    ).fetchone()
+    return None if row is None else CacheEntry(*row)

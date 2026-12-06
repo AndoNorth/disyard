@@ -52,6 +52,11 @@ class Run:
         """The recovery bound of the entry, derived from its contract and estimate inputs."""
         return bound_s(self.entry, REPO_ROOT)[0]
 
+    @property
+    def bound_inputs(self) -> dict[str, float]:
+        """The value of each input the bound of the entry was derived from."""
+        return {name: r.value for name, r in bound_s(self.entry, REPO_ROOT)[1].items()}
+
     def elapsed_s(self) -> float:
         return time.monotonic() - self._began
 
