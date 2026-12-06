@@ -1,7 +1,7 @@
 # Scenario contract
 
 Owner epic: #15 (failure scenarios and recovery).
-Version: 3, in [VERSION](VERSION).
+Version: 4, in [VERSION](VERSION).
 The [Consumers](#consumers) section names who reads each part.
 
 A scenario here is a failure case: one injected fault, the state it fires on, and what the platform is expected to do.
@@ -47,6 +47,7 @@ An invariant is a property that a run either keeps or breaks, and a broken one f
 
 [record.schema.json](record.schema.json), checked by `check.sh <file> --as record`.
 A record holds `id`, `expected` and `observed` (lists of sentences), `verdict`, `invariants` (a map from invariant to boolean), `durations` (`recovery_s`, null when no recovery happened, and `total_s`), `bound`, `trace_url`, `dashboard_url`, `preset`, `host`, `sha` (the commit under test) and `rehearsal`.
+The record has no cleanup field: a test that restores what its injection changed says so in `observed`, in a sentence that starts `cleanup:`.
 
 `verdict` is `pass`, `fail` or `not_reachable`.
 `not_reachable` means the injection could not be made on this preset or with this fixture (the measured peak stayed under the limit, or a node loss ran on a preset with one node per pool): it is neither a pass nor a failure, and the guarantees document names the scenario as not proven there.

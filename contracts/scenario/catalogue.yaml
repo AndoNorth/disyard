@@ -1498,12 +1498,12 @@ entries:
     scenario: package_index_outage
     issue: A.2
     injection:
-      tool: docker
-      target: the package mirror container
-      action: stop and start
+      tool: kubectl
+      target: the package mirror deployment
+      action: scale to 0, then back to 1
     trigger:
-      observe: temporal
-      state: a compile attempt is fetching packages
+      observe: kubernetes
+      state: the mirror pod is gone, before a compile that needs it is submitted
     expected:
       - compile_dependency_unavailable is retried with backoff as infrastructure
       - cache-hit chains finish unaffected
@@ -1535,7 +1535,7 @@ entries:
       observe: object_store
       state: the cache entry exists and a job is about to look it up
     expected:
-      - the lookup misses
+      - the lookup hits, and the simulate that loads the damaged wasm fails with ARTIFACT_LOST
       - one rebuild
       - no reference to a corrupt wasm in the index
       - the job succeeds
@@ -1645,7 +1645,8 @@ entries:
       state: the aggregate attempt has read its inputs
     expected:
       - the job ends with aggregate_parse_failed
-      - a run with partial results allowed aggregates the rest
+      - with partial results allowed a malformed block still ends the job failed with aggregate_parse_failed
+      - with partial results allowed a chain whose compile fails is listed as missing and the aggregate runs on the rest
     invariants:
       - no_job_lost
       - no_job_doubled
@@ -1661,7 +1662,7 @@ entries:
     preset: ci
     tier: T2
     obs: true
-    test: packages/acceptance/tests/e2e/test_negative_jobs.py::test_malformed_block
+    test: packages/acceptance/tests/failures/artifacts/test_aggregate.py::test_malformed_block
   - id: aggregate_input_lost
     scenario: aggregate_input_lost
     issue: A.3
@@ -1674,8 +1675,10 @@ entries:
       state: the aggregate has not yet fetched the object
     expected:
       - one re-fetch, then ARTIFACT_LOST
-      - the aggregate does not run unless partial results are allowed
-      - with partial results allowed the missing input is recorded
+      - the aggregate attempt fails once with aggregate_input_corrupt and is not retried, and the job ends failed with
+        no summary
+      - partial results allowed does not change that, because partial results cover a failed input task and not a lost
+        object
     invariants:
       - no_job_lost
       - no_job_doubled
@@ -1770,7 +1773,7 @@ entries:
     issue: A.4
     injection:
       tool: fixture
-      target: the credentials of a simulate pod
+      target: the credentials of a simulate pod, whose role holds get and list on dsy-components and no put
       action: write an object to dsy-components
     trigger:
       observe: object_store
