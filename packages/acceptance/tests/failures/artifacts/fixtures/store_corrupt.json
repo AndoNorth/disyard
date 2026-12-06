@@ -1,0 +1,282 @@
+{
+ "status": {
+  "job_id": "40cffd6f-33dc-55ac-befc-ad781a6ab97c",
+  "tenant": "e2e",
+  "batch_id": "6d504c53-aa84-53b3-960c-030b570124c3",
+  "submission_key": "artifacts-99bd1a8691d6/0",
+  "status": "failed",
+  "view": null,
+  "requested_action": null,
+  "control_seq": 0,
+  "control_delivered": false,
+  "priority_class": "standard",
+  "job_class": "short",
+  "published": true,
+  "created_at": "2026-12-05T20:17:39.957203Z",
+  "updated_at": "2026-12-05T20:20:05.230618Z",
+  "terminal_at": "2026-12-05T20:20:05.230618Z",
+  "trace_id": "3248f4411bfcac82c721c63d63dc7798",
+  "detail": null,
+  "detail_error": null,
+  "results": [
+   {
+    "uri": "s3://dsy-results/e2e/6d504c53-aa84-53b3-960c-030b570124c3/40cffd6f-33dc-55ac-befc-ad781a6ab97c/0/a-sim/r0a1/results.xml",
+    "sha256": "66aa0d0ff9377d9db17b8493c276f5413f095799d78048078f64327618867338",
+    "size": 305,
+    "name": "results.xml",
+    "kind": "result",
+    "producer": {
+     "job": "40cffd6f-33dc-55ac-befc-ad781a6ab97c",
+     "task": "a-sim",
+     "attempt": "r0a1"
+    }
+   },
+   {
+    "uri": "s3://dsy-results/e2e/6d504c53-aa84-53b3-960c-030b570124c3/40cffd6f-33dc-55ac-befc-ad781a6ab97c/0/b-sim/r0a1/results.xml",
+    "sha256": "fa32d133269afa7897a293cad2c409d2ab2c8abd086adaaa40765fa3eae26d03",
+    "size": 89,
+    "name": "results.xml",
+    "kind": "result",
+    "producer": {
+     "job": "40cffd6f-33dc-55ac-befc-ad781a6ab97c",
+     "task": "b-sim",
+     "attempt": "r0a1"
+    }
+   }
+  ],
+  "dead_letter": null
+ },
+ "events": [
+  {
+   "event_id": "/dsy/dispatch#e02dd2cb-d977-5c08-b7a5-107d03ee0d72",
+   "event_time": "2026-12-05T20:17:39.957203Z",
+   "type": "dev.dsy.job.accepted.v1",
+   "source": "/dsy/dispatch",
+   "tenant": "e2e",
+   "job_id": "40cffd6f-33dc-55ac-befc-ad781a6ab97c",
+   "task_id": null,
+   "attempt": null,
+   "body": "{\"data\":{\"batch_id\":\"6d504c53-aa84-53b3-960c-030b570124c3\",\"manifest\":{\"kind\":\"manifest\",\"name\":\"manifest.json\",\"sha256\":\"2795e18d9466f4e83e814d78a7ada9a1948106d09884025b2527df44e032fcf1\",\"size\":1966,\"uri\":\"s3://dsy-sources/sha256/27/2795e18d9466f4e83e814d78a7ada9a1948106d09884025b2527df44e032fcf1\"},\"submission_key\":\"artifacts-99bd1a8691d6/0\"},\"datacontenttype\":\"application/json\",\"dataschema\":\"urn:dsy:schema:job.accepted:1.0\",\"id\":\"e02dd2cb-d977-5c08-b7a5-107d03ee0d72\",\"jobclass\":\"short\",\"jobid\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c\",\"priorityclass\":\"standard\",\"source\":\"/dsy/dispatch\",\"specversion\":\"1.0\",\"subject\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c\",\"tenant\":\"e2e\",\"time\":\"2026-12-05T20:17:39.957203Z\",\"traceparent\":\"00-3248f4411bfcac82c721c63d63dc7798-859b7d0d7e5b12eb-01\",\"type\":\"dev.dsy.job.accepted.v1\"}"
+  },
+  {
+   "event_id": "/dsy/dispatch#90e7c12e-ab36-59a0-8e04-ce574cf31974",
+   "event_time": "2026-12-05T20:17:39.987898Z",
+   "type": "dev.dsy.job.published.v1",
+   "source": "/dsy/dispatch",
+   "tenant": "e2e",
+   "job_id": "40cffd6f-33dc-55ac-befc-ad781a6ab97c",
+   "task_id": null,
+   "attempt": null,
+   "body": "{\"data\":{},\"datacontenttype\":\"application/json\",\"dataschema\":\"urn:dsy:schema:job.published:1.0\",\"id\":\"90e7c12e-ab36-59a0-8e04-ce574cf31974\",\"jobclass\":\"short\",\"jobid\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c\",\"priorityclass\":\"standard\",\"source\":\"/dsy/dispatch\",\"specversion\":\"1.0\",\"subject\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c\",\"tenant\":\"e2e\",\"time\":\"2026-12-05T20:17:39.987898Z\",\"traceparent\":\"00-3248f4411bfcac82c721c63d63dc7798-859b7d0d7e5b12eb-01\",\"type\":\"dev.dsy.job.published.v1\"}"
+  },
+  {
+   "event_id": "/dsy/admission#09869e15-7470-59e1-8823-bf6df1b7580e",
+   "event_time": "2026-12-05T20:17:40.651955Z",
+   "type": "dev.dsy.job.admitted.v1",
+   "source": "/dsy/admission",
+   "tenant": "e2e",
+   "job_id": "40cffd6f-33dc-55ac-befc-ad781a6ab97c",
+   "task_id": null,
+   "attempt": null,
+   "body": "{\"data\":{\"workflow_id\":\"job-40cffd6f-33dc-55ac-befc-ad781a6ab97c\"},\"datacontenttype\":\"application/json\",\"dataschema\":\"urn:dsy:schema:job.admitted:1.0\",\"id\":\"09869e15-7470-59e1-8823-bf6df1b7580e\",\"jobclass\":\"short\",\"jobid\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c\",\"priorityclass\":\"standard\",\"source\":\"/dsy/admission\",\"specversion\":\"1.0\",\"subject\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c\",\"tenant\":\"e2e\",\"time\":\"2026-12-05T20:17:40.651955Z\",\"traceparent\":\"00-3248f4411bfcac82c721c63d63dc7798-859b7d0d7e5b12eb-01\",\"type\":\"dev.dsy.job.admitted.v1\"}"
+  },
+  {
+   "event_id": "/dsy/workflow#dbe9bfe3-b8c4-53a3-804c-938107db93dc",
+   "event_time": "2026-12-05T20:17:40.758420Z",
+   "type": "dev.dsy.job.started.v1",
+   "source": "/dsy/workflow",
+   "tenant": "e2e",
+   "job_id": "40cffd6f-33dc-55ac-befc-ad781a6ab97c",
+   "task_id": null,
+   "attempt": null,
+   "body": "{\"data\":{},\"datacontenttype\":\"application/json\",\"dataschema\":\"urn:dsy:schema:job.started:1.0\",\"id\":\"dbe9bfe3-b8c4-53a3-804c-938107db93dc\",\"jobclass\":\"short\",\"jobid\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c\",\"priorityclass\":\"standard\",\"source\":\"/dsy/workflow\",\"specversion\":\"1.0\",\"subject\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c\",\"tenant\":\"e2e\",\"time\":\"2026-12-05T20:17:40.758420Z\",\"traceparent\":\"00-3248f4411bfcac82c721c63d63dc7798-859b7d0d7e5b12eb-01\",\"type\":\"dev.dsy.job.started.v1\"}"
+  },
+  {
+   "event_id": "/dsy/workflow#be287c25-a1b7-54a9-908f-324516346a45",
+   "event_time": "2026-12-05T20:17:40.918567Z",
+   "type": "dev.dsy.task.placed.v1",
+   "source": "/dsy/workflow",
+   "tenant": "e2e",
+   "job_id": "40cffd6f-33dc-55ac-befc-ad781a6ab97c",
+   "task_id": "a-build",
+   "attempt": null,
+   "body": "{\"data\":{\"queue\":\"dsy-compile\"},\"datacontenttype\":\"application/json\",\"dataschema\":\"urn:dsy:schema:task.placed:1.0\",\"id\":\"be287c25-a1b7-54a9-908f-324516346a45\",\"jobclass\":\"short\",\"jobid\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c\",\"priorityclass\":\"standard\",\"source\":\"/dsy/workflow\",\"specversion\":\"1.0\",\"subject\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c/a-build\",\"taskid\":\"a-build\",\"tenant\":\"e2e\",\"time\":\"2026-12-05T20:17:40.918567Z\",\"traceparent\":\"00-3248f4411bfcac82c721c63d63dc7798-859b7d0d7e5b12eb-01\",\"type\":\"dev.dsy.task.placed.v1\"}"
+  },
+  {
+   "event_id": "/dsy/workflow#480a1f93-9712-5fc7-94b6-8db5a6a1eaca",
+   "event_time": "2026-12-05T20:17:41.007198Z",
+   "type": "dev.dsy.task.started.v1",
+   "source": "/dsy/workflow",
+   "tenant": "e2e",
+   "job_id": "40cffd6f-33dc-55ac-befc-ad781a6ab97c",
+   "task_id": "a-build",
+   "attempt": 1,
+   "body": "{\"attempt\":1,\"data\":{},\"datacontenttype\":\"application/json\",\"dataschema\":\"urn:dsy:schema:task.started:1.0\",\"id\":\"480a1f93-9712-5fc7-94b6-8db5a6a1eaca\",\"jobclass\":\"short\",\"jobid\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c\",\"priorityclass\":\"standard\",\"source\":\"/dsy/workflow\",\"specversion\":\"1.0\",\"subject\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c/a-build\",\"taskid\":\"a-build\",\"tenant\":\"e2e\",\"time\":\"2026-12-05T20:17:41.007198Z\",\"traceparent\":\"00-3248f4411bfcac82c721c63d63dc7798-859b7d0d7e5b12eb-01\",\"type\":\"dev.dsy.task.started.v1\"}"
+  },
+  {
+   "event_id": "/dsy/workflow#b65bfbb2-6823-5143-8f3f-d09b138a0e1c",
+   "event_time": "2026-12-05T20:17:56.658249Z",
+   "type": "dev.dsy.task.succeeded.v1",
+   "source": "/dsy/workflow",
+   "tenant": "e2e",
+   "job_id": "40cffd6f-33dc-55ac-befc-ad781a6ab97c",
+   "task_id": "a-build",
+   "attempt": 1,
+   "body": "{\"attempt\":1,\"data\":{},\"datacontenttype\":\"application/json\",\"dataschema\":\"urn:dsy:schema:task.succeeded:1.0\",\"id\":\"b65bfbb2-6823-5143-8f3f-d09b138a0e1c\",\"jobclass\":\"short\",\"jobid\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c\",\"priorityclass\":\"standard\",\"source\":\"/dsy/workflow\",\"specversion\":\"1.0\",\"subject\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c/a-build\",\"taskid\":\"a-build\",\"tenant\":\"e2e\",\"time\":\"2026-12-05T20:17:56.658249Z\",\"traceparent\":\"00-3248f4411bfcac82c721c63d63dc7798-859b7d0d7e5b12eb-01\",\"type\":\"dev.dsy.task.succeeded.v1\"}"
+  },
+  {
+   "event_id": "/dsy/workflow#0b72fa6d-45ac-5129-92dc-f142d89c57ae",
+   "event_time": "2026-12-05T20:17:56.702889Z",
+   "type": "dev.dsy.task.placed.v1",
+   "source": "/dsy/workflow",
+   "tenant": "e2e",
+   "job_id": "40cffd6f-33dc-55ac-befc-ad781a6ab97c",
+   "task_id": "a-sim",
+   "attempt": null,
+   "body": "{\"data\":{\"queue\":\"dsy-simulate\"},\"datacontenttype\":\"application/json\",\"dataschema\":\"urn:dsy:schema:task.placed:1.0\",\"id\":\"0b72fa6d-45ac-5129-92dc-f142d89c57ae\",\"jobclass\":\"short\",\"jobid\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c\",\"priorityclass\":\"standard\",\"source\":\"/dsy/workflow\",\"specversion\":\"1.0\",\"subject\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c/a-sim\",\"taskid\":\"a-sim\",\"tenant\":\"e2e\",\"time\":\"2026-12-05T20:17:56.702889Z\",\"traceparent\":\"00-3248f4411bfcac82c721c63d63dc7798-859b7d0d7e5b12eb-01\",\"type\":\"dev.dsy.task.placed.v1\"}"
+  },
+  {
+   "event_id": "/dsy/workflow#58b31ab5-75a4-589c-bf6b-f56d94e2042e",
+   "event_time": "2026-12-05T20:17:56.782302Z",
+   "type": "dev.dsy.task.started.v1",
+   "source": "/dsy/workflow",
+   "tenant": "e2e",
+   "job_id": "40cffd6f-33dc-55ac-befc-ad781a6ab97c",
+   "task_id": "a-sim",
+   "attempt": 1,
+   "body": "{\"attempt\":1,\"data\":{},\"datacontenttype\":\"application/json\",\"dataschema\":\"urn:dsy:schema:task.started:1.0\",\"id\":\"58b31ab5-75a4-589c-bf6b-f56d94e2042e\",\"jobclass\":\"short\",\"jobid\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c\",\"priorityclass\":\"standard\",\"source\":\"/dsy/workflow\",\"specversion\":\"1.0\",\"subject\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c/a-sim\",\"taskid\":\"a-sim\",\"tenant\":\"e2e\",\"time\":\"2026-12-05T20:17:56.782302Z\",\"traceparent\":\"00-3248f4411bfcac82c721c63d63dc7798-859b7d0d7e5b12eb-01\",\"type\":\"dev.dsy.task.started.v1\"}"
+  },
+  {
+   "event_id": "/dsy/workflow#7db6f38b-3489-5510-a3e5-1067331d52a5",
+   "event_time": "2026-12-05T20:18:11.240361Z",
+   "type": "dev.dsy.task.skipped.v1",
+   "source": "/dsy/workflow",
+   "tenant": "e2e",
+   "job_id": "40cffd6f-33dc-55ac-befc-ad781a6ab97c",
+   "task_id": "b-build",
+   "attempt": null,
+   "body": "{\"data\":{\"cache_key\":\"078cdaffa0c6ed78503036bb57d7fe915d2c48ca5c39ce6253b927c11e7ac459\",\"reason\":\"compile-cache-hit\"},\"datacontenttype\":\"application/json\",\"dataschema\":\"urn:dsy:schema:task.skipped:1.0\",\"id\":\"7db6f38b-3489-5510-a3e5-1067331d52a5\",\"jobclass\":\"short\",\"jobid\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c\",\"priorityclass\":\"standard\",\"source\":\"/dsy/workflow\",\"specversion\":\"1.0\",\"subject\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c/b-build\",\"taskid\":\"b-build\",\"tenant\":\"e2e\",\"time\":\"2026-12-05T20:18:11.240361Z\",\"traceparent\":\"00-3248f4411bfcac82c721c63d63dc7798-859b7d0d7e5b12eb-01\",\"type\":\"dev.dsy.task.skipped.v1\"}"
+  },
+  {
+   "event_id": "/dsy/workflow#4551a3c0-da92-5fe7-b157-c823820ae49a",
+   "event_time": "2026-12-05T20:18:11.285341Z",
+   "type": "dev.dsy.task.placed.v1",
+   "source": "/dsy/workflow",
+   "tenant": "e2e",
+   "job_id": "40cffd6f-33dc-55ac-befc-ad781a6ab97c",
+   "task_id": "b-sim",
+   "attempt": null,
+   "body": "{\"data\":{\"queue\":\"dsy-simulate\"},\"datacontenttype\":\"application/json\",\"dataschema\":\"urn:dsy:schema:task.placed:1.0\",\"id\":\"4551a3c0-da92-5fe7-b157-c823820ae49a\",\"jobclass\":\"short\",\"jobid\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c\",\"priorityclass\":\"standard\",\"source\":\"/dsy/workflow\",\"specversion\":\"1.0\",\"subject\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c/b-sim\",\"taskid\":\"b-sim\",\"tenant\":\"e2e\",\"time\":\"2026-12-05T20:18:11.285341Z\",\"traceparent\":\"00-3248f4411bfcac82c721c63d63dc7798-859b7d0d7e5b12eb-01\",\"type\":\"dev.dsy.task.placed.v1\"}"
+  },
+  {
+   "event_id": "/dsy/workflow#b8eb5a82-f725-57bc-90a0-3536fd449b6f",
+   "event_time": "2026-12-05T20:18:59.501150Z",
+   "type": "dev.dsy.task.started.v1",
+   "source": "/dsy/workflow",
+   "tenant": "e2e",
+   "job_id": "40cffd6f-33dc-55ac-befc-ad781a6ab97c",
+   "task_id": "b-sim",
+   "attempt": 1,
+   "body": "{\"attempt\":1,\"data\":{},\"datacontenttype\":\"application/json\",\"dataschema\":\"urn:dsy:schema:task.started:1.0\",\"id\":\"b8eb5a82-f725-57bc-90a0-3536fd449b6f\",\"jobclass\":\"short\",\"jobid\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c\",\"priorityclass\":\"standard\",\"source\":\"/dsy/workflow\",\"specversion\":\"1.0\",\"subject\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c/b-sim\",\"taskid\":\"b-sim\",\"tenant\":\"e2e\",\"time\":\"2026-12-05T20:18:59.501150Z\",\"traceparent\":\"00-3248f4411bfcac82c721c63d63dc7798-859b7d0d7e5b12eb-01\",\"type\":\"dev.dsy.task.started.v1\"}"
+  },
+  {
+   "event_id": "/dsy/workflow#b43350fa-3611-53f1-80d4-1bf6391561ad",
+   "event_time": "2026-12-05T20:18:59.741841Z",
+   "type": "dev.dsy.task.succeeded.v1",
+   "source": "/dsy/workflow",
+   "tenant": "e2e",
+   "job_id": "40cffd6f-33dc-55ac-befc-ad781a6ab97c",
+   "task_id": "a-sim",
+   "attempt": 1,
+   "body": "{\"attempt\":1,\"data\":{},\"datacontenttype\":\"application/json\",\"dataschema\":\"urn:dsy:schema:task.succeeded:1.0\",\"id\":\"b43350fa-3611-53f1-80d4-1bf6391561ad\",\"jobclass\":\"short\",\"jobid\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c\",\"priorityclass\":\"standard\",\"source\":\"/dsy/workflow\",\"specversion\":\"1.0\",\"subject\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c/a-sim\",\"taskid\":\"a-sim\",\"tenant\":\"e2e\",\"time\":\"2026-12-05T20:18:59.741841Z\",\"traceparent\":\"00-3248f4411bfcac82c721c63d63dc7798-859b7d0d7e5b12eb-01\",\"type\":\"dev.dsy.task.succeeded.v1\"}"
+  },
+  {
+   "event_id": "/dsy/workflow#fcf31f56-36f5-5a4b-b225-acf48e07364c",
+   "event_time": "2026-12-05T20:18:59.741841Z",
+   "type": "dev.dsy.task.result.ready.v1",
+   "source": "/dsy/workflow",
+   "tenant": "e2e",
+   "job_id": "40cffd6f-33dc-55ac-befc-ad781a6ab97c",
+   "task_id": "a-sim",
+   "attempt": 1,
+   "body": "{\"attempt\":1,\"data\":{\"result\":{\"kind\":\"result\",\"name\":\"results.xml\",\"producer\":{\"attempt\":\"r0a1\",\"job\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c\",\"task\":\"a-sim\"},\"sha256\":\"66aa0d0ff9377d9db17b8493c276f5413f095799d78048078f64327618867338\",\"size\":305,\"uri\":\"s3://dsy-results/e2e/6d504c53-aa84-53b3-960c-030b570124c3/40cffd6f-33dc-55ac-befc-ad781a6ab97c/0/a-sim/r0a1/results.xml\"}},\"datacontenttype\":\"application/json\",\"dataschema\":\"urn:dsy:schema:task.result.ready:1.0\",\"id\":\"fcf31f56-36f5-5a4b-b225-acf48e07364c\",\"jobclass\":\"short\",\"jobid\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c\",\"priorityclass\":\"standard\",\"source\":\"/dsy/workflow\",\"specversion\":\"1.0\",\"subject\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c/a-sim\",\"taskid\":\"a-sim\",\"tenant\":\"e2e\",\"time\":\"2026-12-05T20:18:59.741841Z\",\"traceparent\":\"00-3248f4411bfcac82c721c63d63dc7798-859b7d0d7e5b12eb-01\",\"type\":\"dev.dsy.task.result.ready.v1\"}"
+  },
+  {
+   "event_id": "/dsy/workflow#10867e18-32e9-5583-9b09-667742e562b0",
+   "event_time": "2026-12-05T20:20:03.220923Z",
+   "type": "dev.dsy.task.result.ready.v1",
+   "source": "/dsy/workflow",
+   "tenant": "e2e",
+   "job_id": "40cffd6f-33dc-55ac-befc-ad781a6ab97c",
+   "task_id": "b-sim",
+   "attempt": 1,
+   "body": "{\"attempt\":1,\"data\":{\"result\":{\"kind\":\"result\",\"name\":\"results.xml\",\"producer\":{\"attempt\":\"r0a1\",\"job\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c\",\"task\":\"b-sim\"},\"sha256\":\"fa32d133269afa7897a293cad2c409d2ab2c8abd086adaaa40765fa3eae26d03\",\"size\":89,\"uri\":\"s3://dsy-results/e2e/6d504c53-aa84-53b3-960c-030b570124c3/40cffd6f-33dc-55ac-befc-ad781a6ab97c/0/b-sim/r0a1/results.xml\"}},\"datacontenttype\":\"application/json\",\"dataschema\":\"urn:dsy:schema:task.result.ready:1.0\",\"id\":\"10867e18-32e9-5583-9b09-667742e562b0\",\"jobclass\":\"short\",\"jobid\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c\",\"priorityclass\":\"standard\",\"source\":\"/dsy/workflow\",\"specversion\":\"1.0\",\"subject\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c/b-sim\",\"taskid\":\"b-sim\",\"tenant\":\"e2e\",\"time\":\"2026-12-05T20:20:03.220923Z\",\"traceparent\":\"00-3248f4411bfcac82c721c63d63dc7798-859b7d0d7e5b12eb-01\",\"type\":\"dev.dsy.task.result.ready.v1\"}"
+  },
+  {
+   "event_id": "/dsy/workflow#7229a63d-189e-5b8a-8dd0-cbb2d3f352ee",
+   "event_time": "2026-12-05T20:20:03.220923Z",
+   "type": "dev.dsy.task.succeeded.v1",
+   "source": "/dsy/workflow",
+   "tenant": "e2e",
+   "job_id": "40cffd6f-33dc-55ac-befc-ad781a6ab97c",
+   "task_id": "b-sim",
+   "attempt": 1,
+   "body": "{\"attempt\":1,\"data\":{},\"datacontenttype\":\"application/json\",\"dataschema\":\"urn:dsy:schema:task.succeeded:1.0\",\"id\":\"7229a63d-189e-5b8a-8dd0-cbb2d3f352ee\",\"jobclass\":\"short\",\"jobid\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c\",\"priorityclass\":\"standard\",\"source\":\"/dsy/workflow\",\"specversion\":\"1.0\",\"subject\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c/b-sim\",\"taskid\":\"b-sim\",\"tenant\":\"e2e\",\"time\":\"2026-12-05T20:20:03.220923Z\",\"traceparent\":\"00-3248f4411bfcac82c721c63d63dc7798-859b7d0d7e5b12eb-01\",\"type\":\"dev.dsy.task.succeeded.v1\"}"
+  },
+  {
+   "event_id": "/dsy/workflow#6e3a00bf-0fdd-5d3c-82e7-ca23382fd99d",
+   "event_time": "2026-12-05T20:20:03.263978Z",
+   "type": "dev.dsy.task.placed.v1",
+   "source": "/dsy/workflow",
+   "tenant": "e2e",
+   "job_id": "40cffd6f-33dc-55ac-befc-ad781a6ab97c",
+   "task_id": "agg",
+   "attempt": null,
+   "body": "{\"data\":{\"queue\":\"dsy-aggregate\"},\"datacontenttype\":\"application/json\",\"dataschema\":\"urn:dsy:schema:task.placed:1.0\",\"id\":\"6e3a00bf-0fdd-5d3c-82e7-ca23382fd99d\",\"jobclass\":\"short\",\"jobid\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c\",\"priorityclass\":\"standard\",\"source\":\"/dsy/workflow\",\"specversion\":\"1.0\",\"subject\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c/agg\",\"taskid\":\"agg\",\"tenant\":\"e2e\",\"time\":\"2026-12-05T20:20:03.263978Z\",\"traceparent\":\"00-3248f4411bfcac82c721c63d63dc7798-859b7d0d7e5b12eb-01\",\"type\":\"dev.dsy.task.placed.v1\"}"
+  },
+  {
+   "event_id": "/dsy/workflow#60aa6662-0c73-5b7a-bc45-0f360c9485dc",
+   "event_time": "2026-12-05T20:20:03.419679Z",
+   "type": "dev.dsy.task.started.v1",
+   "source": "/dsy/workflow",
+   "tenant": "e2e",
+   "job_id": "40cffd6f-33dc-55ac-befc-ad781a6ab97c",
+   "task_id": "agg",
+   "attempt": 1,
+   "body": "{\"attempt\":1,\"data\":{},\"datacontenttype\":\"application/json\",\"dataschema\":\"urn:dsy:schema:task.started:1.0\",\"id\":\"60aa6662-0c73-5b7a-bc45-0f360c9485dc\",\"jobclass\":\"short\",\"jobid\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c\",\"priorityclass\":\"standard\",\"source\":\"/dsy/workflow\",\"specversion\":\"1.0\",\"subject\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c/agg\",\"taskid\":\"agg\",\"tenant\":\"e2e\",\"time\":\"2026-12-05T20:20:03.419679Z\",\"traceparent\":\"00-3248f4411bfcac82c721c63d63dc7798-859b7d0d7e5b12eb-01\",\"type\":\"dev.dsy.task.started.v1\"}"
+  },
+  {
+   "event_id": "/dsy/workflow#8084c640-cb7b-593f-ac9b-e95ecf009e3b",
+   "event_time": "2026-12-05T20:20:05.131498Z",
+   "type": "dev.dsy.task.failed.v1",
+   "source": "/dsy/workflow",
+   "tenant": "e2e",
+   "job_id": "40cffd6f-33dc-55ac-befc-ad781a6ab97c",
+   "task_id": "agg",
+   "attempt": 1,
+   "body": "{\"attempt\":1,\"data\":{\"reason\":\"aggregate_input_corrupt: ARTIFACT_LOST: result of task a-sim: s3://dsy-results/e2e/6d504c53-aa84-53b3-960c-030b570124c3/40cffd6f-33dc-55ac-befc-ad781a6ab97c/0/a-sim/r0a1/results.xml: ARTIFACT_CORRUPT after one more fetch (cause ARTIFACT_CORRUPT)\"},\"datacontenttype\":\"application/json\",\"dataschema\":\"urn:dsy:schema:task.failed:1.0\",\"id\":\"8084c640-cb7b-593f-ac9b-e95ecf009e3b\",\"jobclass\":\"short\",\"jobid\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c\",\"priorityclass\":\"standard\",\"source\":\"/dsy/workflow\",\"specversion\":\"1.0\",\"subject\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c/agg\",\"taskid\":\"agg\",\"tenant\":\"e2e\",\"time\":\"2026-12-05T20:20:05.131498Z\",\"traceparent\":\"00-3248f4411bfcac82c721c63d63dc7798-859b7d0d7e5b12eb-01\",\"type\":\"dev.dsy.task.failed.v1\"}"
+  },
+  {
+   "event_id": "/dsy/workflow#ff2d3204-b708-5306-aba3-006bb97598e0",
+   "event_time": "2026-12-05T20:20:05.131498Z",
+   "type": "dev.dsy.task.attempt.failed.v1",
+   "source": "/dsy/workflow",
+   "tenant": "e2e",
+   "job_id": "40cffd6f-33dc-55ac-befc-ad781a6ab97c",
+   "task_id": "agg",
+   "attempt": 1,
+   "body": "{\"attempt\":1,\"data\":{\"reason\":\"aggregate_input_corrupt: ARTIFACT_LOST: result of task a-sim: s3://dsy-results/e2e/6d504c53-aa84-53b3-960c-030b570124c3/40cffd6f-33dc-55ac-befc-ad781a6ab97c/0/a-sim/r0a1/results.xml: ARTIFACT_CORRUPT after one more fetch (cause ARTIFACT_CORRUPT)\"},\"datacontenttype\":\"application/json\",\"dataschema\":\"urn:dsy:schema:task.attempt.failed:1.0\",\"id\":\"ff2d3204-b708-5306-aba3-006bb97598e0\",\"jobclass\":\"short\",\"jobid\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c\",\"priorityclass\":\"standard\",\"source\":\"/dsy/workflow\",\"specversion\":\"1.0\",\"subject\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c/agg\",\"taskid\":\"agg\",\"tenant\":\"e2e\",\"time\":\"2026-12-05T20:20:05.131498Z\",\"traceparent\":\"00-3248f4411bfcac82c721c63d63dc7798-859b7d0d7e5b12eb-01\",\"type\":\"dev.dsy.task.attempt.failed.v1\"}"
+  },
+  {
+   "event_id": "/dsy/workflow#05ab39d9-e37b-58cf-a1c9-f384f6bac024",
+   "event_time": "2026-12-05T20:20:05.191324Z",
+   "type": "dev.dsy.job.failed.v1",
+   "source": "/dsy/workflow",
+   "tenant": "e2e",
+   "job_id": "40cffd6f-33dc-55ac-befc-ad781a6ab97c",
+   "task_id": null,
+   "attempt": null,
+   "body": "{\"data\":{\"reason\":\"retries-exhausted: agg\"},\"datacontenttype\":\"application/json\",\"dataschema\":\"urn:dsy:schema:job.failed:1.0\",\"id\":\"05ab39d9-e37b-58cf-a1c9-f384f6bac024\",\"jobclass\":\"short\",\"jobid\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c\",\"priorityclass\":\"standard\",\"source\":\"/dsy/workflow\",\"specversion\":\"1.0\",\"subject\":\"40cffd6f-33dc-55ac-befc-ad781a6ab97c\",\"tenant\":\"e2e\",\"time\":\"2026-12-05T20:20:05.191324Z\",\"traceparent\":\"00-3248f4411bfcac82c721c63d63dc7798-859b7d0d7e5b12eb-01\",\"type\":\"dev.dsy.job.failed.v1\"}"
+  }
+ ]
+}
