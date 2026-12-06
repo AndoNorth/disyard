@@ -36,6 +36,9 @@ KILL_WORKER = Path(__file__).with_name("kill_worker.py")
 # The heartbeat timeout of the pools, contracts/temporal/pools.yaml, and the wait after the upload.
 HEARTBEAT_TIMEOUT_S = 60
 KILL_AFTER_S = 3
+# The fake guest rewrites one file for every checkpoint, so a step slower than a loaded worker's
+# read of a line keeps the file the line names from being replaced before it is verified.
+STEP_S = 0.3
 STARTED = "2026-12-06T10:00:00.000000Z"
 
 
@@ -95,7 +98,7 @@ def uploader(directory, store, metrics=None):
 def run_guest(tmp_path, up, context, interval=2, total=6):
     argv = [
         sys.executable, "-m", GUEST, "--ckpt", str(tmp_path), "--interval", str(interval),
-        "--total", str(total),
+        "--total", str(total), "--step-s", str(STEP_S),
     ]  # fmt: skip
     return asyncio.run(simulate._run(argv, tmp_path, context, LineParser(), up))
 
