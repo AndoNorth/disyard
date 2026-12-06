@@ -113,7 +113,11 @@ class Surfaces:
 
     def sim_waits(self, job: Job) -> list[QueueWait]:
         """Every scheduling of the simulate task's activity in the order Temporal recorded it."""
-        history = self.loop.run_until_complete(temporal.history(self.workflows, job.job_id))
+        try:
+            history = self.loop.run_until_complete(temporal.history(self.workflows, job.job_id))
+        except RPCError:
+            # Admission has not started the workflow yet.
+            return []
         scheduled: dict[int, float] = {}
         started: set[int] = set()
         ended: dict[int, str] = {}
