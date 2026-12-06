@@ -20,7 +20,15 @@ from dsy_runtime.heartbeat import beats
 from dsy_runtime.run import run, warm
 from dsy_workloads import bundle, level1, main
 
-LEVEL1 = sorted(files("dsy_kernel").joinpath("fixtures/level1").iterdir(), key=lambda d: d.name)
+# paced_sim sleeps between slices and counts its heartbeats in slices, so its own tests cover it.
+LEVEL1 = sorted(
+    (
+        d
+        for d in files("dsy_kernel").joinpath("fixtures/level1").iterdir()
+        if d.name in level1.WORKLOADS
+    ),
+    key=lambda d: d.name,
+)
 # The simulate slot of the ci preset, whose guest cap is this less GUEST_OVERHEAD_MIB.
 MEMORY_MIB = 384
 

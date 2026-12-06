@@ -8,7 +8,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import fault, level0, level1
+from . import fault, level0, level1, paced_sim
 
 STUBBED = ()
 
@@ -16,7 +16,12 @@ INPUT = Path("/in/input.json")
 OUTPUT = Path("/out")
 ERROR_FILE = "error.json"
 
-WORKLOADS = {**level0.WORKLOADS, **level1.WORKLOADS, "fault": fault.fault}
+WORKLOADS = {
+    **level0.WORKLOADS,
+    **level1.WORKLOADS,
+    "fault": fault.fault,
+    "paced_sim": paced_sim.paced_sim,
+}
 
 
 def execute(input_file: Path, out: Path) -> int:
@@ -27,7 +32,11 @@ def execute(input_file: Path, out: Path) -> int:
     if workload is None:
         write_error(out, "unknown-workload", f"no workload named {params['workload']}")
         return 1
-    workload(params["seed"], params["args"], out)
+    if params["workload"] == "paced_sim":
+        interval = (params.get("checkpoint") or {}).get("interval_s")
+        paced_sim.paced_sim(params["seed"], params["args"], out, interval)
+    else:
+        workload(params["seed"], params["args"], out)
     return 0
 
 
