@@ -38,12 +38,15 @@ class Engine:
     kind: Literal["deployment", "statefulset"]
     namespace: str
     workload: str
+    # Whether the heartbeats of the pool workers need the engine: Temporal records them and keeps
+    # them in its own database, and the app database is not on that path.
+    heartbeats: bool
 
 
 ENGINES = {
-    "temporal": Engine("temporal", "deployment", "dsy-infra", "temporal-frontend"),
-    "appdb": Engine("appdb", "statefulset", "dsy-infra", "appdb"),
-    "tempdb": Engine("tempdb", "statefulset", "dsy-infra", "temporaldb"),
+    "temporal": Engine("temporal", "deployment", "dsy-infra", "temporal-frontend", True),
+    "appdb": Engine("appdb", "statefulset", "dsy-infra", "appdb", False),
+    "tempdb": Engine("tempdb", "statefulset", "dsy-infra", "temporaldb", True),
 }
 _ID = re.compile(r"^engine_(?P<engine>temporal|appdb|tempdb)_(?P<length>short|long)$")
 
@@ -58,6 +61,12 @@ def parse(scenario_id: str) -> tuple[Engine, Literal["short", "long"]]:
 def outage_s(entry: Entry, length: str) -> float:
     """The outage length: the entry's heartbeat timeout times the fraction of `length`."""
     return resolve(entry)["heartbeat_s"].value * FRACTION[length]
+
+
+def reruns(engine: Engine, length: str) -> bool:
+    """Whether the outage times out the in-flight attempts, so each runs again as a new attempt:
+    only an engine the heartbeats need, down for longer than the heartbeat timeout, does."""
+    return length == "long" and engine.heartbeats
 
 
 class Platform(Protocol):
@@ -139,8 +148,9 @@ def _scoped(evidence: JobEvidence) -> bool:
     )
 
 
-def observed(length: str, run: Outage) -> tuple[list[str], bool]:
-    """What the run saw, in sentences, and whether it is what `length` expects of the platform."""
+def observed(engine: Engine, length: str, run: Outage) -> tuple[list[str], bool]:
+    """What the run saw, in sentences, and whether it is what an outage of `engine` for `length`
+    expects of the platform."""
     reran, held = run.reran, len(run.in_flight)
     lines = [
         f"outage of {run.outage_s:g} s, {len(run.jobs)} jobs, {held} with a running simulate task "
@@ -152,14 +162,13 @@ def observed(length: str, run: Outage) -> tuple[list[str], bool]:
         f"engine and API ready again {run.ready_s:.0f} s after the outage began",
         f"recovery took {run.recovery_s:.0f} s",
     ]
-    as_expected = (
-        bool(reran) and set(reran) <= set(run.in_flight) if length == "long" else not reran
-    )
+    expect_rerun = reruns(engine, length)
+    as_expected = bool(reran) and set(reran) <= set(run.in_flight) if expect_rerun else not reran
     if not as_expected:
         lines.append(
             "expected a new attempt for the in-flight tasks after the long outage"
-            if length == "long"
-            else "expected nothing to re-run after the short outage"
+            if expect_rerun
+            else f"expected nothing to re-run after the {length} outage"
         )
     return lines, as_expected
 
@@ -176,8 +185,9 @@ def run_outage(
     """Holds jobs at their simulate task, takes the engine down for the length and waits for the
     jobs to end.
 
-    The recovery is read from the moment the engine goes down until it is ready and, after a long
-    outage, every in-flight task has started its new attempt: the bound of the entry covers both.
+    The recovery is read from the moment the engine goes down until it is ready and, when the
+    outage times the in-flight tasks out, every one has started its new attempt: the bound of the
+    entry covers both.
     """
     value_s, _ = bound_s(entry)
     length_s = outage_s(entry, length)
@@ -203,7 +213,7 @@ def run_outage(
     )
     ready_s = clock() - down
     missed = None
-    if length == "long":
+    if reruns(engine, length):
         try:
             cluster.wait_for(
                 State(

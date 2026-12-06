@@ -49,6 +49,8 @@ The invariant is `no_job_lost`, which every scenario checks; the table lists the
 ## Guarantee 2: every admitted task eventually runs
 
 The flood and every outage end with each admitted task run (invariant `every_admitted_task_ran`), including after a worker, a node or a rollout takes a running task away.
+A Temporal or Temporal database outage longer than the heartbeat timeout also takes the running tasks away, and each runs again as a new attempt.
+An app database outage of the same length takes none away, because the heartbeats do not need that database: `engine_appdb_long` checks that nothing re-runs.
 
 | Id | Scenario | Lane issue | Drill |
 | --- | --- | --- | --- |

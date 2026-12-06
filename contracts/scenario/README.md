@@ -1,7 +1,7 @@
 # Scenario contract
 
 Owner epic: #15 (failure scenarios and recovery).
-Version: 2, in [VERSION](VERSION).
+Version: 3, in [VERSION](VERSION).
 The [Consumers](#consumers) section names who reads each part.
 
 A scenario here is a failure case: one injected fault, the state it fires on, and what the platform is expected to do.

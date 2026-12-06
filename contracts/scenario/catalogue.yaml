@@ -566,7 +566,8 @@ entries:
       observe: temporal
       state: healthy tasks are running
     expected:
-      - the timed-out attempts re-run as a new attempt each
+      - nothing re-runs, because the pool workers heartbeat to Temporal, which does not need the application database,
+        so the in-flight attempts keep running through the outage
       - the job succeeds once
       - the heartbeat-timeout count is recorded and whether DsyHeartbeatTimeoutStorm fired
       - outputs are scoped per attempt
@@ -576,17 +577,12 @@ entries:
       - outputs_per_attempt
       - every_admitted_task_ran
     bound:
-      formula: heartbeat_s * 3 + backoff_s + pod_restart_s
+      formula: heartbeat_s * 2 + pod_restart_s
       inputs:
         heartbeat_s:
           kind: contract
           path: contracts/temporal/pools.yaml
           key: pools.simulate.heartbeat_s
-        backoff_s:
-          kind: estimate
-          value: 10
-          source: first infrastructure backoff of the retry policy, in no contract key; the first measured run replaces
-            it
         pod_restart_s:
           kind: estimate
           value: 45
