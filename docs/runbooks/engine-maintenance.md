@@ -10,15 +10,17 @@ Do one outage at a time, and confirm recovery before the next.
 ## The two lengths
 
 The pool workers heartbeat to Temporal, and the heartbeat timeout is 60 s (`heartbeat_s` of [pools.yaml](../../contracts/temporal/pools.yaml)).
-Whether a running task is disturbed depends on whether the outage outlasts it.
+Temporal keeps the heartbeats in the Temporal database, so an outage of either stops them, and whether a running task is disturbed depends on whether the outage outlasts the timeout.
+The heartbeats do not need the app database, so its outage leaves a running task running whatever its length.
 
 | Outage | What the platform does | Scenario |
 | --- | --- | --- |
-| shorter than 60 s (the scenarios use half of it) | nothing re-runs: heartbeats resume before they time out, and each job succeeds once | `engine_temporal_short`, `engine_appdb_short`, `engine_tempdb_short` |
-| longer than 60 s (the scenarios use twice it) | the attempts that missed their heartbeat time out and re-run as a new attempt each, outputs stay scoped to their attempt, and each job still succeeds once | `engine_temporal_long`, `engine_appdb_long`, `engine_tempdb_long` |
+| any engine, shorter than 60 s (the scenarios use half of it) | nothing re-runs: heartbeats resume before they time out, and each job succeeds once | `engine_temporal_short`, `engine_appdb_short`, `engine_tempdb_short` |
+| Temporal or the Temporal database, longer than 60 s (the scenarios use twice it) | the attempts that missed their heartbeat time out and re-run as a new attempt each, outputs stay scoped to their attempt, and each job still succeeds once | `engine_temporal_long`, `engine_tempdb_long` |
+| the app database, longer than 60 s (the scenario uses twice it) | nothing re-runs and no heartbeat times out: the running attempts keep heartbeating to Temporal, and each job succeeds once | `engine_appdb_long` |
 
-A planned outage that must not re-run tasks therefore stays under 60 s, or starts when no task is running.
-An outage over 60 s may raise `DsyHeartbeatTimeoutStorm` when many tasks time out together, see [alert response](alerts.md).
+A planned outage of Temporal or the Temporal database that must not re-run tasks therefore stays under 60 s, or starts when no task is running.
+Such an outage over 60 s may raise `DsyHeartbeatTimeoutStorm` when many tasks time out together, see [alert response](alerts.md).
 
 ## Take an engine down
 

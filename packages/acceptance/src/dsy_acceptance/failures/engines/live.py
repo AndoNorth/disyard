@@ -179,7 +179,7 @@ def perform(
         cluster.wait_for(
             State("the platform is ready", lambda: live.engine_ready(engine)), RESTORE_S
         )
-    sentences, as_expected = outage.observed(length, run)
+    sentences, as_expected = outage.observed(engine, length, run)
     if cluster.alert_cause:
         sentences.append(f"the alerts could not be read: {cluster.alert_cause}")
     record = records.build(

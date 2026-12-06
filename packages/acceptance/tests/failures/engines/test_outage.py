@@ -2,7 +2,8 @@
 
 Intent: issue #1020, E.1 acceptance: a long outage records a new attempt for the in-flight tasks and
 the job `succeeded` once, a short one records zero re-runs, and the lengths come from the heartbeat
-timeout of the contract.
+timeout of the contract. The scenario catalogue's `engine_appdb_long` entry narrows the long case:
+the heartbeats do not need the app database, so its long outage re-runs nothing.
 """
 
 import pytest
@@ -77,35 +78,47 @@ def perform(entry_id, platform):
     engine, length = outage.parse(entry_id)
     entry = ENTRIES[entry_id]
     run = run_outage(entry, platform, FakeCluster(), engine, length, 2, clock=Clock())
-    return entry, length, run
+    return entry, engine, length, run
 
 
 def test_a_long_outage_records_the_new_attempt_of_the_in_flight_task():
     platform = FakePlatform(rerun=True)
-    entry, length, run = perform("engine_temporal_long", platform)
+    entry, engine, length, run = perform("engine_temporal_long", platform)
     assert platform.scaled == [("temporal-frontend", 0), ("temporal-frontend", 1)]
     assert run.in_flight == ["job-0"] and run.reran == ["job-0"]
     assert all(outage.invariants(entry, run).values())
-    sentences, as_expected = outage.observed(length, run)
+    sentences, as_expected = outage.observed(engine, length, run)
     assert as_expected
     assert "1 of 1 in-flight simulate tasks ran again" in sentences[1]
 
 
 def test_a_short_outage_with_no_re_run_is_as_expected_and_a_re_run_is_not():
-    entry, length, quiet = perform("engine_appdb_short", FakePlatform(rerun=False))
-    assert outage.observed(length, quiet)[1]
-    _, _, disturbed = perform("engine_appdb_short", FakePlatform(rerun=True))
-    sentences, as_expected = outage.observed(length, disturbed)
+    _, engine, length, quiet = perform("engine_appdb_short", FakePlatform(rerun=False))
+    assert outage.observed(engine, length, quiet)[1]
+    _, engine, length, disturbed = perform("engine_appdb_short", FakePlatform(rerun=True))
+    sentences, as_expected = outage.observed(engine, length, disturbed)
     assert not as_expected and sentences[-1] == "expected nothing to re-run after the short outage"
 
 
 def test_a_long_outage_that_re_runs_nothing_is_not_as_expected():
-    _, length, run = perform("engine_tempdb_long", FakePlatform(rerun=False))
-    assert not outage.observed(length, run)[1]
+    _, engine, length, run = perform("engine_tempdb_long", FakePlatform(rerun=False))
+    assert not outage.observed(engine, length, run)[1]
+
+
+def test_a_long_app_database_outage_is_as_expected_only_when_nothing_re_runs():
+    platform = FakePlatform(rerun=False)
+    _, engine, length, quiet = perform("engine_appdb_long", platform)
+    assert platform.scaled == [("appdb", 0), ("appdb", 1)]
+    assert outage.observed(engine, length, quiet)[1]
+    # The run did not wait for a new attempt that this outage never starts.
+    assert quiet.missed is None
+    _, engine, length, disturbed = perform("engine_appdb_long", FakePlatform(rerun=True))
+    sentences, as_expected = outage.observed(engine, length, disturbed)
+    assert not as_expected and sentences[-1] == "expected nothing to re-run after the long outage"
 
 
 def test_a_job_completed_twice_breaks_the_doubled_invariant_only():
-    entry, _, run = perform("engine_temporal_long", FakePlatform(rerun=True, doubled=True))
+    entry, _, _, run = perform("engine_temporal_long", FakePlatform(rerun=True, doubled=True))
     assert outage.invariants(entry, run) == {
         "no_job_lost": True,
         "no_job_doubled": False,
@@ -115,7 +128,7 @@ def test_a_job_completed_twice_breaks_the_doubled_invariant_only():
 
 
 def test_a_result_under_an_earlier_attempt_breaks_the_per_attempt_invariant():
-    entry, _, run = perform("engine_temporal_long", FakePlatform(rerun=True, stale=True))
+    entry, _, _, run = perform("engine_temporal_long", FakePlatform(rerun=True, stale=True))
     assert outage.invariants(entry, run)["outputs_per_attempt"] is False
 
 
