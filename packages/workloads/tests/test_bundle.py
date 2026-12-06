@@ -52,3 +52,10 @@ def test_variants_differ_in_bytes_and_share_modules(tmp_path):
     modules = {compile_bundle.info(p).modules for p in (plain, a, other)}
     assert len(modules) == 1
     assert compile_bundle.info(plain).source_sha256 != compile_bundle.info(a).source_sha256
+
+
+def test_bundle_carries_declared_checkpoint_formats(tmp_path):
+    declared = bundle.write(tmp_path / "d", checkpoint_formats={"reads": [1], "writes": [1]})
+    with tarfile.open(declared) as tar:
+        assert tar.extractfile(bundle.FORMATS_FILE).read() == b'{"reads": [1], "writes": [1]}'
+    assert bundle.FORMATS_FILE not in bundle.files()

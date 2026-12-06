@@ -1,6 +1,7 @@
 """The build procedure: unpack, install the locked dependencies, componentize and check."""
 
 import hashlib
+import json
 import re
 import subprocess
 import sysconfig
@@ -13,8 +14,9 @@ from pathlib import Path
 import yaml
 from dsy_keys import compile_cache_key
 from dsy_runtime.contract import canonical
-from dsy_runtime.models import CONTRACT, BuildInfo
+from dsy_runtime.models import CONTRACT, BuildInfo, CheckpointFormats
 from dsy_runtime.pins import COMPONENTIZE_PY_VERSION, WIT_VERSION
+from pydantic import ValidationError
 
 from .bundle import LOCKFILE, Refused, unpack
 from .bundle import info as bundle_info
@@ -25,6 +27,9 @@ STUBBED = ()
 GUEST_PYTHON = "3.14.0"
 WORLD = f"dsy:task/task@{WIT_VERSION}"
 COMPONENT = "component.wasm"
+# The bundle-root file a module that checkpoints declares its formats in.
+FORMATS_FILE = "checkpoint-formats.json"
+FORMATS_REFUSED = "checkpoint-formats-invalid"
 BUILD_INFO = "build-info.json"
 CLASSES = yaml.safe_load((CONTRACT / "exit-classes.yaml").read_text())["pools"]["compile"]
 EXIT_CODES = {c["class"]: c["exit_code"] for c in CLASSES["classes"] if "exit_code" in c}
@@ -70,6 +75,7 @@ def build(
             unpack(bundle, src)
         except Refused as refused:
             raise CompileError("compile_failed", str(refused)) from refused
+        formats = _checkpoint_formats(src)
         timings["unpack"], clock = _lap(clock)
 
         _install(src, site, Path(work) / "requirements.txt", find_links, deadline)
@@ -108,11 +114,34 @@ def build(
             "imports": imports,
             "exports": exports,
             "timings_s": timings,
+            "checkpoint_formats": formats,
         }
     ).model_dump(mode="json", by_alias=True)
     build_info = out / BUILD_INFO
     build_info.write_text(canonical(document))
     return Built(component, build_info, cache_key)
+
+
+def _checkpoint_formats(src: Path) -> dict | None:
+    """The formats the bundle declares, None when it declares none. A module that writes a format
+    it cannot read could never resume from its own checkpoint, so that is refused here."""
+    declaration = src / FORMATS_FILE
+    if not declaration.is_file():
+        return None
+    try:
+        formats = CheckpointFormats.model_validate(json.loads(declaration.read_text()))
+    except (ValueError, ValidationError) as error:
+        raise CompileError("compile_failed", f"{FORMATS_REFUSED}: {_oneline(error)}") from error
+    unread = sorted(set(formats.writes) - set(formats.reads))
+    if unread:
+        raise CompileError(
+            "compile_failed", f"{FORMATS_REFUSED}: written formats {unread} are not read"
+        )
+    return formats.model_dump()
+
+
+def _oneline(error: Exception) -> str:
+    return " ".join(str(error).split())[:DETAIL_CHARS]
 
 
 def _install(src: Path, site: Path, requirements: Path, find_links, deadline) -> None:
