@@ -18,6 +18,7 @@ from dsy_artifactclient.client import ArtifactClient, RetryPolicy
 from dsy_artifactclient.errors import ArtifactNotFound, StoreUnavailable
 from dsy_artifactclient.keys import attempt_key, uri_of
 from dsy_events.models import AttemptReference, ProducerRef
+from dsy_runtime.checkpoint_models import CheckpointLine
 from dsy_runtime.checkpoint_parser import LineParser, Malformed
 from dsy_worker import activity
 from dsy_worker.checkpointing import Uploader, UploadFailed
@@ -147,6 +148,26 @@ def test_a_file_that_is_not_the_line_digest_is_a_malformed_line_and_is_never_sto
     ended = asyncio.run(up.commit(line, context))
     assert isinstance(ended, Malformed) and ended.classified().cls == "checkpoint_line_malformed"
     assert log == [] and context.checkpoint is None
+
+
+def test_the_key_segment_of_a_checkpoint_is_the_sequence_of_its_line_in_decimal(tmp_path):
+    """The workflow commits a checkpoint with the sequence it reads from the key segment, so the
+    segment is the guest's sequence and not a count of the uploads of this worker."""
+    log = []
+    body = b"state at the twelfth checkpoint"
+    (tmp_path / "checkpoint.bin").write_bytes(body)
+    line = CheckpointLine(
+        format_version=1,
+        path="checkpoint.bin",
+        progress=0.5,
+        sequence=12,
+        sha256=hashlib.sha256(body).hexdigest(),
+    )
+    context = Context(store=None, scratch=tmp_path, slot_memory_mib=384)
+    ended = asyncio.run(uploader(tmp_path, RecordingStore(log)).commit(line, context))
+    assert ended is None
+    assert log == [("put", "12", "data.bin"), ("put", "12", "checkpoint.json")]
+    assert context.checkpoint.uri.split("/")[-2:] == ["12", "checkpoint.json"]
 
 
 def test_a_failure_after_two_checkpoints_carries_the_second(tmp_path):
