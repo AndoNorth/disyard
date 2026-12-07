@@ -1159,7 +1159,7 @@ entries:
     preset: ci
     tier: T2
     obs: true
-    test: packages/acceptance/tests/e2e/test_negative_intake.py::test_malformed_and_unsupported_major_events_dead_letter
+    test: packages/acceptance/tests/failures/intake/test_poison.py::test_poison_message
   - id: poison_replay_terminal
     scenario: poison_intake_message
     issue: N.2

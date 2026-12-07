@@ -14,14 +14,20 @@ from collections import Counter
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
-from dsy_clusterkit import CONTROL, INFRA, kubectl, ready
+from dsy_broker.client import connect
+from dsy_broker.contract import topology
+from dsy_broker.models import Outcome
+from dsy_broker.suite import credentials
+from dsy_clusterkit import CONTROL, INFRA, kubectl, ready, state_dir
 from dsy_faults.docker import require_lock, require_started
 from dsy_faults.kube import KubeCluster
 from dsy_workflow.harness import echo_params
+from dsy_workflow.harness.cluster import make_deployed_current
 
-from ...clients import api, postgres, temporal
-from ...e2e import CONTEXT, DISPATCH, batch_key
+from ...clients import api, observability, postgres, temporal
+from ...e2e import CONTEXT, DISPATCH, TENANT, batch_key
 from ...e2e import intake as intake_logic
+from ...e2e.negatives import name_of
 from ...fixtures import bundles
 from ...smoke import forwarded
 
@@ -29,14 +35,16 @@ BROKER_SELECTOR = "app=rabbitmq"
 ADMISSION_SELECTOR = "app.kubernetes.io/name=admission"
 ADMISSION = "deployment/admission"
 CALL_S = 30.0
+OBS = "dsy-obs"
 QUEUE = re.compile(
     r'^rabbitmq_detailed_queue_messages_(ready|unacked)\{[^}]*queue="intake\.(?!dlq")'
 )
 
 
-def echo_document(client: api.Api, variant: str) -> dict:
-    """The echo template over the workload library bundle of `variant`."""
-    return api.template(client.upload_source(bundles.variant(variant)), echo_params())
+def echo_document(client: api.Api, variant: str, simulate: dict | None = None) -> dict:
+    """The echo template over the workload library bundle of `variant`, or the template whose
+    simulate task runs `simulate`."""
+    return api.template(client.upload_source(bundles.variant(variant)), simulate or echo_params())
 
 
 @dataclass
@@ -57,6 +65,13 @@ class Intake:
     def status(self, job_id: str) -> str:
         return self.client.status(job_id)["status"]
 
+    def report(self, job_id: str) -> dict:
+        return self.client.status(job_id)
+
+    def events(self, job_id: str) -> list:
+        with postgres.connect(self.appdb) as conn:
+            return postgres.events(conn, job_id)
+
     def published(self, ids: list[str]) -> dict[str, bool]:
         """Whether each row holds the receipt of a confirmed publish."""
         with postgres.connect(self.appdb) as conn:
@@ -72,6 +87,24 @@ class Intake:
             return await temporal.executions(await temporal.connect(self.temporal_at), ids)
 
         return asyncio.run(count())
+
+    def accepted_event(self, job_id: str) -> tuple[bytes, str]:
+        """The stored `job.accepted` event of the job, which is the canonical bytes that went to
+        the intake queue, and the priority class of its queue."""
+        with postgres.connect(self.appdb) as conn:
+            row = postgres.job(conn, job_id)
+            stored = [e for e in postgres.events(conn, job_id) if name_of(e.type) == "job.accepted"]
+        return stored[0].body.encode(), row.priority_class
+
+    def accepted_since(self, moment_s: float) -> list[str]:
+        """The jobs of the e2e tenant accepted at or after the Unix time."""
+        with postgres.connect(self.appdb) as conn:
+            rows = conn.execute(
+                "SELECT job_id::text FROM accepted_job "
+                "WHERE tenant = %s AND created_at >= to_timestamp(%s)",
+                (TENANT, moment_s),
+            ).fetchall()
+        return [row[0] for row in rows]
 
     def started(self, ids: list[str]) -> int:
         """How many of the jobs have a workflow, read by workflow id so that the search index
@@ -89,14 +122,60 @@ class Intake:
         return asyncio.run(count())
 
 
+async def _current_build(address: str) -> None:
+    await make_deployed_current(await temporal.connect(address), CONTEXT)
+
+
 @contextlib.contextmanager
-def intake(client: api.Api, variant: str) -> Iterator[Intake]:
-    document = echo_document(client, variant)
+def intake(client: api.Api, variant: str, simulate: dict | None = None) -> Iterator[Intake]:
+    document = echo_document(client, variant, simulate)
     with (
         forwarded(INFRA, "pod/appdb-0", 5432) as appdb,
         forwarded(INFRA, "svc/temporal-frontend", 7233) as at,
     ):
+        # A first deploy has no current build, and a job then goes to no worker.
+        asyncio.run(_current_build(at))
         yield Intake(client, document, appdb, at)
+
+
+def intake_queue(priority_class: str) -> str:
+    return (
+        topology()
+        .intake_queue.template.replace("<tenant>", TENANT)
+        .replace("<class>", priority_class)
+    )
+
+
+@contextlib.contextmanager
+def publisher() -> Iterator[Callable[[str, bytes], bool]]:
+    """Publishes a body on an intake queue as the dispatch API's own broker user does, through a
+    forward held for the block. The call says whether the broker accepted the body."""
+    with forwarded(INFRA, "svc/rabbitmq", 5672) as address:
+        connection = connect(address, credentials(state_dir() / "rabbitmq")["dispatch"])
+        try:
+            yield lambda queue, body: connection.publish(queue, body) is Outcome.ACCEPTED
+        finally:
+            connection.close()
+
+
+@contextlib.contextmanager
+def broker_address() -> Iterator[str]:
+    with forwarded(INFRA, "svc/rabbitmq", 5672) as address:
+        yield address
+
+
+@contextlib.contextmanager
+def alert_reader() -> Iterator[Callable[[str], bool]]:
+    """Whether the dead-letter alert of admission is firing for a reason, read from Prometheus
+    through a forward held for the block."""
+    with forwarded(OBS, "svc/prometheus", 9090) as address:
+
+        def firing(reason: str) -> bool:
+            labels = f'alertname="DsyAdmissionDeadLettered",alertstate="firing",reason="{reason}"'
+            expr = f"ALERTS{{{labels}}}"
+            return bool(observability.prom(f"http://{address}", expr))
+
+        yield firing
 
 
 def pods(namespace: str, selector: str) -> list[dict]:
