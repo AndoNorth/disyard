@@ -9,7 +9,9 @@ import contextlib
 import json
 import re
 import subprocess
+import time
 import urllib.request
+import uuid
 from collections import Counter
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -21,6 +23,7 @@ from dsy_broker.suite import credentials
 from dsy_clusterkit import CONTROL, INFRA, kubectl, ready, state_dir
 from dsy_faults.docker import require_lock, require_started
 from dsy_faults.kube import KubeCluster
+from dsy_keys import job_id as job_id_of
 from dsy_workflow.harness import echo_params
 from dsy_workflow.harness.cluster import make_deployed_current
 
@@ -30,6 +33,7 @@ from ...e2e import intake as intake_logic
 from ...e2e.negatives import name_of
 from ...fixtures import bundles
 from ...smoke import forwarded
+from .crash import Call
 
 BROKER_SELECTOR = "app=rabbitmq"
 ADMISSION_SELECTOR = "app.kubernetes.io/name=admission"
@@ -278,3 +282,196 @@ def drop_acks(cluster: KubeCluster) -> Callable[[], None]:
 
     run("-I")
     return lambda: run("-D")
+
+
+APPDB = "pod/appdb-0"
+HOLD_S = 120
+
+
+def psql(sql: str) -> str:
+    return kubectl(
+        CONTEXT,
+        f"--namespace={INFRA}",
+        "exec",
+        APPDB,
+        "--",
+        "psql",
+        "-U",
+        "postgres",
+        "-At",
+        "-c",
+        sql,
+    )
+
+
+class ReceiptHold:
+    """Locks the rows of a call's jobs in a transaction of the database's own superuser, so the
+    receipt the publisher writes for a message the broker already confirmed waits on the lock. The
+    rows must exist when `start` is called. The lock lets go on `release`, or after `HOLD_S`."""
+
+    def __init__(self, ids: list[str]):
+        self._ids = ids
+        self._holder: subprocess.Popen | None = None
+
+    def start(self) -> None:
+        listed = ",".join(f"'{i}'" for i in self._ids)
+        self._holder = subprocess.Popen(
+            [
+                "kubectl",
+                f"--context={CONTEXT}",
+                f"--namespace={INFRA}",
+                "exec",
+                APPDB,
+                "--",
+                "psql",
+                "-U",
+                "postgres",
+                "-At",
+                "-c",
+                f"BEGIN; SELECT count(*) FROM accepted_job WHERE job_id IN ({listed}) FOR UPDATE; "
+                f"SELECT pg_sleep({HOLD_S});",
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+
+    def waiting(self) -> bool:
+        """Whether a receipt is waiting on the lock."""
+        return (
+            int(
+                psql(
+                    "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' "
+                    "AND query ILIKE '%UPDATE%accepted_job%'"
+                )
+            )
+            > 0
+        )
+
+    def release(self) -> None:
+        if self._holder is None:
+            return
+        psql(
+            "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+            f"WHERE query LIKE '%pg_sleep({HOLD_S})%' AND pid <> pg_backend_pid()"
+        )
+        self._holder.terminate()
+        self._holder.wait()
+        self._holder = None
+
+
+DISPATCH_SELECTOR = "app.kubernetes.io/name=dispatch"
+LIVE_JOBS = "dsy_admission_live_jobs"
+GLOBAL_CAP = 'dsy_admission_cap_jobs{scope="global"}'
+
+
+@dataclass
+class Crashes:
+    """The call a crash window kills and the reads that say where it stood, on the e2e tenant over
+    one open connection to the database, so a read is quick enough to catch a short window."""
+
+    world: Intake
+    conn: object
+    prometheus: str
+    ids: list[str] | None = None
+    key: str = ""
+    call: Call | None = None
+    since: float = 0.0
+    lines: list[bytes] | None = None
+    hold: "ReceiptHold | None" = None
+
+    def send(self, count: int) -> list[str]:
+        """Starts a batch call of `count` jobs without waiting for it, and returns the ids the call
+        gives its jobs, which its key fixes before any of them is accepted."""
+        key = self.key = batch_key()
+        self.since = time.time()
+        self.ids = [job_id_of(TENANT, f"{key}/{n}") for n in range(count)]
+        self.lines = api.batch(key, self.world.document, count)
+        self.call = Call(self.world.client.url(DISPATCH, "batches"), self.lines, 600.0)
+        return self.ids
+
+    def resend(self, patience_s: float = 300.0) -> None:
+        """The whole call again, as a client does once its call broke, and again while the pod that
+        takes it is not yet answering or the call ends before every job is published."""
+        end = time.monotonic() + patience_s
+        while True:
+            call = Call(self.world.client.url(DISPATCH, "batches"), self.lines, 600.0)
+            call.join()
+            if self.published() == len(self.ids) or time.monotonic() > end:
+                return
+            time.sleep(2.0)
+
+    def _count(self, sql: str) -> int:
+        return self.conn.execute(sql, (self.ids,)).fetchone()[0]
+
+    def rows(self) -> int:
+        return self._count("SELECT count(*) FROM accepted_job WHERE job_id = ANY(%s::uuid[])")
+
+    def published(self) -> int:
+        return self._count(
+            "SELECT count(*) FROM accepted_job WHERE job_id = ANY(%s::uuid[])"
+            " AND published_at IS NOT NULL"
+        )
+
+    def links(self) -> int:
+        return self._count("SELECT count(*) FROM artifact_use WHERE job_id = ANY(%s::uuid[])")
+
+    def manifests(self) -> int:
+        """The manifests indexed since the call began, of which the call's own is the only one a
+        template of a name no earlier run used can add."""
+        return self.conn.execute(
+            "SELECT count(*) FROM artifact WHERE kind = 'manifest'"
+            " AND created_at >= to_timestamp(%s)",
+            (self.since,),
+        ).fetchone()[0]
+
+    def admitted_unstarted(self) -> int:
+        """The latest claimed jobs of the call whose workflow does not exist. Only the three rows
+        claimed last are asked of Temporal, since the one a claim has just moved is among them and
+        a read of every claimed job is slower than the window it looks for."""
+        claimed = [
+            row[0]
+            for row in self.conn.execute(
+                "SELECT job_id::text FROM accepted_job WHERE job_id = ANY(%s::uuid[])"
+                " AND status = 'admitted' ORDER BY updated_at DESC LIMIT 3",
+                (self.ids,),
+            ).fetchall()
+        ]
+        return len(claimed) - self.world.started(claimed) if claimed else 0
+
+    def granted_unapplied(self) -> int:
+        """The jobs of the call with a cancel recorded and not yet delivered to the workflow."""
+        return self._count(
+            "SELECT count(*) FROM accepted_job WHERE job_id = ANY(%s::uuid[])"
+            " AND requested_action = 'cancel' AND control_delivered_at IS NULL"
+        )
+
+    def delivered(self) -> int:
+        return self._count(
+            "SELECT count(*) FROM accepted_job WHERE job_id = ANY(%s::uuid[])"
+            " AND control_delivered_at IS NOT NULL"
+        )
+
+    def running(self) -> int:
+        return self._count(
+            "SELECT count(*) FROM accepted_job WHERE job_id = ANY(%s::uuid[])"
+            " AND status = 'running'"
+        )
+
+    def live(self) -> float:
+        return sum(float(i["value"][1]) for i in observability.prom(self.prometheus, LIVE_JOBS))
+
+    def cap(self) -> float:
+        return sum(float(i["value"][1]) for i in observability.prom(self.prometheus, GLOBAL_CAP))
+
+
+@contextlib.contextmanager
+def crashes(client: api.Api, scenario_id: str, simulate: dict | None = None) -> Iterator[Crashes]:
+    """A fresh template for the scenario, so its manifest is new to the cluster, with the reads of
+    `Crashes` open for the block."""
+    variant = f"n3-{scenario_id.removeprefix('crash_window_')}-{uuid.uuid4().hex[:8]}"
+    with (
+        intake(client, variant, simulate) as world,
+        postgres.connect(world.appdb) as conn,
+        forwarded(OBS, "svc/prometheus", 9090) as prometheus,
+    ):
+        yield Crashes(world, conn, f"http://{prometheus}")
