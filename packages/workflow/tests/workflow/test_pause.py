@@ -132,8 +132,8 @@ def test_drain_then_pause(temporal, rig, plan):
 
 
 def test_paused_costs_no_history(temporal, rig, plan):
-    """A paused job waits on `resume` without a timer: its history does not grow over a 60 s
-    pause, and the resume still wakes it."""
+    """A paused job waits on `resume` with timers a day or more out: its history does not grow
+    over a 60 s pause, and the resume still wakes it."""
 
     async def body():
         client = await connect(temporal)

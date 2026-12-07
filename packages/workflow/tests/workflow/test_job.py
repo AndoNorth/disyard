@@ -380,14 +380,35 @@ def test_pause_limit_follows_the_oldest_newest_checkpoint(temporal, rig, plan, d
             this.control.status = "resume-pending"
             await handle.signal(JobWorkflow.resume, ResumeSignal(control_seq=1, manifest=None))
             await paused_job(this, handle, resume_counter=1)
-            repaused = datetime.now(UTC)
-            return this, await handle.result(), repaused
+            return this, await handle.result()
 
-    this, status, repaused = asyncio.run(asyncio.wait_for(body(), LIMIT_S + 30 * day))
-    ended = datetime.now(UTC)
+    this, status = asyncio.run(asyncio.wait_for(body(), LIMIT_S + 30 * day))
+    times = job_times(this.control)
     [end] = [e for e in this.control.events.values() if type_name(e.type) == "job.failed"]
     assert (status, end.data["reason"]) == ("failed", "pause-expired")
-    assert (ended - repaused).total_seconds() == pytest.approx(7 * day, abs=2)
+    assert (times["job.failed"] - times["job.paused"]).total_seconds() == pytest.approx(
+        7 * day, abs=1
+    )
+
+
+def test_pause_limit_ends_a_job_whose_row_control_moved_to_resume_pending(temporal, rig, plan, day):
+    """Control moves the row to `resume-pending` when it accepts a resume, before the signal
+    reaches the job: a deadline that fires in between still ends the job `failed`."""
+
+    async def body():
+        client = await connect(temporal)
+        async with rig(client, {"simulate": pause_after_checkpoint()}) as this:
+            handle = await this.start(
+                sized(plan(ONE_CHECKPOINTED, retries=0, checkpoint=frozenset({"sim"})), day)
+            )
+            await paused_job(this, handle)
+            this.control.status = "resume-pending"
+            return this, await handle.result()
+
+    this, status = asyncio.run(asyncio.wait_for(body(), LIMIT_S + 5 * day))
+    [end] = [e for e in this.control.events.values() if type_name(e.type) == "job.failed"]
+    assert (status, end.data["reason"]) == ("failed", "pause-expired")
+    assert [move[:2] for move in this.control.moves][-1] == ("resume-pending", "failed")
 
 
 def test_pause_limit_cancelled_by_a_resume_at_half(temporal, rig, plan, day):

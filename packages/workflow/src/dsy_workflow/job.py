@@ -508,11 +508,11 @@ class JobWorkflow:
         default the workflow's own status, with them, and returns whether it did.
 
         A move that lost wrote none of the batch. A row already at the target was moved by an
-        earlier send of this batch. A row at a terminal status raises Ended. A cancel or terminate
-        of a paused job that control moved to `resume-pending` meanwhile is tried once more from
-        there. Any other loss is sent again with the backoff of `emit` until the row and the
-        workflow agree, and the job places nothing meanwhile, except that a resume gives way to a
-        cancel or terminate in force: it returns False and the job keeps its status.
+        earlier send of this batch. A row at a terminal status raises Ended. A cancel, terminate or
+        pause-limit failure of a paused job that control moved to `resume-pending` meanwhile is
+        tried once more from there. Any other loss is sent again with the backoff of `emit` until
+        the row and the workflow agree, and the job places nothing meanwhile, except that a resume
+        gives way to a cancel or terminate in force: it returns False and the job keeps its status.
         A typed error of `emit` is a defect of this build and fails the workflow task, which
         Temporal retries until a fixed build runs it.
         """
