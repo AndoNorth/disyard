@@ -13,9 +13,11 @@ from dsy_clusterkit import CONTROL, WORKERS
 from dsy_faults.bounds import REPO_ROOT, bound_s
 from dsy_faults.cluster import Observation, State
 from dsy_faults.errors import DeadlineExceeded
+from dsy_faults.scenario import Entry
 from dsy_workflow import versioning
 from dsy_workflow.harness import POOL_WORKERS
 from dsy_workflow.harness.cluster import Cluster as Harness
+from temporalio.service import RPCError
 
 from ...clients import temporal
 from .memory import kubectl
@@ -77,7 +79,13 @@ def one_ready_each(surfaces: Surfaces) -> State:
 
 def build_of(surfaces: Surfaces, job: Job) -> str:
     """The build the job is pinned to, read from the describe of its workflow."""
-    described = surfaces.loop.run_until_complete(temporal.describe(surfaces.workflows, job.job_id))
+    try:
+        described = surfaces.loop.run_until_complete(
+            temporal.describe(surfaces.workflows, job.job_id)
+        )
+    except RPCError:
+        # Admission has not started the workflow yet.
+        return ""
     info = described.raw_description.workflow_execution_info.versioning_info
     return info.deployment_version.build_id
 
@@ -90,14 +98,17 @@ def pinned_to(surfaces: Surfaces, job: Job, build: str) -> State:
     return State(f"the job runs on build {build}", probe)
 
 
-def all_running(surfaces: Surfaces, jobs: list[Job]) -> State:
-    states = [running(surfaces, job) for job in jobs]
+def open_with_one_running(surfaces: Surfaces, jobs: list[Job]) -> State:
+    """The first job's simulate task is running and no job has ended. The simulate pool has one
+    slot, so the others wait behind it, still open."""
+    first = running(surfaces, jobs[0])
 
     def probe() -> Observation:
-        seen = [state.probe() for state in states]
-        return Observation(all(s.satisfied for s in seen), "; ".join(s.detail for s in seen))
+        seen = first.probe()
+        done = [job.job_id for job in jobs if surfaces.ended(job)]
+        return Observation(seen.satisfied and not done, f"{seen.detail}; ended: {done or 'none'}")
 
-    return State("an attempt of each job's simulate task is running", probe)
+    return State("the jobs are open and one simulate task is running", probe)
 
 
 def new_build_id() -> str:
@@ -122,6 +133,12 @@ def put_back(surfaces: Surfaces, harness: Harness, old: str, new: str, out: Outc
     out.see(f"cleanup: build {old} is current again and build {new} is deleted, {seen.detail}")
 
 
+def declared(entry: Entry, out: Outcome) -> None:
+    """Keeps the invariants the entry declares: `settle` also answers outputs_per_attempt, which
+    these entries leave to the scenarios that exercise attempts."""
+    out.held = {name: ok for name, ok in out.held.items() if name in entry.invariants}
+
+
 def rollout_workflow_worker() -> None:
     """Deploys a new build of the workflow worker beside the current one, opens jobs, makes the new
     build current, submits one more job and reads which build each job ran on. The jobs opened
@@ -141,7 +158,8 @@ def rollout_workflow_worker() -> None:
         try:
             before = [surfaces.submit(HOLD_S, seed=n) for n in range(1, OPEN_JOBS + 1)]
             seen = surfaces.cluster.wait_for(
-                all_running(surfaces, before), schedule_to_start_s() + WAIT_FACTOR * value_s
+                open_with_one_running(surfaces, before),
+                schedule_to_start_s() + WAIT_FACTOR * value_s,
             )
             out.see(f"{len(before)} jobs open: {seen.detail}")
             injected = time.monotonic()
@@ -190,6 +208,7 @@ def rollout_workflow_worker() -> None:
                 put_back(surfaces, harness, old, new, out)
             except Exception as error:
                 out.failed.append(f"cleanup: the cluster was not put back: {error}")
+    declared(entry, out)
     finish(entry, out, began)
 
 
@@ -229,4 +248,5 @@ def rollout_pool_worker() -> None:
             f"{describe(surfaces.attempts(job))}",
         )
         out.see("cleanup: nothing to restore, the rolled deployments settled on their new pods")
+    declared(entry, out)
     finish(entry, out, began)
