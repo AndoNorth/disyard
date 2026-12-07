@@ -519,6 +519,7 @@ name = "dsy-characterize"
 version = "0.0.0"
 source = { editable = "packages/characterize" }
 dependencies = [
+    { name = "dsy-loadgen" },
     { name = "jsonschema" },
     { name = "pydantic" },
     { name = "pyyaml" },
@@ -526,6 +527,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "dsy-loadgen", editable = "packages/loadgen" },
     { name = "jsonschema" },
     { name = "pydantic" },
     { name = "pyyaml" },

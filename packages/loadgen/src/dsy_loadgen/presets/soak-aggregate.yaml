@@ -1,0 +1,18 @@
+# The batch that the aggregate-only job reads: 400 level 0 jobs, the quota of the steady tenant,
+# in one call, each writing a summary. `dsy-load aggregate <run> --tenant steady` then runs one
+# aggregate task over their results.
+schema: urn:dsy:schema:load:1.0
+name: soak-aggregate
+seed: 16104
+platform: soak
+tenants:
+  - {name: steady, shape: echo, job_class: short}
+shapes:
+  - name: echo
+    level: 0
+    chains: 1
+    aggregate: digest_list
+    bundle: {name: soak-aggregate, variants: 1}
+arrival: {kind: burst}
+jobs: 400
+verify: 0

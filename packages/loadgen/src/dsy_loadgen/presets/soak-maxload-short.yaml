@@ -1,0 +1,18 @@
+# The max-load window of the soak: holds the depth at accepted above the global cap of 1,000 of the
+# soak profile, so admission always has a backlog to release from, as max-load does for ci.
+schema: urn:dsy:schema:load:1.0
+name: soak-maxload-short
+seed: 16105
+platform: soak
+tenants:
+  - {name: acme, shape: one-minute, job_class: short}
+shapes:
+  - name: one-minute
+    level: 1
+    workload: cpu_burn
+    chains: 1
+    nominal_duration_s: 60
+    bundle: {name: soak-maxload, variants: 1}
+arrival: {kind: hold-depth, k: 1500, poll_s: 2, max_call: 1000}
+jobs: 100000
+verify: 0

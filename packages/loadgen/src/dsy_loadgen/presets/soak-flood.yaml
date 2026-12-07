@@ -1,0 +1,18 @@
+# The flooding tenant: a call of 1,000 level 0 jobs every hour, which fills its quota of 1,000 live
+# workflows at once so admission has to hold the rest back while the steady tenant keeps flowing.
+# 72 calls cover a 72 h run.
+schema: urn:dsy:schema:load:1.0
+name: soak-flood
+seed: 16102
+platform: soak
+tenants:
+  - {name: flood, priority_class: bulk, shape: echo, job_class: short}
+shapes:
+  - name: echo
+    level: 0
+    chains: 1
+    aggregate: digest_list
+    bundle: {name: soak-flood, variants: 1}
+arrival: {kind: steady, rate_per_s: 0.000277, entries_per_call: 1000, process: fixed}
+jobs: 72000
+verify: 0
