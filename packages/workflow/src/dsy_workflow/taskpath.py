@@ -88,12 +88,25 @@ INFRA_CAP_PATCH = "checkpoint-infra-cap"
 # task, and pauses the job with `checkpoint-lost` when the task then ends, which histories
 # recorded before it lack, so a corrupt checkpoint of those ends the task as it did.
 FALLBACK_PATCH = "checkpoint-fallback"
+# The marker of the pause reason on `job.paused`, the refusal of a resume whose module cannot read
+# the kept checkpoint, and the interrupted attempt that a pause cancel leaves, which histories
+# recorded before it lack, so a cancel of those withdraws the attempt as it did.
+PAUSE_PATCH = "checkpoint-pause-reason"
 # The class of a guest that ended its segment on the stop marker, which is no failure.
 STOPPED = "stopped"
+# The class of a resume whose checkpoint the worker found in a format the module cannot read,
+# before it started the guest.
+FORMAT_UNREADABLE = "checkpoint_format_unreadable"
 
 
 class Withdrawn(Exception):
     """An attempt that did not start because a manual pause is in force: it is no failure, and
+    the task runs after the resume."""
+
+
+class Interrupted(Exception):
+    """An attempt of a checkpointed task that a manual pause cancelled after it may have run,
+    with no final checkpoint handed over. The attempt keeps its number and the task its head, and
     the task runs after the resume."""
 
 
@@ -368,6 +381,13 @@ async def run(job, task, attempt: int, after: Next) -> TaskResult:
             halt(job)
             if hits:
                 raise CacheHit(hits[0]) from error
+            if (
+                job.stop == "pause"
+                and task.checkpoint
+                and job.budgets[task.id].checkpoint is not None
+                and workflow.patched(PAUSE_PATCH)
+            ):
+                raise Interrupted() from error
             raise Withdrawn() from error
         failure = _failure_of(error)
         if job.stop == "pause" and failure.failure == "schedule_to_start_timeout":
@@ -578,6 +598,11 @@ async def _path(job, task) -> None:
             job.attempts[task.id] = attempt - 1
             job.finish(task.id, "ready")
             return
+        except Interrupted:
+            await release_claim(job, task)
+            job.attempts[task.id] = attempt
+            job.finish(task.id, "ready")
+            return
         except CacheHit as hit:
             # The attempt keeps its number, since its worker may have started it.
             await _take(job, task, hit.answer)
@@ -721,6 +746,8 @@ async def _failed(job, task, failure: TaskFailed, attempt: int) -> Next | None:
         workflow.logger.warning("%s of %s ends the task: %s", failure.failure, task.id, defect)
         return await _end(job, task, events, failure.reason, "failed")
     job.budgets[task.id] = decision.budgets
+    if failure.failure == FORMAT_UNREADABLE and workflow.patched(PAUSE_PATCH):
+        job.refused.add(task.id)
     if decision.fallback:
         job.fallbacks.add(1, {"to": decision.fallback})
     if decision.kind == "end":

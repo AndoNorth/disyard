@@ -286,6 +286,30 @@ async def segments(rig: Rig) -> WorkflowHandle:
     return await rig.start(Plan.model_validate(document))
 
 
+async def format_refusal(rig: Rig) -> WorkflowHandle:
+    """A checkpointed task exhausts its guest budget and the job pauses; the worker refuses the
+    first resume for a checkpoint format its module cannot read and the job pauses again with its
+    reason; the next resume runs the task from the same checkpoint to success."""
+    scripts = (CHECKPOINTED, Fail("checkpoint_format_unreadable"), Succeed())
+    rig.scripts["simulate"] = lambda t: scripts[min(t.task_attempt, len(scripts)) - 1]
+    handle = await rig.start(plan(ONE, retries=0, checkpoint=frozenset({"sim"})))
+    await paused(handle)
+    for seq in (1, 2):
+        rig.control.status = "resume-pending"
+        await handle.signal(JobWorkflow.resume, ResumeSignal(control_seq=seq, manifest=None))
+        if seq == 1:
+            await until(lambda: refused(handle))
+    return handle
+
+
+async def refused(handle: WorkflowHandle) -> bool:
+    try:
+        status = await handle.query(JobWorkflow.status)
+    except Exception:  # noqa: BLE001 - a query before the plan loads is refused
+        return False
+    return status.last_refusal is not None
+
+
 RECORDINGS: dict[str, Callable[[Rig], Awaitable[WorkflowHandle]]] = {
     "plain": plain,
     "retry": retry,
@@ -296,11 +320,12 @@ RECORDINGS: dict[str, Callable[[Rig], Awaitable[WorkflowHandle]]] = {
     "cancel": cancel,
     "pause-resume": pause_resume,
     "segments": segments,
+    "format-refusal": format_refusal,
 }
 # The releases a behaviour is recorded for: the compiles of `compile-recheck` that miss together are
 # held by the claim from v3 on, so that behaviour no longer ends, and `compile-claim` is v3's own.
 THROUGH = {"compile-recheck": 2}
-SINCE = {"compile-claim": 3, "segments": 4}
+SINCE = {"compile-claim": 3, "segments": 4, "format-refusal": 4}
 ENDS = {
     "plain": "succeeded",
     "retry": "succeeded",
@@ -311,6 +336,7 @@ ENDS = {
     "cancel": "cancelled",
     "pause-resume": "succeeded",
     "segments": "succeeded",
+    "format-refusal": "succeeded",
 }
 
 

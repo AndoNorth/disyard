@@ -103,6 +103,25 @@ def test_lost_checkpoint_pauses_with_its_own_reason():
     assert outcome(p, states, lost=frozenset({"sim-f"})).pause_reason == "retries-exhausted"
 
 
+def test_each_pause_reason_has_its_case():
+    """The five reasons of `job.paused`, each from the state that gives it, and the order in which
+    they win when one job holds several."""
+    p = plan(CHAINS)
+    paused = ended(p, sim_p="paused")
+    waiting = settle(p, {t.id: "succeeded" if t.id == "build" else "pending" for t in p.tasks})
+    cases = {
+        "operator": outcome(p, waiting, stop="pause"),
+        "retries-exhausted": outcome(p, paused),
+        "resume-compile-failed": outcome(p, ended(p, build="paused")),
+        "checkpoint-format-unreadable": outcome(p, paused, refused=frozenset({"sim-p"})),
+        "checkpoint-lost": outcome(p, paused, lost=frozenset({"sim-p"})),
+    }
+    assert {reason: o.pause_reason for reason, o in cases.items()} == {r: r for r in cases}
+    both = outcome(p, paused, lost=frozenset({"sim-p"}), refused=frozenset({"sim-p"}))
+    assert both.pause_reason == "checkpoint-format-unreadable"
+    assert outcome(p, paused, refused=frozenset({"sim-f"})).pause_reason == "retries-exhausted"
+
+
 def test_drain_before_pause():
     p = plan(CHAINS)
     states = settle(p, initial(p) | {"build": "succeeded", "sim-p": "paused"})

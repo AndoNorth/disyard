@@ -2,9 +2,12 @@
 conformance test that the real ones pass.
 
 Every control activity takes one model and returns one value of the type that SIGNATURES pins,
-and raises only the ApplicationError types of `error_types()`.
+and raises only the ApplicationError types of `error_types()`. The one exception is the fake
+`emit`, which also refuses an event that breaks its schema as a non-retryable `SchemaInvalid`, so
+a test fails fast where the real one raises it from its store.
 """
 
+import asyncio
 import hashlib
 import inspect
 import json
@@ -17,7 +20,7 @@ from typing import Annotated, Any, Literal
 
 from dsy_artifactclient.keys import content_key, uri_of
 from dsy_artifactclient.models import IndexEntry
-from dsy_events import Event
+from dsy_events import Event, EventError, to_bytes
 from dsy_events.models import (
     UUID_PATTERN,
     ArtifactReference,
@@ -371,7 +374,24 @@ class FakeControl:
 
     @activity.defn(name="emit")
     async def emit(self, request: Emit) -> Emitted:
+        await self.check(request)
+        return self.write(request)
+
+    async def check(self, request: Emit) -> None:
+        """Refuses a batch with an event that breaks its schema, before the row moves, as the real
+        emit does inside its transaction, and no retry mends it. The first check compiles the
+        schemas, so it runs off the loop that serves the test's workers. A fake that swaps rows
+        around `write` awaits this before the swap, since `write` must not yield."""
         self._enter("emit")
+        for event in request.events:
+            try:
+                await asyncio.to_thread(to_bytes, event)
+            except EventError as error:
+                raise ApplicationError(
+                    str(error), type="SchemaInvalid", non_retryable=True
+                ) from error
+
+    def write(self, request: Emit) -> Emitted:
         if self.status is None:
             raise control_error("JobNotFound", f"no row for {request.job_id}")
         move = request.transition

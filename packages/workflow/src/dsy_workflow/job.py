@@ -102,6 +102,10 @@ class JobWorkflow:
     def __init__(self):
         self.job_status = "admitted"
         self.pause_reason: str | None = None
+        # The code of the last resume that the workflow refused, kept until a resume is accepted.
+        self.last_refusal: str | None = None
+        # The tasks that the worker refused to resume for a format their module cannot read.
+        self.refused: set[str] = set()
         self.resume_counter = 0
         self.control_seq = 0
         # The control request in force, the strongest one received.
@@ -228,7 +232,12 @@ class JobWorkflow:
             lost = frozenset(tid for tid, b in self.budgets.items() if b.fell_to_start)
             if (
                 end := outcome(
-                    self.plan, self.states, stop=self.stop, fail_reason=self.fail_reason, lost=lost
+                    self.plan,
+                    self.states,
+                    stop=self.stop,
+                    fail_reason=self.fail_reason,
+                    lost=lost,
+                    refused=frozenset(self.refused),
                 )
             ) is not None:
                 return end
@@ -280,6 +289,8 @@ class JobWorkflow:
                 await self.end(Outcome("paused", reason, None, (), self.states))
                 return False
             rerun = patched
+        self.refused.clear()
+        self.last_refusal = None
         self.states = resume(self.plan, self.states, rerun)
         for tid, state in self.states.items():
             if state not in DONE:
@@ -387,13 +398,19 @@ class JobWorkflow:
     async def end(self, result: Outcome) -> None:
         """Writes the job's end event and moves the row to its status."""
         data: dict[str, Any] = {}
+        # job.paused 1.0 has no properties, so a reason takes the 1.1 data schema.
+        minor = 0
         if result.status == "failed":
             data = {"reason": result.reason}
         elif result.status == "partial":
             data = {"skipped_tasks": list(result.skipped_tasks)}
-        await self.emit(self.job_event(f"job.{result.status}", data), move=result.status)
+        elif result.status == "paused" and workflow.patched(taskpath.PAUSE_PATCH):
+            data, minor = {"reason": result.pause_reason}, 1
+        await self.emit(self.job_event(f"job.{result.status}", data, minor), move=result.status)
         self.record_end(result.status)
         self.pause_reason = result.pause_reason
+        if result.pause_reason == "checkpoint-format-unreadable":
+            self.last_refusal = "CHECKPOINT_FORMAT_UNREADABLE"
         if self.plan is not None:
             self.states = result.states
 
@@ -414,9 +431,11 @@ class JobWorkflow:
             extra={"job_id": self.job_id},
         )
 
-    def job_event(self, name: str, data: dict) -> Event:
+    def job_event(self, name: str, data: dict, minor: int = 0) -> Event:
         # A resume starts the job's events over under its own sequence.
-        return self.identity.event(name, workflow.now(), data, sequence=self.resume_counter)
+        return self.identity.event(
+            name, workflow.now(), data, sequence=self.resume_counter, minor=minor
+        )
 
     def task_event(
         self,
@@ -489,6 +508,7 @@ class JobWorkflow:
         return StatusQuery(
             job_status=self.job_status,
             pause_reason=self.pause_reason,
+            last_refusal=self.last_refusal,
             resume_counter=self.resume_counter,
             control_seq=self.control_seq,
             tasks=[

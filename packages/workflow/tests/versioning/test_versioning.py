@@ -68,8 +68,9 @@ class Rows(FakeControl):
 
     @activity.defn(name="emit")
     async def emit(self, request: Emit) -> Emitted:
+        await self.check(request)
         self.status = self.rows[request.job_id]
-        emitted = await FakeControl.emit(self, request)
+        emitted = self.write(request)
         self.rows[request.job_id] = self.status
         return emitted
 

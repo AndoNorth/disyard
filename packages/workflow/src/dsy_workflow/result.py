@@ -52,22 +52,24 @@ def outcome(
     stop: Stop | None = None,
     fail_reason: str | None = None,
     lost: frozenset[str] = frozenset(),
+    refused: frozenset[str] = frozenset(),
 ) -> Outcome | None:
     """How the job stops, from settled states, or None while it must wait.
 
     A job whose every task is done succeeds, whatever the request in force.
     `stop` is the control request in force, and `fail_reason` ends the job failed once nothing
     runs, as the history budget does.
-    `lost` are the tasks that ran from their start after their checkpoints proved corrupt.
+    `lost` are the tasks that ran from their start after their checkpoints proved corrupt, and
+    `refused` the tasks whose checkpoint the module of their resume cannot read.
     Terminate stops at once and cancel once nothing runs, and both, like a failure, cancel every
     task that would still run, paused tasks included.
     A manual pause waits for its running tasks and then pauses with reason `operator`, even when a
     task also exhausted a budget, because a task that the pause interrupted is paused as well.
     Otherwise the job stops when nothing runs or is ready: it pauses when a task paused, with
-    `resume-compile-failed` when one of them is a compile, `checkpoint-lost` when one of them
-    lost its checkpoints, succeeds when every task is done, ends
-    `partial` when an aggregate with `allow_partial` ran over an input that is not done, and fails
-    otherwise.
+    `resume-compile-failed` when one of them is a compile, `checkpoint-format-unreadable` when
+    one of them was refused, `checkpoint-lost` when one of them lost its checkpoints, succeeds
+    when every task is done, ends `partial` when an aggregate with `allow_partial` ran over an
+    input that is not done, and fails otherwise.
     The states of the outcome are in ascending task id, the order of the status query.
     """
     states = dict(sorted(states.items()))
@@ -89,6 +91,8 @@ def outcome(
         compile_failed = any(t.type == "compile" for t in paused)
         if compile_failed:
             reason = "resume-compile-failed"
+        elif refused & {t.id for t in paused}:
+            reason = "checkpoint-format-unreadable"
         elif lost & {t.id for t in paused}:
             reason = "checkpoint-lost"
         else:
