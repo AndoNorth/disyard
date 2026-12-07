@@ -13,6 +13,7 @@ import pytest
 from dsy_loadgen.ledger import LedgerWriter, RunDir, read
 from dsy_loadgen.models import Observers
 from dsy_loadgen.observe import Annotator, PrometheusSource, RunObserver, Unavailable
+from dsy_loadgen.reconcile import SystemClock
 
 RUN = {"run_id": "r1", "points": ["p1"]}
 LAST_ENTRY = 1_000.0
@@ -235,8 +236,15 @@ def test_the_live_stack_reads_back_the_annotations(tmp_path):
     credential = (state_dir() / "grafana.credential").read_text().strip()
     stamp = datetime.now(UTC).strftime("%H%M%S")
     run = {"run_id": f"k2-{stamp}", "points": ["p1"]}
+    # Grafana lists annotations newest first, so one stamped at the fake clock's 1970 time falls
+    # outside the newest 20 once a real run has annotated the stack.
     watcher, _, warnings, _ = observer(
-        tmp_path, unreachable(), Annotator(), p={"mode": "off"}, g={"mode": "auto"}
+        tmp_path,
+        unreachable(),
+        Annotator(),
+        clock=SystemClock(),
+        p={"mode": "off"},
+        g={"mode": "auto"},
     )
     watcher.before_run(run)
     watcher.after_run(run)
