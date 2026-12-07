@@ -246,16 +246,18 @@ def test_a_formula_may_only_add_subtract_multiply_and_divide(formula):
     assert raised.value.code == "bad-formula"
 
 
-def test_the_wrapped_end_to_end_test_exists():
-    wrapped = [e.test for e in load_catalogue().entries if "/tests/e2e/" in e.test]
-    assert wrapped == [
-        "packages/acceptance/tests/e2e/test_negative_intake.py::test_malformed_and_unsupported_major_events_dead_letter",
-    ]
-    for node in wrapped:
-        file, name = node.split("::")
+def test_no_entry_runs_an_end_to_end_test_unrecorded_and_a_built_test_holds_its_function():
+    """An end to end test carries no `failure` marker, so the runner would deselect it and find no
+    record: an entry names a test under `tests/failures/`, which wraps the end to end test. A lane
+    that has not built its file yet is not read."""
+    for entry in load_catalogue().entries:
+        file, name = entry.test.split("::")
+        assert "/tests/e2e/" not in file, entry.id
+        if not (ROOT / file).exists():
+            continue
         functions = {
             n.name
             for n in ast.walk(ast.parse((ROOT / file).read_text()))
             if isinstance(n, ast.FunctionDef)
         }
-        assert name in functions
+        assert name in functions, entry.id
