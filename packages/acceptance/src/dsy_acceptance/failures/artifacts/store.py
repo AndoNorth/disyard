@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from dsy_clusterkit import INFRA, store_credentials
 from dsy_faults.bounds import REPO_ROOT
-from dsy_storecheck.s3 import client
+from dsy_storecheck.s3 import client, outcome
 
 from ...smoke import forwarded
 
@@ -92,3 +92,25 @@ def holds_its_key(uri: str, role: str) -> bool:
         s3 = client(f"http://{address}", store_credentials()[role])
         body = s3.get_object(Bucket=bucket, Key=key)["Body"].read()
     return hashlib.sha256(body).hexdigest() == key.rsplit("/", 1)[-1]
+
+
+def write_outcome(uri: str, role: str, body: bytes) -> str:
+    """Whether a put of the object signed as `role` is `allowed`, `refused` or an `error:<code>`."""
+    bucket, key = split(uri)
+    with forwarded(INFRA, "svc/objectstore", 8333) as address:
+        s3 = client(f"http://{address}", store_credentials()[role])
+        return outcome(lambda: s3.put_object(Bucket=bucket, Key=key, Body=body))
+
+
+def exists(uri: str, role: str) -> bool:
+    bucket, key = split(uri)
+    with forwarded(INFRA, "svc/objectstore", 8333) as address:
+        s3 = client(f"http://{address}", store_credentials()[role])
+        listed = s3.list_objects_v2(Bucket=bucket, Prefix=key).get("Contents", [])
+    return any(item["Key"] == key for item in listed)
+
+
+def delete(uri: str, role: str) -> None:
+    bucket, key = split(uri)
+    with forwarded(INFRA, "svc/objectstore", 8333) as address:
+        client(f"http://{address}", store_credentials()[role]).delete_object(Bucket=bucket, Key=key)
