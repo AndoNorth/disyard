@@ -75,3 +75,43 @@ def until_result(client: api.Api, job_id: str, task: str, timeout_s: float) -> d
         return found[-1] if found else None
 
     return wait(listed, timeout_s, f"the result of {task} in the status of {job_id}")
+
+
+def submit_batch(client: api.Api, document: dict, count: int, batch_key: str) -> list[str]:
+    """The ids of the jobs of one batch of `count` jobs of a template, all submitted together."""
+    lines = api.batch(batch_key, document, count)
+    answers = api.stream(client.url(client.dispatch, "batches"), lines, 300)
+    accepted = [a["job_id"] for a in answers if a.get("outcome") == "accepted"]
+    if len(accepted) != count:
+        raise api.Failed(f"{len(accepted)} of {count} jobs were accepted: {answers[:3]}")
+    return accepted
+
+
+def until_all_terminal(client: api.Api, job_ids: Sequence[str], timeout_s: float) -> dict[str, str]:
+    """The status of every job once all are terminal, by job id."""
+    states: dict[str, str] = {}
+
+    def ended() -> dict[str, str] | None:
+        for job_id in job_ids:
+            if states.get(job_id) not in TERMINAL:
+                states[job_id] = client.status(job_id)["status"]
+        return states if all(s in TERMINAL for s in states.values()) else None
+
+    return wait(ended, timeout_s, f"{len(job_ids)} jobs to end")
+
+
+def until_gone(listing: Callable[[], Sequence], timeout_s: float, what: str) -> None:
+    """Blocks until the listing is empty."""
+    wait(lambda: not listing(), timeout_s, f"{what} to be gone")
+
+
+def until_task_state(client: api.Api, job_id: str, task: str, state: str, timeout_s: float) -> None:
+    """Blocks until the workflow reports the task in `state`. The status reads the workflow, which
+    leads the event rows by seconds, so an injection that must land inside a short attempt waits
+    on this and not on an event."""
+
+    def reached() -> bool:
+        detail = client.status(job_id).get("detail") or {}
+        return any(t["id"] == task and t["state"] == state for t in detail.get("tasks", []))
+
+    wait(reached, timeout_s, f"{task} of {job_id} to be {state}", every_s=0.25)

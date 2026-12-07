@@ -1,4 +1,4 @@
-"""A.1: the object store taken away under a running job, and an input object damaged before a
+"""The object store taken away under a running job, and an input object damaged before a
 task reads it. Each test writes one record of the catalogue; `just failures -k store_` runs both."""
 
 import time
