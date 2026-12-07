@@ -52,13 +52,20 @@ INTAKE_QUEUE = "intake.acme.standard"
 # A scenario that takes longer than its bound is flagged `over` in the record, so the waits hold
 # four bounds before they give up.
 PATIENCE = 4
-ENDED_S = 900.0
+ENDED_S = 2700.0
 # Above the 300 s of the repository, because the jobs of a scenario end inside it.
 TIMEOUT_S = 3600
 # Two chunks of the submit call, so the call is still running when the state of a window of its
 # first chunk is seen.
 CALL_JOBS = 1050
 OBSERVE_S = 120.0
+
+
+def once(call):
+    """The call that runs `call` the first time only, for a rule removed both on the way and in
+    the cleanup."""
+    pending = [call]
+    return lambda: pending and pending.pop()()
 
 
 def finish(run: Run, verdict: crash.Verdict) -> None:
@@ -74,21 +81,35 @@ def kill_dispatch(cluster, gone: set[str]):
     return lambda: gone.update(wiring.delete(cluster, wiring.DISPATCH_SELECTOR))
 
 
-def dispatch_window(client, cluster, scenario_id: str, state):
+def dispatch_window(client, cluster, scenario_id: str, state, hold=None):
     run = Run.begin(scenario_id)
     window = crash.WINDOWS[scenario_id]
     limit = bound_s(run.entry)[0] * PATIENCE
     gone: set[str] = set()
     ready = wiring.replacement_ready(CONTROL, wiring.DISPATCH_SELECTOR, gone)
     with wiring.crashes(client, scenario_id) as seen:
+
+        def begin() -> list[str]:
+            ids = seen.send(CALL_JOBS)
+            if hold:
+                seen.hold = wiring.ReceiptHold(ids)
+                crash.poll(lambda: seen.rows() > 0, 60.0, "rows of the call", 0.02)
+                seen.hold.start()
+            return ids
+
+        def recover() -> None:
+            if hold:
+                seen.hold.release()
+            seen.resend()
+
         verdict = crash.crash_window(
             run,
             window,
-            begin=lambda: seen.send(CALL_JOBS),
+            begin=begin,
             observed=lambda: state(seen),
             kill=kill_dispatch(cluster, gone),
             ready=lambda: ready(),
-            recover=seen.resend,
+            recover=recover,
             restored=lambda: seen.published() == CALL_JOBS,
             status=seen.world.status,
             workflows=seen.world.workflows,
@@ -159,13 +180,13 @@ def test_crash_window_answer(client, cluster):
 
 @pytest.mark.timeout(TIMEOUT_S)
 def test_crash_window_publish(client, cluster):
-    def publishing(s) -> str | None:
-        if s.rows() == 0 or s.published() > 0:
-            return None
-        held = wiring.queue_held()
-        return when(held > 0, f"the broker held {held} messages and no row held a receipt")
+    """The rows are locked once they exist, so the receipt of a message the broker confirmed waits
+    on the lock: the window of a few milliseconds is held until the pod is deleted."""
 
-    dispatch_window(client, cluster, "crash_window_publish", publishing)
+    def publishing(s) -> str | None:
+        return when(s.hold.waiting(), "a receipt waited for its row after the broker confirmed")
+
+    dispatch_window(client, cluster, "crash_window_publish", publishing, hold=True)
 
 
 @pytest.mark.timeout(TIMEOUT_S)
@@ -199,7 +220,7 @@ def admission_window(client, cluster, scenario_id: str, *, drop_acks: bool):
 
         def begin() -> list[str]:
             hold()
-            ids = seen.send(40)
+            ids = seen.send(200)
             seen.call.join()
             wiring.scale_admission(replicas)
             if drop_acks:
@@ -210,7 +231,7 @@ def admission_window(client, cluster, scenario_id: str, *, drop_acks: bool):
                     0.2,
                 )
                 marked.append(seen.world.started(ids))
-                lift.append(wiring.drop_acks(cluster)())
+                lift.append(once(wiring.drop_acks(cluster)))
             return ids
 
         def observed() -> str | None:

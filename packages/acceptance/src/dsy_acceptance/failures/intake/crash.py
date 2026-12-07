@@ -198,11 +198,19 @@ def settle_to(
     """Waits for every job to end, then answers whether none is lost (each ended `expect`) and none
     is doubled (one workflow each, no id twice). Returns them with the sentences that say what was
     read."""
+
+    def ended(job_id: str) -> str | None:
+        # A busy cluster resets a connection now and then: the read is taken again.
+        try:
+            state = status(job_id)
+        except OSError:
+            return None
+        return state if state in TERMINAL else None
+
+    end = time.monotonic() + ended_s
     final = {
         job_id: poll(
-            lambda j=job_id: status(j) if status(j) in TERMINAL else None,
-            ended_s,
-            f"end of job {job_id}",
+            lambda j=job_id: ended(j), max(end - time.monotonic(), 0.0), f"end of job {job_id}"
         )
         for job_id in ids
     }
