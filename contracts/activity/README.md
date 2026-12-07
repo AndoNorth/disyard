@@ -1,7 +1,7 @@
 # Activity contract
 
 Owner epic: #6 (workflow engine on Temporal).
-Version: 4, in [VERSION](VERSION).
+Version: 5, in [VERSION](VERSION).
 The [Consumers](#consumers) section names who reads each part.
 
 The workflow runs each task as one activity, `run_task`, on the queue of its pool.
@@ -31,6 +31,7 @@ A payload holds references and never bytes.
 | `segment_s` | integer or null | at least 1, set with `checkpoint_interval_s` on a checkpointed simulate task and null otherwise | the run time after which the worker ends the segment and the workflow starts the next |
 | `checkpoint_interval_s` | integer or null | at least 1 and at most `segment_s`, null with `segment_s` | the real seconds between two checkpoints, which the worker writes as `checkpoint.interval_s` of `/in/input.json` |
 | `cache_key` | string or null | 64 lower-case hex digits on a compile task with a key, null otherwise | `dsy_keys.compile_cache_key` |
+| `build_info` | object or null | a `build-info` reference, set on a task whose request carries `resume_checkpoint` and null otherwise | the compile's build-info, whose `checkpoint_formats.reads` the worker checks the checkpoint's `format_version` against before the guest starts; a build-info without `checkpoint_formats` reads no format |
 
 `request.data.inputs` holds no reference for compile, exactly one `component` for simulate, and exactly one `index` for aggregate (the index the workflow builds, or the submitter's `params.index`), and the worker reads the index from `inputs`.
 The worker's producer is `ProducerRef(job=request.jobid, task=request.taskid, attempt=attempt_identity(task_attempt, resume_counter))`.
@@ -147,7 +148,7 @@ The guest's own run timeout (`timeout`, `compile_timeout`, `aggregate_timeout`) 
 | #10 Kubernetes workers | the task input, the task result, the failure details, the heartbeat details and the classes a worker reports |
 | #13 observability | the classes and budgets, as labels of the workflow's retry metrics |
 | #15 failure scenarios | the table, to name the failure each scenario provokes |
-| #18 checkpoint and resume | the checkpoint references in the heartbeat and failure details, `previous-checkpoint`, the `segment_s` and `checkpoint_interval_s` of the task input, and the classes `stopped`, `checkpoint_upload_failed`, `checkpoint_line_malformed` and `checkpoint_format_unreadable` |
+| #18 checkpoint and resume | the checkpoint references in the heartbeat and failure details, `previous-checkpoint`, the `segment_s`, `checkpoint_interval_s` and `build_info` of the task input, and the classes `stopped`, `checkpoint_upload_failed`, `checkpoint_line_malformed` and `checkpoint_format_unreadable` |
 
 ## Loader
 
@@ -167,7 +168,7 @@ The first failing check wins, in this order.
 | `bad-request` | `check_task_request` refuses the request, or the request carries `attempt` |
 | `params-type-mismatch` | `params` is not the shape of the request's task type, a task that is not simulate carries a segment, or the interval of `params.checkpoint` differs from `checkpoint_interval_s` |
 | `cache-key-mismatch` | `cache_key` is set on a task that is not compile |
-| `inputs-mismatch` | the request inputs break the per-type rule of the task input |
+| `inputs-mismatch` | the request inputs break the per-type rule of the task input, or `build_info` is set on a request without `resume_checkpoint` |
 | `outputs-not-declared` | the output kinds are not the declared outputs of one task type, in order |
 | `duplicate-class` | the table lists a class twice |
 | `unknown-class` | a table row is in neither source file and is not a runner, Temporal or placement row, or a failure names a type the table lacks |

@@ -66,6 +66,48 @@
       "title": "BoundSummaryStatsParams",
       "type": "object"
     },
+    "BuildInfoReference": {
+      "additionalProperties": false,
+      "description": "The reference of a compile's build-info, narrowed as LogTailReference narrows its kind.",
+      "properties": {
+        "kind": {
+          "const": "build-info",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 255,
+          "minLength": 1,
+          "pattern": "^[^/]+$",
+          "title": "Name",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "size": {
+          "minimum": 0,
+          "title": "Size",
+          "type": "integer"
+        },
+        "uri": {
+          "pattern": "^s3://dsy-(sources|components|results|checkpoints)/.+$",
+          "title": "Uri",
+          "type": "string"
+        }
+      },
+      "required": [
+        "uri",
+        "sha256",
+        "size",
+        "name",
+        "kind"
+      ],
+      "title": "BuildInfoReference",
+      "type": "object"
+    },
     "CheckpointInput": {
       "additionalProperties": false,
       "description": "What a checkpointing guest learns from the worker, absent without checkpointing.",
@@ -424,6 +466,18 @@
       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
       "title": "Batch Id",
       "type": "string"
+    },
+    "build_info": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/BuildInfoReference"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The build-info of the component, set on a task whose request resumes from a checkpoint and null on any other task. The worker refuses a checkpoint whose format its checkpoint_formats.reads does not list."
     },
     "cache_key": {
       "anyOf": [

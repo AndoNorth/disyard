@@ -11,6 +11,7 @@ from dsy_events.models import (
     ArtifactReference,
     AttemptReference,
     CheckpointReference,
+    ContentReference,
     ManifestReference,
 )
 from dsy_jobdoc.models import (
@@ -66,6 +67,12 @@ class LogTailReference(AttemptReference):
     kind: Literal["log-tail"]
 
 
+class BuildInfoReference(ContentReference):
+    """The reference of a compile's build-info, narrowed as LogTailReference narrows its kind."""
+
+    kind: Literal["build-info"]
+
+
 class BoundSummaryStatsArgs(SummaryStatsArgs):
     blocks: list[StrictStr] | None = None
     columns: list[StrictStr] | None = None
@@ -103,6 +110,12 @@ class TaskInput(_Model):
     )
     checkpoint_interval_s: PositiveInt | None = Field(
         default=None, description="The real seconds between two checkpoints of the guest."
+    )
+    build_info: BuildInfoReference | None = Field(
+        default=None,
+        description="The build-info of the component, set on a task whose request resumes from a "
+        "checkpoint and null on any other task. The worker refuses a checkpoint whose format "
+        "its checkpoint_formats.reads does not list.",
     )
 
     @model_validator(mode="after")

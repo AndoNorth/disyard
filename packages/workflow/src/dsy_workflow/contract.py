@@ -162,6 +162,8 @@ def check_task_input(task: TaskInput) -> None:
         )
     if task.cache_key is not None and task_type != "compile":
         raise Refused("cache-key-mismatch", f"a {task_type} task carries a cache key")
+    if task.build_info is not None and typed.data.resume_checkpoint is None:
+        raise Refused("inputs-mismatch", "build_info is set on a request that resumes nothing")
     kinds = [reference.kind for reference in typed.data.inputs]
     if kinds != INPUT_KINDS[task_type]:
         raise Refused(
