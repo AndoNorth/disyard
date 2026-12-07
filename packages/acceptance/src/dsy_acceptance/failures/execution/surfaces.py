@@ -50,6 +50,16 @@ class Attempt:
         return self.worker.partition("@")[2] if self.worker else None
 
 
+@dataclass(frozen=True)
+class QueueWait:
+    """One scheduling of the simulate task's activity: the schedule-to-start timeout it was given,
+    whether a worker started it, and how its wait ended (a timeout type, or None while open)."""
+
+    schedule_to_start_s: float
+    started: bool
+    ended: str | None
+
+
 @dataclass
 class Job:
     job_id: str
@@ -86,6 +96,51 @@ class Surfaces:
         job = Job(job_id, key, row, row.tenant if row else TENANT)
         self.jobs.append(job)
         return job
+
+    def submit_task(self, simulate: dict, memory_mib: int | None = None, seed: int = 1) -> Job:
+        """Submits one job whose simulate task runs `simulate`, asking for `memory_mib` when given
+        instead of the template's own, and returns it once the API accepted it."""
+        source = self.api.upload_source(bundles.variant("failures-execution"))
+        document = api.template(source, simulate | {"seed": seed})
+        if memory_mib is not None:
+            document["tasks"]["sim"]["memory_mib"] = memory_mib
+        key = api.batch_key("failx")
+        job_id = self.api.submit_one(document, key)
+        row = postgres.job(self.conn, job_id)
+        job = Job(job_id, key, row, row.tenant if row else TENANT)
+        self.jobs.append(job)
+        return job
+
+    def sim_waits(self, job: Job) -> list[QueueWait]:
+        """Every scheduling of the simulate task's activity in the order Temporal recorded it."""
+        try:
+            history = self.loop.run_until_complete(temporal.history(self.workflows, job.job_id))
+        except RPCError:
+            # Admission has not started the workflow yet.
+            return []
+        scheduled: dict[int, float] = {}
+        started: set[int] = set()
+        ended: dict[int, str] = {}
+        for event in history:
+            if event.HasField("activity_task_scheduled_event_attributes"):
+                a = event.activity_task_scheduled_event_attributes
+                if a.activity_type.name != "run_task":
+                    continue
+                if json.loads(a.input.payloads[0].data)["request"]["taskid"] == SIM:
+                    scheduled[event.event_id] = (
+                        a.schedule_to_start_timeout.ToTimedelta().total_seconds()
+                    )
+            elif event.HasField("activity_task_started_event_attributes"):
+                started.add(event.activity_task_started_event_attributes.scheduled_event_id)
+            elif event.HasField("activity_task_timed_out_event_attributes"):
+                a = event.activity_task_timed_out_event_attributes
+                ended[a.scheduled_event_id] = TimeoutType.Name(
+                    a.failure.timeout_failure_info.timeout_type
+                )
+        return [
+            QueueWait(timeout, sid in started, ended.get(sid))
+            for sid, timeout in sorted(scheduled.items())
+        ]
 
     def submit_many(self, seconds: int, count: int) -> list[Job]:
         """Submits `count` jobs of one template in one batch, in index order, and returns the
