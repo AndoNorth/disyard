@@ -100,6 +100,9 @@ FALLBACK_PATCH = "checkpoint-fallback"
 # the kept checkpoint, and the interrupted attempt that a pause cancel leaves, which histories
 # recorded before it lack, so a cancel of those withdraws the attempt as it did.
 PAUSE_PATCH = "checkpoint-pause-reason"
+# The marker of the timers of a paused job, which histories recorded before them lack, so their
+# paused wait stays without a timer.
+PAUSE_LIMIT_PATCH = "pause-limit"
 # The class of a guest that ended its segment on the stop marker, which is no failure.
 STOPPED = "stopped"
 # The class of a resume whose checkpoint the worker found in a format the module cannot read,
@@ -846,6 +849,7 @@ async def _kept(job, task, checkpoint, attempt: int, events: list[Event]):
         # An unindexed checkpoint is not one the next attempt may start from.
         workflow.logger.warning("the checkpoint of %s is dropped: %s", task.id, refused.reason)
         return None
+    job.checkpoint_times[checkpoint.uri] = workflow.now()
     data = checkpoint_committed(checkpoint)
     events.append(job.task_event("task.checkpoint.committed", task.id, data, attempt=attempt))
     return checkpoint
