@@ -17,7 +17,7 @@ PATIENCE = 4
 ENDED_S = 600.0
 # Above the 300 s of the repository, because the jobs of a scenario end inside it.
 TIMEOUT_S = 1800
-TRAP = {"workload": "fault", "args": {"mode": "trap"}}
+TRAP = {"workload": "fault", "seed": 1, "args": {"mode": "trap"}}
 
 
 def finish(run: Run, verdict) -> None:

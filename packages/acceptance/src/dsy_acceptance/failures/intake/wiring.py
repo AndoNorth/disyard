@@ -22,6 +22,7 @@ from dsy_clusterkit import CONTROL, INFRA, kubectl, ready, state_dir
 from dsy_faults.docker import require_lock, require_started
 from dsy_faults.kube import KubeCluster
 from dsy_workflow.harness import echo_params
+from dsy_workflow.harness.cluster import make_deployed_current
 
 from ...clients import api, observability, postgres, temporal
 from ...e2e import CONTEXT, DISPATCH, TENANT, batch_key
@@ -121,6 +122,10 @@ class Intake:
         return asyncio.run(count())
 
 
+async def _current_build(address: str) -> None:
+    await make_deployed_current(await temporal.connect(address), CONTEXT)
+
+
 @contextlib.contextmanager
 def intake(client: api.Api, variant: str, simulate: dict | None = None) -> Iterator[Intake]:
     document = echo_document(client, variant, simulate)
@@ -128,6 +133,8 @@ def intake(client: api.Api, variant: str, simulate: dict | None = None) -> Itera
         forwarded(INFRA, "pod/appdb-0", 5432) as appdb,
         forwarded(INFRA, "svc/temporal-frontend", 7233) as at,
     ):
+        # A first deploy has no current build, and a job then goes to no worker.
+        asyncio.run(_current_build(at))
         yield Intake(client, document, appdb, at)
 
 
