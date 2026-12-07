@@ -1,8 +1,8 @@
 # Status contract
 
 Owner epic: #4 (job event envelope and state propagation).
-Version: 4
-Consumers: storage (#3), workflow (#6), admission (#8) and dispatch (#24).
+Version: 5
+Consumers: storage (#3), workflow (#6), admission (#8), dispatch (#24) and checkpoint and resume (#18).
 
 The job status is a stored value on the job row, and every status is set by one job lifecycle event type.
 The table is [status.yaml](status.yaml), validated by [status.schema.json](status.schema.json).
@@ -40,6 +40,7 @@ A type that sets different statuses for different emitters lists one entry per e
 `transitions` is the matrix of allowed moves of the row.
 A job that never started is paused, cancelled or terminated on the row alone, so the control stage emits `job.paused`, `job.cancelled` and `job.terminated` for it, and `job.resumed` when such a paused job is resumed.
 Those moves are marked `row_only`, and they include the pair `accepted` to `paused` and `resume-pending` to `accepted`.
+The workflow ends `failed` a job that stays paused past its pause limit, so `paused` moves to `failed`, and so does `resume-pending` when a resume is still waiting for admission.
 
 ## Loader
 

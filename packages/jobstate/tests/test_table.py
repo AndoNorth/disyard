@@ -203,7 +203,7 @@ def test_updated_at_moves_on_every_change(db):
 def test_transition_table_equals_the_contract(db):
     held = set(db.execute("SELECT from_status, to_status, row_only FROM job_transition").fetchall())
     expected = {(t["from"], t["to"], t.get("row_only", False)) for t in CONTRACT["transitions"]}
-    assert held == expected and len(held) == 22
+    assert held == expected and len(held) == len(CONTRACT["transitions"])
     terminal = {r[0] for r in db.execute("SELECT status FROM job_status WHERE terminal")}
     assert terminal == set(CONTRACT["terminal"])
 

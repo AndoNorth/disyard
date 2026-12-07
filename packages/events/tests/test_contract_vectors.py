@@ -103,6 +103,15 @@ def test_row_only_moves_include_the_pairs_of_a_job_that_never_started():
     assert {("accepted", "cancelled"), ("accepted", "terminated")} <= row_only
 
 
+def test_the_workflow_may_end_a_paused_or_resume_pending_job_failed():
+    moves = {
+        (m["from"], m["to"]): m.get("row_only", False)
+        for m in load("contracts/status/status.yaml")["transitions"]
+    }
+    assert moves[("paused", "failed")] is False
+    assert moves[("resume-pending", "failed")] is False
+
+
 def test_layout_matches_the_storage_epic_and_the_reference_schema():
     layout = load("contracts/artifact/layout.yaml")
     validate(layout, json.loads((ROOT / "contracts/artifact/layout.schema.json").read_text()))

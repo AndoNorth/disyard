@@ -382,7 +382,7 @@ def test_mark_published_keeps_the_first_receipt(conn, job):
 
 
 def test_status_vocabulary_is_the_contract_and_the_table(conn):
-    assert len(VOCABULARY.statuses) == 10 and len(VOCABULARY.transitions) == 22
+    assert len(VOCABULARY.statuses) == 10
     in_table = set(
         conn.execute("SELECT from_status, to_status, row_only FROM job_transition").fetchall()
     )
