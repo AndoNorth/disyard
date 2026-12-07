@@ -15,7 +15,7 @@ from dsy_stages.recording import type_name
 from dsy_temporal import event_data_converter
 from dsy_workflow import pauselimit
 from dsy_workflow.contract import naming
-from dsy_workflow.job import Identity, JobWorkflow, start_facts
+from dsy_workflow.job import TIME_FORMAT, Identity, JobWorkflow, start_facts
 from dsy_workflow.models import ResumeSignal
 from dsy_workflow.testing import Fail, FakeControl, Succeed, Zombie, connect
 from temporalio.api.enums.v1 import EventType
@@ -230,11 +230,7 @@ def test_emit_defect_fails_the_workflow_task(temporal, rig, plan, fan):
         async with rig(client, control=FakeControl(status=None)) as this:
             handle = await this.start(plan(fan))
             for _ in range(100):
-                history = [
-                    e.event_type
-                    async for e in handle.fetch_history_events()
-                    if e.event_type == EventType.EVENT_TYPE_TIMER_STARTED
-                ]
+                history = [e.event_type async for e in handle.fetch_history_events()]
                 if EventType.EVENT_TYPE_WORKFLOW_TASK_FAILED in history:
                     break
                 await asyncio.sleep(0.1)
@@ -265,7 +261,11 @@ def sized(plan, run_timeout_s: int, profile: str = "ci"):
 
 def job_times(control) -> dict[str, datetime]:
     """When the job events were written, by event type, the last of a repeated one."""
-    return {type_name(e.type): e.time for e in control.events.values() if e.taskid is None}
+    return {
+        type_name(e.type): datetime.strptime(e.time, TIME_FORMAT).replace(tzinfo=UTC)
+        for e in control.events.values()
+        if e.taskid is None
+    }
 
 
 def pause_after_checkpoint():
@@ -421,11 +421,7 @@ def test_pause_limit_cancelled_by_a_resume_at_half(temporal, rig, plan, day):
             await handle.signal(JobWorkflow.resume, ResumeSignal(control_seq=1, manifest=None))
             status = await handle.result()
             await asyncio.sleep(day)
-            return status, [
-                e.event_type
-                async for e in handle.fetch_history_events()
-                if e.event_type == EventType.EVENT_TYPE_TIMER_STARTED
-            ]
+            return status, [e.event_type async for e in handle.fetch_history_events()]
 
     status, kinds = asyncio.run(asyncio.wait_for(body(), LIMIT_S + 5 * day))
     assert status == "succeeded"
