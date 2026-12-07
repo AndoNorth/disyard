@@ -23,8 +23,14 @@ from dsy_workflow.testing.control import Commit, Emit, Emitted, LoadedPlan
 from temporalio import activity
 from temporalio.client import Client
 from temporalio.runtime import MetricBuffer, Runtime, TelemetryConfig
+from temporalio.worker.workflow_sandbox import SandboxedWorkflowRunner, SandboxRestrictions
 
 BUILD_ID = build_id()
+# The workflow reads the length of a day from the host's module, so a test that shortens it for the
+# pause limit reaches the workflow.
+SHORT_DAY = SandboxedWorkflowRunner(
+    restrictions=SandboxRestrictions.default.with_passthrough_modules("dsy_workflow.pauselimit")
+)
 
 from dsy_workflow.job import JobWorkflow  # noqa: E402
 from dsy_workflow.worker import workflow_worker  # noqa: E402
@@ -256,6 +262,7 @@ def _rig(
         this.placer,
         this.control.emit,
         interceptors=[tracing_interceptor()],
+        workflow_runner=SHORT_DAY,
     )
     control_side = control_worker(
         client, this.control, BUILD_ID, interceptors=[tracing_interceptor()]

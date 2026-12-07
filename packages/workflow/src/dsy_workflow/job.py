@@ -9,7 +9,7 @@ every job and task event through the one `emit` point, takes the control signals
 import asyncio
 from collections import Counter
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from temporalio import workflow
@@ -26,6 +26,7 @@ with workflow.unsafe.imports_passed_through():
     from dsy_jobpatch import patch_check
     from dsy_jobstate import status_vocabulary
 
+    from . import pauselimit
     from .activities.plan import limits
     from .budgets import Budgets, fresh, resumed
     from .contract import naming
@@ -106,6 +107,11 @@ class JobWorkflow:
         self.last_refusal: str | None = None
         # The tasks that the worker refused to resume for a format their module cannot read.
         self.refused: set[str] = set()
+        # When the workflow indexed each checkpoint it holds, by uri, which dates the object for the
+        # expiry of its bucket.
+        self.checkpoint_times: dict[str, datetime] = {}
+        # Whether the pause in force waits on timers, decided before its end event is written.
+        self.pause_timed = False
         self.resume_counter = 0
         self.control_seq = 0
         # The control request in force, the strongest one received.
@@ -158,6 +164,10 @@ class JobWorkflow:
             "Resumes that fell back from the newest checkpoint, by what they fell back to.",
         )
         self.jobs = meter.create_counter("dsy_workflow_jobs_total", JOBS_TOTAL_HELP)
+        self.half_limit = meter.create_counter(
+            "dsy_workflow_pause_half_limit_total",
+            "Paused jobs that reached half of the time the checkpoints are kept.",
+        )
 
     @workflow.run
     async def run(self, accepted: Event, params: JobParams) -> str:
@@ -198,12 +208,9 @@ class JobWorkflow:
             await self.emit(self.job_event("job.started", {}), move="running")
             await self.end(await self.drain())
             while self.job_status == "paused":
-                # A paused job waits for a resume or its end, without a timer, so the wait adds
-                # nothing to its history.
-                await workflow.wait_condition(
-                    lambda: self.stop in ENDING or self.resume_request is not None
-                )
-                if self.stop in ENDING:
+                if not await self.wait_paused():
+                    await self.end(outcome(self.plan, self.states, fail_reason=pauselimit.EXPIRED))
+                elif self.stop in ENDING:
                     await self.end(outcome(self.plan, self.states, stop=self.stop))
                 elif await self.run_again():
                     await self.end(await self.drain())
@@ -219,6 +226,37 @@ class JobWorkflow:
             if self.plan is not None:
                 self.states = outcome(self.plan, self.states, stop="terminate").states
         return self.job_status
+
+    async def wait_paused(self) -> bool:
+        """Waits for a resume or an end of a paused job, and returns False when its deadline came
+        first, counting the half of it on the way.
+
+        Histories recorded before the limit wait without a timer, so they keep that wait.
+        """
+
+        def ready() -> bool:
+            return self.stop in ENDING or self.resume_request is not None
+
+        if not self.pause_timed:
+            await workflow.wait_condition(ready)
+            return True
+        paused_at = workflow.now()
+        newest = {
+            tid: self.checkpoint_times[b.checkpoint.uri]
+            for tid, b in self.budgets.items()
+            if b.checkpoint is not None and b.checkpoint.uri in self.checkpoint_times
+        }
+        end = pauselimit.deadline(paused_at, pauselimit.limit_s(self.plan), self.states, newest)
+        try:
+            await workflow.wait_condition(ready, timeout=(end - paused_at) / 2)
+            return True
+        except TimeoutError:
+            self.half_limit.add(1)
+        try:
+            await workflow.wait_condition(ready, timeout=max(end - workflow.now(), timedelta(0)))
+            return True
+        except TimeoutError:
+            return False
 
     async def drain(self) -> Outcome:
         """Places each ready task and waits on the tasks in flight until the job stops, acting on
@@ -404,8 +442,12 @@ class JobWorkflow:
             data = {"reason": result.reason}
         elif result.status == "partial":
             data = {"skipped_tasks": list(result.skipped_tasks)}
-        elif result.status == "paused" and workflow.patched(taskpath.PAUSE_PATCH):
-            data, minor = {"reason": result.pause_reason}, 1
+        elif result.status == "paused":
+            # Both markers are read before the write below: a marker read after a local activity
+            # that resolves in the same workflow task has no command to match on replay.
+            if workflow.patched(taskpath.PAUSE_PATCH):
+                data, minor = {"reason": result.pause_reason}, 1
+            self.pause_timed = workflow.patched(taskpath.PAUSE_LIMIT_PATCH)
         await self.emit(self.job_event(f"job.{result.status}", data, minor), move=result.status)
         self.record_end(result.status)
         self.pause_reason = result.pause_reason
@@ -466,11 +508,11 @@ class JobWorkflow:
         default the workflow's own status, with them, and returns whether it did.
 
         A move that lost wrote none of the batch. A row already at the target was moved by an
-        earlier send of this batch. A row at a terminal status raises Ended. A cancel or terminate
-        of a paused job that control moved to `resume-pending` meanwhile is tried once more from
-        there. Any other loss is sent again with the backoff of `emit` until the row and the
-        workflow agree, and the job places nothing meanwhile, except that a resume gives way to a
-        cancel or terminate in force: it returns False and the job keeps its status.
+        earlier send of this batch. A row at a terminal status raises Ended. A cancel, terminate or
+        pause-limit failure of a paused job that control moved to `resume-pending` meanwhile is
+        tried once more from there. Any other loss is sent again with the backoff of `emit` until
+        the row and the workflow agree, and the job places nothing meanwhile, except that a resume
+        gives way to a cancel or terminate in force: it returns False and the job keeps its status.
         A typed error of `emit` is a defect of this build and fails the workflow task, which
         Temporal retries until a fixed build runs it.
         """
@@ -487,7 +529,8 @@ class JobWorkflow:
                 break
             if lost in status_vocabulary().terminal:
                 raise Ended(lost)
-            ending = move in ("cancelled", "terminated")
+            # A paused job only moves to failed at its pause deadline.
+            ending = move in ("cancelled", "terminated", "failed")
             if lost == "resume-pending" and expected == "paused" and ending:
                 expected = lost
                 continue

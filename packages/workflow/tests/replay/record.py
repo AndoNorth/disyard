@@ -25,7 +25,7 @@ from dsy_jobdoc.plan_models import Plan
 from dsy_keys import workflow_id
 from dsy_temporal import event_data_converter, tracing_interceptor
 from dsy_temporal.corpus import IDENTITY, build_label, workflow_type_of
-from dsy_workflow import versioning
+from dsy_workflow import pauselimit, versioning
 from dsy_workflow.contract import naming
 from dsy_workflow.job import JobWorkflow
 from dsy_workflow.models import ControlSignal, ResumeSignal
@@ -44,6 +44,7 @@ from dsy_workflow.testing import (
 from dsy_workflow.testing.control import LoadedPlan
 from dsy_workflow.worker import workflow_worker
 from temporalio.client import Client, WorkflowHandle
+from temporalio.worker.workflow_sandbox import SandboxedWorkflowRunner, SandboxRestrictions
 
 CORPUS = Path(__file__).resolve().parents[2] / "corpus"
 HASH = "a" * 64
@@ -85,6 +86,11 @@ PAIR = {
 TIMED_OUT = Fail("timeout")
 CHECKPOINTED = Fail("timeout", checkpoint=True)
 LIMIT_S = 180
+# The workflow reads the length of a day from the host's module, which a recording of the pause
+# limit shortens.
+SHORT_DAY = SandboxedWorkflowRunner(
+    restrictions=SandboxRestrictions.default.with_passthrough_modules("dsy_workflow.pauselimit")
+)
 
 
 def plan(
@@ -159,7 +165,9 @@ class Rig:
         self.control = FakeControl()
         self.scripts: dict[str, Callable] = {}
         self.workers = [
-            workflow_worker(client, build, StaticPlacer(), self.control.emit),
+            workflow_worker(
+                client, build, StaticPlacer(), self.control.emit, workflow_runner=SHORT_DAY
+            ),
             control_worker(client, self.control),
             *(FakePool(client, pool, self.run(pool)) for pool in naming().pools),
         ]
@@ -310,6 +318,51 @@ async def refused(handle: WorkflowHandle) -> bool:
     return status.last_refusal is not None
 
 
+async def checkpoint_fallback(rig: Rig) -> WorkflowHandle:
+    """Both checkpoints of a task are corrupt: the first resume falls back from the newest to the
+    previous one and then to the start of the task, ending there pauses the job with
+    `checkpoint-lost`, and a second resume runs the task from its start to success."""
+    outcomes = (
+        CHECKPOINTED,
+        CHECKPOINTED,
+        Fail("CHECKPOINT_CORRUPT"),
+        Fail("CHECKPOINT_CORRUPT"),
+        Fail("timeout"),
+        Fail("timeout"),
+        Succeed(),
+    )
+    rig.scripts["simulate"] = lambda t: outcomes[min(t.task_attempt, len(outcomes)) - 1]
+    handle = await rig.start(plan(ONE, retries=1, checkpoint=frozenset({"sim"})))
+    await paused(handle)
+    for seq in (1, 2):
+        rig.control.status = "resume-pending"
+        await handle.signal(JobWorkflow.resume, ResumeSignal(control_seq=seq, manifest=None))
+        if seq == 1:
+            await until(lambda: lost(handle))
+    return handle
+
+
+async def lost(handle: WorkflowHandle) -> bool:
+    try:
+        status = await handle.query(JobWorkflow.status)
+    except Exception:  # noqa: BLE001 - a query before the plan loads is refused
+        return False
+    return (status.job_status, status.resume_counter, status.pause_reason) == (
+        "paused",
+        1,
+        "checkpoint-lost",
+    )
+
+
+async def pause_expired(rig: Rig) -> WorkflowHandle:
+    """A checkpointed task of 6 simulated hours exhausts its guest budget, the job pauses, nothing
+    resumes it, and it ends `failed` with `pause-expired` once its limit of one day has passed."""
+    rig.scripts["simulate"] = lambda t: CHECKPOINTED
+    document = plan(ONE, retries=0, checkpoint=frozenset({"sim"})).model_dump(mode="json")
+    document["tasks"][0]["run_timeout_s"] = pauselimit.DAY_S // 4
+    return await rig.start(Plan.model_validate(document))
+
+
 RECORDINGS: dict[str, Callable[[Rig], Awaitable[WorkflowHandle]]] = {
     "plain": plain,
     "retry": retry,
@@ -321,11 +374,22 @@ RECORDINGS: dict[str, Callable[[Rig], Awaitable[WorkflowHandle]]] = {
     "pause-resume": pause_resume,
     "segments": segments,
     "format-refusal": format_refusal,
+    "checkpoint-fallback": checkpoint_fallback,
+    "pause-expired": pause_expired,
 }
 # The releases a behaviour is recorded for: the compiles of `compile-recheck` that miss together are
 # held by the claim from v3 on, so that behaviour no longer ends, and `compile-claim` is v3's own.
 THROUGH = {"compile-recheck": 2}
-SINCE = {"compile-claim": 3, "segments": 4, "format-refusal": 4}
+SINCE = {
+    "compile-claim": 3,
+    "segments": 4,
+    "format-refusal": 4,
+    "checkpoint-fallback": 4,
+    "pause-expired": 4,
+}
+# The behaviours that run on a day of this many seconds, since a recording waits in real time. A
+# replay compares commands and not timer lengths, so the shortened timers replay as they ran.
+SCALED_DAY_S = {"pause-expired": 4}
 ENDS = {
     "plain": "succeeded",
     "retry": "succeeded",
@@ -337,6 +401,8 @@ ENDS = {
     "pause-resume": "succeeded",
     "segments": "succeeded",
     "format-refusal": "succeeded",
+    "checkpoint-fallback": "succeeded",
+    "pause-expired": "failed",
 }
 
 
@@ -372,6 +438,8 @@ async def _record(address: str, directory: Path, build: str) -> list[Path]:
         if not SINCE.get(name, 0) <= number <= THROUGH.get(name, number):
             continue
         rig = Rig(client, build)
+        full_day = pauselimit.DAY_S
+        pauselimit.DAY_S = SCALED_DAY_S.get(name, full_day)
         async with AsyncExitStack() as stack, asyncio.timeout(LIMIT_S):
             for worker in rig.workers:
                 await stack.enter_async_context(worker)
@@ -381,6 +449,7 @@ async def _record(address: str, directory: Path, build: str) -> list[Path]:
             if status != ENDS[name]:
                 raise RuntimeError(f"{name} ended {status}, not {ENDS[name]}")
             history = await handle.fetch_history()
+        pauselimit.DAY_S = full_day
         path = directory / f"{name}.json"
         path.write_text(
             json.dumps(
