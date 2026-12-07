@@ -100,8 +100,16 @@ def test_a_driver_killed_on_the_budget_fails_with_the_wrapper_summary(bin_dir):
     assert result.stdout.splitlines() == ["FAIL budget", "smoke ci: budget ran out after 300 s"]
 
 
-@pytest.mark.skipif(shutil.which("flock") is None, reason="needs the real flock")
-def test_a_script_run_under_a_holder_does_not_wait_on_it():
+def test_a_script_run_under_a_holder_does_not_wait_on_it(tmp_path):
+    """lock.sh exports DSY_CLUSTER_LOCK_HELD, so a script its caller runs does not take the lock
+    again. The fake flock refuses a second take, as the real one would while the caller holds it;
+    the real lock file is shared by every checkout on the host, where another run may hold it."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    flock = bin_dir / "flock"
+    taken = tmp_path / "taken"
+    flock.write_text(f'#!{BASH}\n[ ! -e "{taken}" ] || exit 1\n: >"{taken}"\n')
+    flock.chmod(0o755)
     inner = f"source {ROOT}/scripts/cluster/lock.sh; cluster_lock 1; echo inner"
     outer = f"source {ROOT}/scripts/cluster/lock.sh; cluster_lock 1; {BASH} -c '{inner}'"
     base = {k: v for k, v in os.environ.items() if not k.startswith("DSY_")}
@@ -109,7 +117,7 @@ def test_a_script_run_under_a_holder_does_not_wait_on_it():
         [BASH, "-c", outer],
         capture_output=True,
         text=True,
-        env={**base, "DSY_CLUSTER_LOCK_TIMEOUT": "5"},
+        env={**base, "PATH": str(bin_dir)},
         timeout=4,
     )
     assert (result.returncode, result.stdout.strip()) == (0, "inner")
