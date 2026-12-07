@@ -27,6 +27,7 @@ from temporalio.worker import Worker
 
 from .activity import HEARTBEAT_THROTTLE, run_task, serving
 from .config import Config
+from .interrupt import DRAIN_S
 from .metrics import Metrics, runtime_of
 from .pools import Context
 
@@ -35,7 +36,7 @@ STUBBED = ()
 log = logging.getLogger(__name__)
 
 # How long a task in flight at a stop may run on before it is stopped. An estimate.
-DRAIN = timedelta(seconds=30)
+DRAIN = timedelta(seconds=DRAIN_S)
 # The directory of the scratch root that is the TMPDIR of the worker and its children.
 TMP = "tmp"
 

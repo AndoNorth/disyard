@@ -31,6 +31,7 @@ from temporalio.exceptions import ApplicationError
 
 from .. import read_request
 from ..checkpointing import Uploader, UploadFailed
+from ..interrupt import SEGMENT, Interrupted, Stop
 from ..resume import FormatUnreadable, restore
 from ..runner import Child, Exit
 from . import Context
@@ -79,7 +80,10 @@ async def run(task: TaskInput, context: Context) -> TaskResult:
             )
             [component] = staged.paths.values()
             input_file = staged.directory / INPUT_FILE
-            input_file.write_text(canonical(task.params.model_dump(mode="json")))
+            guest_input = task.params.model_dump(mode="json")
+            if task.checkpoint_interval_s is not None:
+                guest_input["checkpoint"] = {"interval_s": task.checkpoint_interval_s}
+            input_file.write_text(canonical(guest_input))
             memory_mib = context.slot_memory_mib - WORKER_RESERVE_MIB
             uploader = None
             resumed = False
@@ -105,7 +109,15 @@ async def run(task: TaskInput, context: Context) -> TaskResult:
                     )
                     resumed = True
             classified, tail = await _guest(
-                component, input_file, work, context, memory_mib, deadline, uploader, resumed
+                component,
+                input_file,
+                work,
+                context,
+                memory_mib,
+                deadline,
+                uploader,
+                resumed,
+                task.segment_s,
             )
             if classified.cls == "ok":
                 collected = await asyncio.to_thread(
@@ -160,10 +172,12 @@ async def _guest(
     deadline: datetime,
     uploader: Uploader | None = None,
     resumed: bool = False,
+    segment_s: float | None = None,
 ) -> tuple[Classified, bytes]:
     """Runs the guest once the module cache holds the component, and its class and log tail. With
-    an `uploader` the guest checkpoints and each of its checkpoints is stored as it is printed.
-    With `resumed` the restored checkpoint is mounted at /resume."""
+    an `uploader` the guest checkpoints and each of its checkpoints is stored as it is printed,
+    and the stop marker ends its run after `segment_s` of run time or on a cancel. With `resumed`
+    the restored checkpoint is mounted at /resume."""
     checkpoint = uploader is not None
     try:
         # Refused before any warm-up, since no warm-up can make room for the guest.
@@ -184,14 +198,17 @@ async def _guest(
         argv = command(
             component, work, memory_mib, timeout_s, cache, checkpoint=checkpoint, resume=resumed
         )
+        stop = Stop(work / CKPT, segment_s) if checkpoint else None
         exit, tail, ended = await _run(
-            argv, work, context, LineParser() if checkpoint else None, uploader
+            argv, work, context, LineParser() if checkpoint else None, uploader, stop
         )
-        if ended is not None:
+        results = work / OUTPUT / RESULTS["file"]
+        # A guest that finished as the marker was raised has its results, which end the task.
+        finished = isinstance(ended, Interrupted) and ended.cause == SEGMENT and results.is_file()
+        if ended is not None and not finished:
             return ended.classified(), tail
     except OSError as error:
         return classify(None, "", None, Facts(host_error=str(error))), b""
-    results = work / OUTPUT / RESULTS["file"]
     facts = Facts(
         oom_event=exit.oom,
         input_modified=input_digest(work) != digest,
@@ -231,33 +248,49 @@ async def _run(
     context: Context | None = None,
     parser: LineParser | None = None,
     uploader: Uploader | None = None,
-) -> tuple[Exit, bytes, Malformed | UploadFailed | None]:
+    stop: Stop | None = None,
+) -> tuple[Exit, bytes, Malformed | UploadFailed | Interrupted | None]:
     """Runs a child to its end, handing each beat it prints to `context` when given, and stops
     its group if the task ends first, as on a cancel. With a `parser`, a malformed checkpoint
     line stops the child at once and is returned. With an `uploader`, each checkpoint line is
     stored before the next line is read, and a checkpoint that cannot be stored stops the child
-    the same way."""
+    the same way. With a `stop`, the child is asked to end on the stop marker when its segment
+    ends or the task is paused or shut down, and what ended it is returned."""
     child = await Child.start(argv, cwd)
+    reading = asyncio.create_task(_read(child, context, parser, uploader))
     try:
-        async for line in child.lines():
-            if context is not None:
-                context.beat = child.beat
-            if parser is None:
-                continue
-            for event in parser.feed(line.encode() + b"\n"):
-                ended = event
-                if isinstance(event, Checkpoint) and uploader is not None:
-                    ended = await uploader.commit(event.line, context)
-                if isinstance(ended, Malformed | UploadFailed):
-                    await child.stop()
-                    return await child.wait(), child.tail, ended
-        return await child.wait(), child.tail, None
+        interrupted = await stop.watch(reading, child) if stop is not None else None
+        ended = None if reading.cancelled() else await reading
+        return await child.wait(), child.tail, ended or interrupted
     except BaseException:
+        reading.cancel()
+        await asyncio.wait({reading})
+        if not reading.cancelled():
+            reading.exception()
         await child.stop()
         raise
     finally:
         if context is not None:
             context.beat = None
+
+
+async def _read(
+    child: Child, context: Context | None, parser: LineParser | None, uploader: Uploader | None
+) -> Malformed | UploadFailed | None:
+    """Reads the child's output to its end, and stops the child on the line that ends the run."""
+    async for line in child.lines():
+        if context is not None:
+            context.beat = child.beat
+        if parser is None:
+            continue
+        for event in parser.feed(line.encode() + b"\n"):
+            ended = event
+            if isinstance(event, Checkpoint) and uploader is not None:
+                ended = await uploader.commit(event.line, context)
+            if isinstance(ended, Malformed | UploadFailed):
+                await child.stop()
+                return ended
+    return None
 
 
 def _artifact(error: ArtifactError) -> Classified:
