@@ -15,8 +15,8 @@ import pytest
 from dsy_artifactclient.checkpoint import write_checkpoint
 from dsy_artifactclient.client import FileSink, MemorySink, RetryPolicy
 from dsy_artifactclient.errors import ArtifactCorrupt, ArtifactLost, ArtifactNotFound
-from dsy_artifactclient.keys import attempt_key, split_uri, uri_of
-from dsy_events.models import AttemptReference, ProducerRef
+from dsy_artifactclient.keys import attempt_key, content_key, split_uri, uri_of
+from dsy_events.models import AttemptReference, ContentReference, ProducerRef
 from dsy_runtime.checkpoint_parser import LineParser
 from dsy_runtime.command import RESUME
 from dsy_runtime.testing import checkpointing_guest as fake
@@ -26,10 +26,9 @@ from dsy_workflow.models import TaskInput
 from temporalio.exceptions import ApplicationError
 from temporalio.testing import ActivityEnvironment
 
-VECTOR = (
-    Path(__file__).resolve().parents[3]
-    / "contracts/activity/vectors/task-input/valid/simulate-checkpointed.json"
-)
+CONTRACTS = Path(__file__).resolve().parents[3] / "contracts"
+VECTOR = CONTRACTS / "activity/vectors/task-input/valid/simulate-checkpointed.json"
+BUILD_INFOS = CONTRACTS / "workload/vectors/build-info/valid"
 GUEST = "dsy_runtime.testing.checkpointing_guest"
 PRODUCER = ProducerRef(job="3f2b8c1e-5a7d-4e90-8b6a-1c2d3e4f5a6b", task="sim-0", attempt="r0a1")
 WASM = "cd" * 32
@@ -96,10 +95,27 @@ def stored_checkpoint(store, step, format_version=1, path=fake.OBJECT):
     return reference, data
 
 
-def task_resuming(reference) -> TaskInput:
+def task_resuming(reference, build_info=None) -> TaskInput:
     task = json.loads(VECTOR.read_text())
     task["request"]["data"]["resume_checkpoint"] = reference.model_dump(mode="json")
+    if build_info is not None:
+        task["build_info"] = build_info.model_dump(mode="json")
     return TaskInput.model_validate(task)
+
+
+def stored_build_info(store, vector: str) -> ContentReference:
+    """The build-info vector `vector` of the workload contract, stored as a compile stores it."""
+    body = (BUILD_INFOS / vector).read_bytes()
+    sha256 = hashlib.sha256(body).hexdigest()
+    key = content_key("build-info", sha256)
+    store.objects[key] = body
+    return ContentReference(
+        uri=uri_of("build-info", key),
+        sha256=sha256,
+        size=len(body),
+        name="build-info.json",
+        kind="build-info",
+    )
 
 
 @pytest.fixture
@@ -182,6 +198,41 @@ def test_a_format_outside_reads_is_unreadable_and_the_guest_never_starts(tmp_pat
     assert failed.value.type == "checkpoint_format_unreadable"
     assert "format 3" in str(failed.value)
     assert failed.value.non_retryable is True
+    assert guest_log == []
+
+
+def test_a_format_the_build_info_reads_resumes_when_the_worker_knows_no_formats(
+    tmp_path, guest_log
+):
+    store = MemoryStore()
+    # checkpointing.json reads the formats 1 and 2 and writes only 2.
+    reference, data = stored_checkpoint(store, step=4, format_version=1)
+    build_info = stored_build_info(store, "checkpointing.json")
+    run_task(task_resuming(reference, build_info), store, tmp_path, reads=None)
+    assert guest_log == [(True, data)]
+
+
+def test_a_format_outside_the_build_info_reads_is_unreadable_when_the_worker_knows_no_formats(
+    tmp_path, guest_log
+):
+    store = MemoryStore()
+    reference, _ = stored_checkpoint(store, step=4, format_version=3)
+    build_info = stored_build_info(store, "checkpointing.json")
+    with pytest.raises(ApplicationError) as failed:
+        run_task(task_resuming(reference, build_info), store, tmp_path, reads=None)
+    assert failed.value.type == "checkpoint_format_unreadable"
+    assert "format 3 is not among the formats [1, 2]" in str(failed.value)
+    assert guest_log == []
+
+
+def test_a_build_info_without_formats_reads_no_checkpoint(tmp_path, guest_log):
+    store = MemoryStore()
+    reference, _ = stored_checkpoint(store, step=4, format_version=1)
+    # workloads.json declares no checkpoint formats.
+    build_info = stored_build_info(store, "workloads.json")
+    with pytest.raises(ApplicationError) as failed:
+        run_task(task_resuming(reference, build_info), store, tmp_path, reads=None)
+    assert failed.value.type == "checkpoint_format_unreadable"
     assert guest_log == []
 
 

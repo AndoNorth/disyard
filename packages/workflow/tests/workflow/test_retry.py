@@ -258,6 +258,29 @@ def test_checkpoint_indexed_and_committed(temporal, rig, plan, placer):
     )
 
 
+def test_a_resumed_attempt_names_the_build_info_of_its_component(temporal, rig, plan, placer):
+    """An attempt that resumes from a checkpoint names the build-info its compile committed, so
+    the worker checks the checkpoint's format against the formats the module reads; an attempt
+    that starts fresh names none."""
+
+    async def body():
+        client = await connect(temporal)
+        outcomes = by_attempt(Fail("timeout", checkpoint=True), Succeed())
+        tasks = {"build": ("compile", []), "sim": ("simulate", ["build"])}
+        async with rig(client, {"simulate": outcomes}, placer=placer(FAST)) as this:
+            handle = await this.start(plan(tasks, retries=2, checkpoint=frozenset({"sim"})))
+            return this, await handle.result()
+
+    this, status = asyncio.run(asyncio.wait_for(body(), LIMIT_S))
+    assert status == "succeeded"
+    [compiled] = [refs for (_, task), refs in this.control.committed.items() if task == "build"]
+    [build_info] = [ref for ref in compiled if ref.kind == "build-info"]
+    fresh, resumed = this.pools["simulate"].calls
+    assert (fresh.request.data.get("resume_checkpoint"), fresh.build_info) == (None, None)
+    assert resumed.request.data["resume_checkpoint"] is not None
+    assert resumed.build_info.model_dump() == build_info.model_dump()
+
+
 def test_lost_cached_component_rebuilds(temporal, rig, plan, fan, accepted):
     """A job whose cached component is lost invalidates the entry once, compiles again, and runs
     every consumer again without charging a budget."""
