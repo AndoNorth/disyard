@@ -1,0 +1,18 @@
+# A new source bundle every three hours, so the compile pool does real work while the steady tenant
+# hits the compile cache. Each call is one job over the next of 24 distinct bundles, 24 calls cover
+# a 72 h run.
+schema: urn:dsy:schema:load:1.0
+name: soak-bundles
+seed: 16103
+platform: soak
+tenants:
+  - {name: steady, shape: echo, job_class: short}
+shapes:
+  - name: echo
+    level: 0
+    chains: 1
+    aggregate: digest_list
+    bundle: {name: soak-new, variants: 24}
+arrival: {kind: steady, rate_per_s: 0.0000926, entries_per_call: 1, process: fixed}
+jobs: 24
+verify: 0

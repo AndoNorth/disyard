@@ -1,0 +1,20 @@
+# The steady tenant of the soak: short level 0 jobs at about half of the saturation rate of the one
+# simulate slot of preset `soak`. The ci pool drained 2,000 level 0 jobs in 2,235 s, 1.12 s a job, so
+# saturation is about 0.89 jobs/s and half of it 0.45 jobs/s. The measured figure of the throughput
+# sweep replaces this one when that sweep merges. Four bundle variants make most jobs hit the
+# compile cache. 120,000 jobs outlast a 72 h run at this rate, and the runner stops at the run's end.
+schema: urn:dsy:schema:load:1.0
+name: soak-steady
+seed: 16101
+platform: soak
+tenants:
+  - {name: steady, shape: echo, job_class: short}
+shapes:
+  - name: echo
+    level: 0
+    chains: 1
+    aggregate: digest_list
+    bundle: {name: soak-steady, variants: 4}
+arrival: {kind: steady, rate_per_s: 0.45, entries_per_call: 1, process: poisson}
+jobs: 120000
+verify: 0
