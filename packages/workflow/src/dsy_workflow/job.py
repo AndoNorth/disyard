@@ -110,6 +110,8 @@ class JobWorkflow:
         # When the workflow indexed each checkpoint it holds, by uri, which dates the object for the
         # expiry of its bucket.
         self.checkpoint_times: dict[str, datetime] = {}
+        # Whether the pause in force waits on timers, decided before its end event is written.
+        self.pause_timed = False
         self.resume_counter = 0
         self.control_seq = 0
         # The control request in force, the strongest one received.
@@ -235,7 +237,7 @@ class JobWorkflow:
         def ready() -> bool:
             return self.stop in ENDING or self.resume_request is not None
 
-        if not workflow.patched(taskpath.PAUSE_LIMIT_PATCH):
+        if not self.pause_timed:
             await workflow.wait_condition(ready)
             return True
         paused_at = workflow.now()
@@ -440,8 +442,12 @@ class JobWorkflow:
             data = {"reason": result.reason}
         elif result.status == "partial":
             data = {"skipped_tasks": list(result.skipped_tasks)}
-        elif result.status == "paused" and workflow.patched(taskpath.PAUSE_PATCH):
-            data, minor = {"reason": result.pause_reason}, 1
+        elif result.status == "paused":
+            # Both markers are read before the write below: a marker read after a local activity
+            # that resolves in the same workflow task has no command to match on replay.
+            if workflow.patched(taskpath.PAUSE_PATCH):
+                data, minor = {"reason": result.pause_reason}, 1
+            self.pause_timed = workflow.patched(taskpath.PAUSE_LIMIT_PATCH)
         await self.emit(self.job_event(f"job.{result.status}", data, minor), move=result.status)
         self.record_end(result.status)
         self.pause_reason = result.pause_reason
