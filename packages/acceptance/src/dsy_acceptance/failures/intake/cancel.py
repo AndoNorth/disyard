@@ -92,6 +92,8 @@ def stop_jobs(
     except TimeoutError as error:
         run.observe(str(error))
         return Verdict("not_reachable", dict.fromkeys(INVARIANTS, True), None)
+    # Read while admission runs: its pod is the source of the metric, and none exists while held.
+    ceiling = cap()
     with Sampler(live) as sampler:
         with hold():
             unstarted = submit(jobs)
@@ -140,7 +142,6 @@ def stop_jobs(
     )
     after = [job for job in ids if DEPENDENT in {row.task_id for row in events(job)}]
     run.observe(f"{len(after)} jobs have an event of the dependent task {DEPENDENT}")
-    ceiling = cap()
     run.observe(f"live-job cap {ceiling:.0f}, largest live jobs sampled {sampler.peak:.0f}")
     invariants = {
         "no_job_lost": all(state == stop.ended for state in final.values()),
