@@ -72,3 +72,6 @@ transitions:
   - {from: resume-pending, to: accepted, row_only: true}
   - {from: resume-pending, to: cancelled}
   - {from: resume-pending, to: terminated}
+  # The workflow ends a job that stays paused past its pause limit, also when a resume is waiting for admission.
+  - {from: paused, to: failed}
+  - {from: resume-pending, to: failed}

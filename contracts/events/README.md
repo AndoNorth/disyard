@@ -73,6 +73,7 @@ A compatible change keeps the type and bumps the minor in `dataschema`, and an i
 A writer of 1.1 always sets it, and `build_event` takes the minor of the data schema.
 `task.checkpoint.committed` keeps its 1.0 schema, and its `sequence` is the `sequence` of the `CHECKPOINT` line of [contracts/checkpoint](../checkpoint/README.md) that the indexed checkpoint came from, which starts at 1.
 A job that stays paused to the end of the time its checkpoints are kept ends `failed` with the `job.failed` reason `pause-expired`.
+That `job.failed` comes from a job at `paused`, or at `resume-pending` when a resume is still waiting, and [the status contract](../status/README.md) allows both moves to `failed`.
 
 ## Keys
 

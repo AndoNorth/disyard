@@ -51,7 +51,9 @@ INSERT INTO job_transition (from_status, to_status, row_only) VALUES
     ('resume-pending', 'running', false),
     ('resume-pending', 'accepted', true),
     ('resume-pending', 'cancelled', false),
-    ('resume-pending', 'terminated', false);
+    ('resume-pending', 'terminated', false),
+    ('paused', 'failed', false),
+    ('resume-pending', 'failed', false);
 
 ALTER TABLE accepted_job DROP CONSTRAINT IF EXISTS accepted_job_status_known;
 ALTER TABLE accepted_job ADD CONSTRAINT accepted_job_status_known CHECK (status IN ('accepted', 'admitted', 'running', 'paused', 'resume-pending', 'succeeded', 'partial', 'failed', 'cancelled', 'terminated')) NOT VALID;

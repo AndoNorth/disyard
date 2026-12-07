@@ -36,7 +36,7 @@ Epic numbers link to the epic issues on GitHub.
 | [state](../contracts/state/README.md) | #3 | `packages/jobstate`, `packages/eventstore` and `packages/artifactindex` generate the row schemas | #24, #8, #6, #7, #12, #13, #16, #17 | Shared data format |
 | [checkpoint](../contracts/checkpoint/README.md) | #18 | the `dsy_runtime` models generate the line and layout schemas, and `dsy_runtime.checkpoint_contract` loads them | #6, #10, #11, #15, #16 | Shared data format |
 | [workload](../contracts/workload/README.md) | #11 | the `dsy_runtime` models generate the input, error, results, exit class, summary and build info schemas, and `dsy_kernel.format` holds the result format rules | #6, #10, #13, #15, #17, #18, #24 | Shared data format |
-| [status](../contracts/status/README.md) | #4 | a hand-written table, validated by its schema | #3, #6, #8, #24 | Shared data format |
+| [status](../contracts/status/README.md) | #4 | a hand-written table, validated by its schema | #3, #6, #8, #18, #24 | Shared data format |
 | [tenancy](../contracts/tenancy/README.md) | #7 | the `dsy_broker` models generate the tenancy schema | #8, #24, #16 | Shared data format |
 | [load](../contracts/load/README.md) | #14 | the `dsy_loadgen` models generate the scenario, ledger, summary, reconcile and calibrate schemas | #15, #16, #17 | Shared data format |
 | [scenario](../contracts/scenario/README.md) | #15 | the `dsy_faults` models generate the catalogue and record schemas | #16 and the scenario lanes of #15 | Shared data format |
