@@ -28,6 +28,6 @@ class Context:
     metrics: Metrics | None = None
     checkpoint: CheckpointReference | None = None
     beat_now: Callable[[], None] | None = None
-    # The checkpoint formats the module of the task reads, from its build info, or None when the
-    # worker does not know them.
+    # The checkpoint formats the module of the task reads, from the build-info its task input
+    # names, or None when the input names none.
     checkpoint_reads: list[int] | None = None

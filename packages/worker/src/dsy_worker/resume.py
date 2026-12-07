@@ -4,8 +4,11 @@
 from pathlib import Path
 
 from dsy_artifactclient.checkpoint import DATA_NAME, verify_checkpoint
-from dsy_artifactclient.client import ArtifactClient
+from dsy_artifactclient.client import ArtifactClient, kind_caps
+from dsy_artifactclient.errors import ArtifactCorrupt
 from dsy_runtime.classify import Classified
+from dsy_runtime.models import BuildInfo
+from pydantic import ValidationError
 
 FAILURE_CLASS = "checkpoint_format_unreadable"
 
@@ -16,6 +19,17 @@ class FormatUnreadable(Exception):
 
     def classified(self) -> Classified:
         return Classified(FAILURE_CLASS, True, f"{FAILURE_CLASS}: {self}")
+
+
+def module_reads(store: ArtifactClient, reference, deadline: float | None = None) -> list[int]:
+    """The checkpoint formats the module of the build-info `reference` reads. A module that
+    declares no formats does not checkpoint, so it reads none."""
+    body = store.get_bytes(reference, kind_caps()["build-info"], deadline=deadline)
+    try:
+        info = BuildInfo.model_validate_json(body)
+    except ValidationError as error:
+        raise ArtifactCorrupt(f"{reference.uri} is not a build-info: {error}") from error
+    return [] if info.checkpoint_formats is None else info.checkpoint_formats.reads
 
 
 def restore(
@@ -29,7 +43,8 @@ def restore(
     `reads`, and writes its file into `directory` under the name the guest gave it.
 
     A damaged checkpoint raises `CheckpointCorrupt`. With no `reads` the format is not checked,
-    because the worker has no build info to compare with, and the guest meets the format itself."""
+    because the task input names no build-info to compare with, and the guest meets the format
+    itself."""
     verified = verify_checkpoint(store, reference, deadline)
     if reads is not None and verified.format_version not in reads:
         raise FormatUnreadable(

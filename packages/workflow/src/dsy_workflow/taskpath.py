@@ -28,7 +28,15 @@ with workflow.unsafe.imports_passed_through():
     from .budgets import remember
     from .contract import failure_classes, naming, pools
     from .failures import Failure, decide
-    from .models import REASON_MAX, FailureDetails, HeartbeatDetails, Retry, TaskInput, TaskResult
+    from .models import (
+        REASON_MAX,
+        BuildInfoReference,
+        FailureDetails,
+        HeartbeatDetails,
+        Retry,
+        TaskInput,
+        TaskResult,
+    )
     from .placement import ACTIVITY as PLACE
     from .placement import Placement, PlacementRequest, PlaceResult
     from .ready import DONE
@@ -333,8 +341,10 @@ async def run(job, task, attempt: int, after: Next) -> TaskResult:
         "inputs": [ref.model_dump(mode="json") for ref in inputs],
         "deadline": format_time(now + timedelta(seconds=placed.start_to_close_s)),
     }
+    build_info = None
     if checkpoint := job.budgets[task.id].checkpoint:
         data["resume_checkpoint"] = checkpoint.model_dump(mode="json")
+        build_info = _build_info(job, task)
     request_event: Event = job.identity.event("task.requested", now, data, taskid=task.id)
     pool = NAMING.activities.pool[0]
     # A control request that arrived while the task was placed starts nothing.
@@ -358,6 +368,7 @@ async def run(job, task, attempt: int, after: Next) -> TaskResult:
             seed=job.params.seed,
             params=task.params.model_dump(mode="json"),
             cache_key=job.cache_keys.get(task.id),
+            build_info=build_info,
             **segment,
         ),
         task_queue=placed.queue,
@@ -399,6 +410,15 @@ async def run(job, task, attempt: int, after: Next) -> TaskResult:
         if recheck is not None:
             recheck.cancel()
         job.in_flight.pop(task.id, None)
+
+
+def _build_info(job, task) -> BuildInfoReference | None:
+    """The build-info of the compile whose component the task runs, so the worker checks the
+    checkpoint it resumes from against the formats that module reads."""
+    for ref in task.inputs:
+        if ref.output == "component" and (built := job.outputs[ref.task].get("build-info")):
+            return BuildInfoReference.model_validate(built.model_dump(mode="json"))
+    return None
 
 
 def _rechecks(job, task) -> bool:

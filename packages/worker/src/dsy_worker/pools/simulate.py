@@ -32,7 +32,7 @@ from temporalio.exceptions import ApplicationError
 from .. import read_request
 from ..checkpointing import Uploader, UploadFailed
 from ..interrupt import SEGMENT, Interrupted, Stop
-from ..resume import FormatUnreadable, restore
+from ..resume import FormatUnreadable, module_reads, restore
 from ..runner import Child, Exit
 from . import Context
 
@@ -99,6 +99,10 @@ async def run(task: TaskInput, context: Context) -> TaskResult:
                     context.metrics,
                 )
                 if request.resume_checkpoint is not None:
+                    if task.build_info is not None:
+                        context.checkpoint_reads = await asyncio.to_thread(
+                            module_reads, context.store, task.build_info, _left(deadline)
+                        )
                     await asyncio.to_thread(
                         restore,
                         context.store,
