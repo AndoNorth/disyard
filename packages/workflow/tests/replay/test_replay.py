@@ -36,6 +36,17 @@ RECORDED = {
     "v3/partial-aggregate": ("partial", [], 4),
     "v3/cancel": ("cancelled", ["cancel"], 1),
     "v3/pause-resume": ("succeeded", ["resume"], 2),
+    "v4/plain": ("succeeded", [], 4),
+    "v4/retry": ("succeeded", [], 2),
+    "v4/cache-hit": ("succeeded", [], 3),
+    "v4/compile-claim": ("succeeded", [], 4),
+    "v4/partial-aggregate": ("partial", [], 4),
+    "v4/cancel": ("cancelled", ["cancel"], 1),
+    "v4/pause-resume": ("succeeded", ["resume"], 2),
+    "v4/segments": ("succeeded", [], 3),
+    "v4/format-refusal": ("succeeded", ["resume", "resume"], 3),
+    "v4/checkpoint-fallback": ("succeeded", ["resume", "resume"], 7),
+    "v4/pause-expired": ("failed", [], 1),
 }
 
 

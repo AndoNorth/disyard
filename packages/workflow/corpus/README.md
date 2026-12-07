@@ -16,17 +16,23 @@ nix develop -c uv run --frozen pytest packages/temporal packages/workflow -v -k 
 
 | History | Releases | Behaviour |
 | --- | --- | --- |
-| `plain.json` | `v1`, `v2`, `v3` | a compile, two simulate tasks and an aggregate, each succeeding at its first attempt |
-| `retry.json` | `v1`, `v2`, `v3` | a simulate task that times out once and succeeds at its second attempt from the guest budget |
-| `cache-hit.json` | `v1`, `v2`, `v3` | a second job whose compile is skipped on the cache entry the first job recorded |
+| `plain.json` | `v1`, `v2`, `v3`, `v4` | a compile, two simulate tasks and an aggregate, each succeeding at its first attempt |
+| `retry.json` | `v1`, `v2`, `v3`, `v4` | a simulate task that times out once and succeeds at its second attempt from the guest budget |
+| `cache-hit.json` | `v1`, `v2`, `v3`, `v4` | a second job whose compile is skipped on the cache entry the first job recorded |
 | `compile-recheck.json` | `v2` | two compiles of one bundle that miss the cache together, the first cancelled while it builds and skipped on the entry the other recorded; not recorded from `v3`, where the claim holds the second compile |
-| `compile-claim.json` | `v3` | two compiles of one bundle, the first taking the claim and building, the second finding the key held, waiting and asking again, and skipped on the entry the first recorded |
-| `partial-aggregate.json` | `v1`, `v2`, `v3` | an `allow_partial` aggregate over one failed input, ending the job `partial` |
-| `cancel.json` | `v1`, `v2`, `v3` | a `cancel` signal while a task runs, ending the job `cancelled` |
-| `pause-resume.json` | `v1`, `v2`, `v3` | a checkpointed task that exhausts its budget, a pause, and a `resume` that runs it to success |
+| `compile-claim.json` | `v3`, `v4` | two compiles of one bundle, the first taking the claim and building, the second finding the key held, waiting and asking again, and skipped on the entry the first recorded |
+| `partial-aggregate.json` | `v1`, `v2`, `v3`, `v4` | an `allow_partial` aggregate over one failed input, ending the job `partial` |
+| `cancel.json` | `v1`, `v2`, `v3`, `v4` | a `cancel` signal while a task runs, ending the job `cancelled` |
+| `pause-resume.json` | `v1`, `v2`, `v3`, `v4` | a checkpointed task that exhausts its budget, a pause, and a `resume` that runs it to success |
+| `segments.json` | `v4` | a checkpointed simulate task of 18 simulated hours run as three segments, each after the first from the checkpoint the previous one uploaded |
+| `format-refusal.json` | `v4` | a resume refused for a checkpoint format the patched module cannot read, the job paused again with its reason, and the next resume running to success |
+| `checkpoint-fallback.json` | `v4` | both checkpoints of a task corrupt: a resume falls back to the previous checkpoint and then to the start of the task, the job pauses with `checkpoint-lost`, and a resume runs to success |
+| `pause-expired.json` | `v4` | a job paused with no resume, ending `failed` with `pause-expired` once its pause limit passed; recorded on a day of 4 seconds, since replay compares commands and not timer lengths |
 
 `v2` was recorded on the build whose compiles look the cache up again while they wait on their pool or run, so its histories of a compile that ran carry the `compile-cache-recheck` patch marker, and `v1`'s replay without those lookups.
 `v3` was recorded on the build whose compiles claim their cache key before an attempt, so its histories of a compile carry the `compile-cache-claim` patch marker and a `cache_claim` activity in place of the `cache_lookup` before the attempt, and the histories of `v1` and `v2` replay with the lookup.
+
+`v4` was recorded on the build whose paused jobs wait on timers for the half and the end of their pause limit, so its histories of a pause carry the `pause-limit` patch marker and a timer, and the histories of `v1` to `v3` replay with the wait that has no timer.
 
 ## Recording a release
 
