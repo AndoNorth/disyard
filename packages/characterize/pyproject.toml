@@ -5,7 +5,7 @@ license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"
 # The model reads and writes the report formats of contracts/baseline, whose loader uses jsonschema and pyyaml;
 # the points add the dependencies they need in the pull request that builds them.
-dependencies = ["pydantic", "pyyaml", "jsonschema", "dsy-loadgen", "dsy-faults"]
+dependencies = ["pydantic", "pyyaml", "jsonschema", "dsy-loadgen", "dsy-faults", "dsy-obs"]
 
 [build-system]
 requires = ["hatchling"]
