@@ -166,7 +166,7 @@ def run_once(
         return EXIT_NOT_IMPLEMENTED
     except HttpError as error:
         # Exit 1 is for a broken correctness invariant, so a cluster that went away is a refusal.
-        shutil.rmtree(folder.path)
+        # The folder stays: what the point wrote before the loss explains it.
         print(f"refused: {error}", file=sys.stderr)
         return EXIT_REFUSED
     finally:

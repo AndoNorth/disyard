@@ -146,7 +146,8 @@ def test_a_cluster_that_goes_away_during_a_point_is_a_refusal_not_a_traceback(
     monkeypatch.setitem(REGISTRY, "fake", Point("fake", 0, lost, lambda raw: []))
     assert go(["fake", "--repeats", "1"]) == 4
     assert "refused: 127.0.0.1:18081 unreachable" in capsys.readouterr().err
-    assert list(data.iterdir()) == []
+    [folder] = list(data.iterdir())
+    assert (folder / "preflight.json").is_file() and not (folder / "measurements.json").exists()
 
 
 def test_the_preflight_reading_is_kept_in_the_run_folder_and_its_notes_are_printed(
