@@ -1,0 +1,22 @@
+{
+  "evidence": {
+    "reconcile": {
+      "counts": {
+        "completed": 6,
+        "duplicated": 0,
+        "failed_expected": 0,
+        "in_progress": 0,
+        "lost": 0,
+        "paused_expected": 0,
+        "rejected_expected": 0,
+        "stopped_expected": 0,
+        "stuck": 0,
+        "unexpected": 0,
+        "unknown": 0
+      },
+      "non_clean": [],
+      "run_id": "c01_pass"
+    }
+  },
+  "provenance": "recorded: dsy-load reconcile against the fake API of the load tool"
+}

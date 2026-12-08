@@ -1,0 +1,30 @@
+{
+  "evidence": {
+    "dead_letters": {
+      "ADMISSION_FAILED": 0,
+      "MALFORMED": 1,
+      "UNSUPPORTED_VERSION": 1
+    },
+    "timetable": [
+      {
+        "at_s": 14400,
+        "ends_at_s": 15000,
+        "scenario": "poison_schema_invalid",
+        "seed": 1
+      },
+      {
+        "at_s": 28800,
+        "ends_at_s": 29400,
+        "scenario": "worker_crash_hard",
+        "seed": 2
+      },
+      {
+        "at_s": 43200,
+        "ends_at_s": 43800,
+        "scenario": "poison_previous_major",
+        "seed": 3
+      }
+    ]
+  },
+  "provenance": "shaped: Prometheus HTTP API series, no cluster run recorded yet"
+}

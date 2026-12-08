@@ -1,0 +1,27 @@
+{
+  "evidence": {
+    "changes": [
+      {
+        "component": "worker-simulate",
+        "kind": "restart",
+        "t_s": 28900
+      },
+      {
+        "component": "admission",
+        "kind": "uid_change",
+        "t_s": 100000
+      }
+    ],
+    "disruptions": [
+      {
+        "at_s": 28800,
+        "components": [
+          "worker-simulate"
+        ],
+        "ends_at_s": 29400,
+        "scenario": "worker_crash_hard"
+      }
+    ]
+  },
+  "provenance": "shaped: Prometheus HTTP API series, no cluster run recorded yet"
+}

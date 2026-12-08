@@ -1,0 +1,15 @@
+{
+  "evidence": {
+    "end": {
+      "admission_wait_s": 12.0,
+      "backlog_age_s": 40.0,
+      "placement_s": 0.4
+    },
+    "max_load_window": {
+      "admission_wait_s": 300.0,
+      "backlog_age_s": 610.0,
+      "placement_s": 0.9
+    }
+  },
+  "provenance": "shaped: Prometheus HTTP API series, no cluster run recorded yet"
+}
