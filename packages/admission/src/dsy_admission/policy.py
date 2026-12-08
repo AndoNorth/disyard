@@ -131,6 +131,104 @@ class _Counts:
         if opens:
             self.open += 1
 
+    def give(self, tenant: str, job_class: str | None, opens: bool) -> None:
+        self.live -= 1
+        self.tenant[tenant] -= 1
+        if job_class is not None:
+            self.job_class[job_class] -= 1
+        if opens:
+            self.open -= 1
+
+
+class Plan:
+    """The grants of one cycle, in the order to carry them out, made one at a time.
+
+    A queue may be granted many times, once per message to pull. The job class of a pulled message
+    is not counted here, except for the first pull of a blocked queue, so intake checks it against
+    its cap with the earlier grants of the cycle counted.
+
+    Only a pull tells whether a queue holds work, so a cycle drops a queue whose pull moved no job.
+    Without the drop an empty queue of a higher class would take every grant up to the caps, and the
+    classes below it would wait until the reserve reached them.
+    """
+
+    def __init__(
+        self,
+        snapshot: Snapshot,
+        caps: Caps,
+        priority_classes: Sequence[str],
+        waiting: Iterable[Grant],
+        *,
+        turn: Turn | None = None,
+    ):
+        self.caps = caps
+        self.priority_classes = priority_classes
+        self.turn = turn or Turn()
+        self._counts = _Counts(snapshot, caps)
+        self._resumes: dict[str, list[Resume]] = {}
+        self._readmissions: dict[tuple[str, str], list[Readmission]] = {}
+        self._queues: dict[tuple[str, str], Queue] = {}
+        # The job class each queue's last grant counted, which a drop gives back.
+        self._counted: dict[tuple[str, str], str | None] = {}
+        for item in waiting:
+            if isinstance(item, Resume):
+                self._resumes.setdefault(item.priority_class, []).append(item)
+            elif isinstance(item, Readmission):
+                self._readmissions.setdefault((item.priority_class, item.tenant), []).append(item)
+            else:
+                self._queues[(item.priority_class, item.tenant)] = item
+        for jobs in (*self._resumes.values(), *self._readmissions.values()):
+            jobs.sort(key=lambda job: job.updated_at)
+
+    def __iter__(self) -> "Plan":
+        return self
+
+    def __next__(self) -> Grant:
+        offers = [(cls, grant) for cls in self.priority_classes if (grant := self._next_of(cls))]
+        if not offers:
+            raise StopIteration
+        reserve = (self.turn.grants + 1) % self.caps.reserve_interval == 0
+        cls, grant = offers[-1] if reserve else offers[0]
+        counts = self._counts
+        if isinstance(grant, Resume):
+            counts.take(grant.tenant, grant.job_class, opens=False)
+            self._resumes[cls].remove(grant)
+        elif isinstance(grant, Readmission):
+            counts.take(grant.tenant, grant.job_class, opens=True)
+            self._readmissions[(cls, grant.tenant)].remove(grant)
+        else:
+            # A blocked queue's first pull returns the message it released, of its blocked class.
+            key = (cls, grant.tenant)
+            counts.take(grant.tenant, grant.blocked_on, opens=True)
+            self._counted[key] = grant.blocked_on
+            self._queues[key] = replace(grant, blocked_on=None)
+        self.turn = self.turn.after([grant])
+        return grant
+
+    def drop(self, queue: Queue) -> None:
+        """Leaves a queue out of the rest of the plan and gives back the slot its last grant
+        counted, for a pull that moved no job: the queue was empty, or its message was released."""
+        key = (queue.priority_class, queue.tenant)
+        if self._queues.pop(key, None) is not None and key in self._counted:
+            self._counts.give(queue.tenant, self._counted.pop(key), opens=True)
+
+    def _next_of(self, cls: str) -> Grant | None:
+        counts = self._counts
+        for resume in self._resumes.get(cls, ()):
+            if counts.fits(resume.tenant, resume.job_class, opens=False):
+                return resume
+        order = sorted({tenant for c, tenant in (*self._readmissions, *self._queues) if c == cls})
+        last = self.turn.last
+        start = bisect_right(order, last[cls]) if cls in last else 0
+        for tenant in order[start:] + order[:start]:
+            for job in self._readmissions.get((cls, tenant), ()):
+                if counts.fits(tenant, job.job_class, opens=True):
+                    return job
+            queue = self._queues.get((cls, tenant))
+            if queue and counts.fits(tenant, queue.blocked_on, opens=True):
+                return queue
+        return None
+
 
 def plan(
     snapshot: Snapshot,
@@ -140,62 +238,5 @@ def plan(
     *,
     turn: Turn | None = None,
 ) -> list[Grant]:
-    """The grants of one cycle, in the order to carry them out.
-
-    A queue may be granted many times, once per message to pull. The job class of a pulled message
-    is not counted here, except for the first pull of a blocked queue, so intake checks it against
-    its cap with the earlier grants of the cycle counted.
-    """
-    turn = turn or Turn()
-    counts = _Counts(snapshot, caps)
-    resumes: dict[str, list[Resume]] = {}
-    readmissions: dict[tuple[str, str], list[Readmission]] = {}
-    queues: dict[tuple[str, str], Queue] = {}
-    for item in waiting:
-        if isinstance(item, Resume):
-            resumes.setdefault(item.priority_class, []).append(item)
-        elif isinstance(item, Readmission):
-            readmissions.setdefault((item.priority_class, item.tenant), []).append(item)
-        else:
-            queues[(item.priority_class, item.tenant)] = item
-    for jobs in (*resumes.values(), *readmissions.values()):
-        jobs.sort(key=lambda job: job.updated_at)
-    tenants = {
-        cls: sorted({tenant for c, tenant in (*readmissions, *queues) if c == cls})
-        for cls in priority_classes
-    }
-
-    def next_of(cls: str) -> Grant | None:
-        for resume in resumes.get(cls, ()):
-            if counts.fits(resume.tenant, resume.job_class, opens=False):
-                return resume
-        order = tenants[cls]
-        start = bisect_right(order, turn.last[cls]) if cls in turn.last else 0
-        for tenant in order[start:] + order[:start]:
-            for job in readmissions.get((cls, tenant), ()):
-                if counts.fits(tenant, job.job_class, opens=True):
-                    return job
-            queue = queues.get((cls, tenant))
-            if queue and counts.fits(tenant, queue.blocked_on, opens=True):
-                return queue
-        return None
-
-    grants: list[Grant] = []
-    while True:
-        offers = [(cls, grant) for cls in priority_classes if (grant := next_of(cls))]
-        if not offers:
-            return grants
-        reserve = (turn.grants + 1) % caps.reserve_interval == 0
-        cls, grant = offers[-1] if reserve else offers[0]
-        if isinstance(grant, Resume):
-            counts.take(grant.tenant, grant.job_class, opens=False)
-            resumes[cls].remove(grant)
-        elif isinstance(grant, Readmission):
-            counts.take(grant.tenant, grant.job_class, opens=True)
-            readmissions[(cls, grant.tenant)].remove(grant)
-        else:
-            # A blocked queue's first pull returns the message it released, of its blocked class.
-            counts.take(grant.tenant, grant.blocked_on, opens=True)
-            queues[(cls, grant.tenant)] = replace(grant, blocked_on=None)
-        grants.append(grant)
-        turn = turn.after([grant])
+    """Every grant of one cycle whose pulls all move a job, the plan a cycle drops nothing from."""
+    return list(Plan(snapshot, caps, priority_classes, waiting, turn=turn))

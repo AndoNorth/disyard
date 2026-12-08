@@ -5,7 +5,7 @@ from collections import Counter
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
-from dsy_admission.policy import Caps, Queue, Readmission, Resume, Snapshot, Turn, plan
+from dsy_admission.policy import Caps, Plan, Queue, Readmission, Resume, Snapshot, Turn, plan
 from dsy_broker.tenancy import load
 from hypothesis import given
 from hypothesis import strategies as st
@@ -141,6 +141,31 @@ def test_policy_never_passes_a_cap_and_stops_only_when_nothing_fits(scenario):
             # A pulled queue is no longer blocked.
             left = replace(item, blocked_on=None) if item.name in pulled else item
             assert not oracle.fits(left), item
+        elif item.job_id not in granted:
+            assert not oracle.fits(item), item
+
+
+@given(scenarios(), st.data())
+def test_policy_dropped_queue_gives_its_slot_back_and_never_passes_a_cap(scenario, data):
+    """A cycle drops a queue whose pull moved no job, an empty queue of the soak profile's urgent
+    class for one, and the work behind it takes that slot without passing a cap."""
+    snapshot, caps, classes, waiting, turn = scenario
+    grants = Plan(snapshot, caps, classes, waiting, turn=turn)
+    oracle, pulled, dropped, granted = Oracle(snapshot, caps), set(), set(), set()
+    for grant in grants:
+        if isinstance(grant, Queue):
+            pulled.add(grant.name)
+            if data.draw(st.booleans()):
+                grants.drop(grant)
+                dropped.add(grant.name)
+                continue
+        else:
+            granted.add(grant.job_id)
+        oracle.take(grant)
+    for item in waiting:
+        if isinstance(item, Queue):
+            left = replace(item, blocked_on=None) if item.name in pulled else item
+            assert item.name in dropped or not oracle.fits(left), item
         elif item.job_id not in granted:
             assert not oracle.fits(item), item
 

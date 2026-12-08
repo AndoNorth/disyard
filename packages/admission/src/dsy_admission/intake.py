@@ -18,6 +18,7 @@ from collections import Counter
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from itertools import islice
 from types import SimpleNamespace
 from typing import Literal
 
@@ -37,7 +38,7 @@ from temporalio.client import Client
 from . import stage
 from .breaker import INTERNAL, Breakers, dependency_of
 from .claim import RETRIED, Skipped, claim
-from .policy import Caps, Queue, Readmission, Resume, Snapshot, Turn, plan
+from .policy import Caps, Plan, Queue, Readmission, Resume, Snapshot, Turn
 
 log = logging.getLogger(__name__)
 
@@ -178,14 +179,14 @@ class Intake:
     async def _grants(self, work: Work, now: float, probe: bool) -> float:
         snapshot, others = await work.snapshot(self.cycles)
         waiting = [*others, *self.waiting(now)]
-        grants = plan(snapshot, self.caps, self.profile.priority_classes, waiting, turn=self.turn)
+        grants = Plan(snapshot, self.caps, self.profile.priority_classes, waiting, turn=self.turn)
         internal = self.breakers.of[INTERNAL]
         taken: Counter[str] = Counter()
         for (_, job_class), n in (*snapshot.live.items(), *snapshot.granted.items()):
             taken[job_class] += n
         # A probe is the first grant that reaches a job, past the queues found empty.
-        done, settled, skip = [], False, set()
-        for grant in grants[:MAX_GRANTS]:
+        done, settled = [], False
+        for grant in islice(grants, MAX_GRANTS):
             if not isinstance(grant, Queue):
                 if await work.grant(grant):
                     taken[grant.job_class] += 1
@@ -194,15 +195,13 @@ class Intake:
                 if probe:
                     break
                 continue
-            if grant.name in skip:
-                continue
             outcome = await self._pull(grant, taken, probe)
             done.append(grant)
             settled = settled or outcome == "settled"
             if outcome == "stop" or (probe and outcome != "empty"):
                 break
             if outcome != "settled":
-                skip.add(grant.name)
+                grants.drop(grant)
         self.turn = self.turn.after(done)
         if probe and settled:
             internal.close()
