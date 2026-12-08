@@ -1,0 +1,62 @@
+"""Reads `memory.events` of a container's cgroup with `docker exec`.
+
+No metric carries the counter, and it is the only signal of a Temporal that is starved of memory
+and wedges instead of being OOM killed. The `max` counter rises each time the cgroup reaches its
+limit and has to reclaim, so a rising `max` with no `oom_kill` is a stall in the making.
+"""
+
+import subprocess
+
+TIMEOUT_S = 20.0
+# A container sees its own cgroup as the root of its cgroup namespace; a kind node sees the
+# cgroups of its pods below its own root.
+CONTAINER_FILE = "/sys/fs/cgroup/memory.events"
+CGROUP_ROOT = "/sys/fs/cgroup"
+
+
+class CgroupError(Exception):
+    """The file could not be read, or held a line that is not `name count`."""
+
+
+def parse_events(text: str) -> dict[str, int]:
+    """The counters of a `memory.events` file: `low`, `high`, `max`, `oom`, `oom_kill` and more."""
+    events: dict[str, int] = {}
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) != 2 or not parts[1].isdigit():
+            raise CgroupError(f"not a memory.events line: {line!r}")
+        events[parts[0]] = int(parts[1])
+    if "max" not in events:
+        raise CgroupError(f"no max counter in: {text!r}")
+    return events
+
+
+def read_events(container: str, path: str = CONTAINER_FILE) -> dict[str, int]:
+    """The counters of `path` as seen from inside `container`, a Docker container or a kind node."""
+    return parse_events(_exec(container, "cat", path))
+
+
+def node_event_files(node: str) -> list[str]:
+    """The `memory.events` files below the pod cgroups of a kind node, pod level and container
+    level. The counter rises on the pod's file only when a container's limit equals its pod's, so
+    a caller reads both levels."""
+    found = _exec(
+        node, "find", CGROUP_ROOT, "-maxdepth", "6", "-name", "memory.events", "-path", "*pod*"
+    )
+    return sorted(found.split())
+
+
+def _exec(container: str, *command: str) -> str:
+    try:
+        done = subprocess.run(
+            ["docker", "exec", container, *command],
+            capture_output=True,
+            text=True,
+            timeout=TIMEOUT_S,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as e:
+        raise CgroupError(f"docker exec {container} timed out after {TIMEOUT_S} s") from e
+    if done.returncode != 0:
+        raise CgroupError(f"docker exec {container} {' '.join(command)}: {done.stderr.strip()}")
+    return done.stdout
