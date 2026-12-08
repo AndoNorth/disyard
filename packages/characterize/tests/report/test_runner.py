@@ -58,7 +58,28 @@ def point(monkeypatch):
     return runs
 
 
+class Watch:
+    """Stands in for `flags.Observer`, which reads the real host and Docker daemon: it writes the
+    environment file of a quiet run, or the flags it is given."""
+
+    def __init__(self, folder, flags=()):
+        self.folder = folder
+        self.flags = list(flags)
+
+    def start(self):
+        return self
+
+    def stop(self):
+        self.folder.write_json("environment.json", {"flags": self.flags})
+
+
+def runs(data):
+    """The folders of the runs of a point, apart from the folder of its summary."""
+    return [f for f in data.iterdir() if not f.name.endswith("-summary")]
+
+
 def go(argv, **kw):
+    kw.setdefault("observe", lambda folder, preset, cores: Watch(folder))
     kw.setdefault("ready", lambda endpoint: None)
     kw.setdefault("run_preflight", passed)
     kw.setdefault("annotator", Annotations())
@@ -69,7 +90,7 @@ def test_a_point_writes_its_run_folder_and_marks_its_start_and_end(data, point, 
     ticks = iter([1000.0, 1000.0, 1500.0, 1500.0])
     annotations = Annotations()
     code = go(["fake", "--repeats", "1"], annotator=annotations, now=lambda: next(ticks))
-    [folder] = list(data.iterdir())
+    [folder] = runs(data)
     assert code == 0
     assert re.fullmatch(r"fake-\d{8}t\d{6}z-1", folder.name)
     assert json.loads((folder / "window.json").read_text()) == {
@@ -90,14 +111,14 @@ def test_the_run_id_is_one_a_report_header_accepts(data, point):
     from pydantic import TypeAdapter
 
     go(["fake", "--repeats", "1"])
-    [folder] = list(data.iterdir())
+    [folder] = runs(data)
     assert TypeAdapter(RunId).validate_python(folder.name) == folder.name
 
 
 def test_each_repeat_is_its_own_folder_and_is_checked_for_readiness(data, point):
     checks = []
     assert go(["fake", "--repeats", "2"], ready=checks.append) == 0
-    assert len(list(data.iterdir())) == 2
+    assert len(runs(data)) == 2
     assert len(checks) == 3  # once before the preflight, then before each repeat
 
 
@@ -105,7 +126,9 @@ def test_no_point_runs_every_registered_point(data, monkeypatch):
     seen = []
     for name in list(REGISTRY):
         monkeypatch.setitem(
-            REGISTRY, name, Point(name, 0, lambda c, n=name: seen.append(n) or {}, lambda r: [])
+            REGISTRY,
+            name,
+            Point(name, 0, lambda c, n=name: seen.append(n) or {}, lambda r: [MEASUREMENT]),
         )
     assert go(["--repeats", "1"]) == 0
     assert seen == sorted(REGISTRY)
@@ -134,7 +157,7 @@ def test_a_cluster_that_stops_being_ready_between_repeats_stops_the_run(data, po
             raise HttpError(f"{endpoint} is not ready: /readyz answered 503")
 
     assert go(["fake", "--repeats", "3"], ready=flaky) == 4
-    assert len(list(data.iterdir())) == 1
+    assert len(runs(data)) == 1
 
 
 def test_a_cluster_that_goes_away_during_a_point_is_a_refusal_not_a_traceback(
@@ -146,7 +169,7 @@ def test_a_cluster_that_goes_away_during_a_point_is_a_refusal_not_a_traceback(
     monkeypatch.setitem(REGISTRY, "fake", Point("fake", 0, lost, lambda raw: []))
     assert go(["fake", "--repeats", "1"]) == 4
     assert "refused: 127.0.0.1:18081 unreachable" in capsys.readouterr().err
-    [folder] = list(data.iterdir())
+    [folder] = runs(data)
     assert (folder / "preflight.json").is_file() and not (folder / "measurements.json").exists()
 
 
@@ -165,7 +188,7 @@ def test_the_preflight_reading_is_kept_in_the_run_folder_and_its_notes_are_print
         ],
     )
     assert go(["fake", "--repeats", "1"], run_preflight=lambda _: found) == 0
-    [folder] = list(data.iterdir())
+    [folder] = runs(data)
     kept = json.loads((folder / "preflight.json").read_text())
     assert kept["host"]["cores"] == 8 and kept["cache_state"] == "warm"
     assert kept["quiet_check"] == {"passed": True, "findings": []}
@@ -228,3 +251,36 @@ def test_the_working_copy_is_unchanged_by_a_run(data, point):
     before = status()
     assert go(["fake", "--repeats", "1"]) == 0
     assert list(data.iterdir()) and status() == before
+
+
+def test_a_point_keeps_its_median_run_spread_and_flags_in_a_summary(data, monkeypatch, capsys):
+    # p50 of the three runs is 100, 107 and 93: the median is run 1, the spread is 14 percent.
+    values = iter([100.0, 107.0, 93.0])
+
+    def measured(raw):
+        return [MEASUREMENT.model_copy(update={"p50": raw["p50"]})]
+
+    monkeypatch.setitem(
+        REGISTRY,
+        "fake",
+        Point("fake", 0, lambda ctx: {"p50": next(values)}, measured),
+    )
+    flagged = iter([[], ["cpu_throttled"], []])
+    code = go(["fake"], observe=lambda folder, preset, cores: Watch(folder, next(flagged)))
+    [summary] = [f for f in data.iterdir() if f.name.endswith("-summary")]
+    kept = json.loads((summary / "summary.json").read_text())
+    assert code == 0
+    assert kept["repeats"] == pytest.approx(
+        {"runs": 3, "median_run": 1, "spread_pct": 14.0, "noisy": True}
+    )
+    assert kept["flags"] == ["cpu_throttled"]
+    assert kept["median"][0]["p50"] == 100.0
+    assert [r.rsplit("-", 1)[1] for r in kept["runs"]] == ["1", "2", "3"]
+    assert "median run 1, spread 14.0% (noisy)" in capsys.readouterr().out
+
+
+def test_a_single_repeat_is_summarized_as_single_run(data, point):
+    assert go(["fake", "--repeats", "1"]) == 0
+    [summary] = [f for f in data.iterdir() if f.name.endswith("-summary")]
+    kept = json.loads((summary / "summary.json").read_text())
+    assert kept["flags"] == ["single_run"] and kept["repeats"]["spread_pct"] == 0.0

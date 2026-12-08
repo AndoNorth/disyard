@@ -3,10 +3,14 @@
 Order of refusals: usage (2) is judged before the cluster is touched, then the dispatch API's
 `/readyz` and the preflight (4), then the point itself (3 while it is a stub). The shell wrapper
 takes the cluster lock before this runs, so a run that queues behind another one never reaches it.
+Each run watches the host and cluster for the environment flags (`flags.Observer`), and the runs of
+a point are summarized in `<point>-<stamp>-summary/summary.json`: the median run, the spread, the
+noisy flag and the flags of every run.
 Exit 0 the raw data and measurements of every run are written, 2 usage, 3 a point is a stub,
 4 refused.
 """
 
+import json
 import os
 import shutil
 import sys
@@ -20,8 +24,11 @@ from dsy_loadgen.http import HttpError
 from dsy_loadgen.observe import Annotator, Unavailable
 
 from ..harness import preflight
+from ..model import Flag, Measurement
 from ..registry import REGISTRY, Context, Point, PointNotImplemented
+from .flags import Observer
 from .layout import RawPathError, RunFolder, data_dir, refuse_in_working_copy
+from .repeats import RepeatError, summarize
 
 EXIT_OK = 0
 EXIT_USAGE = 2
@@ -86,6 +93,9 @@ def main(
     ready: Callable[[str], None] = check_ready,
     run_preflight: Callable[[str], preflight.Result] | None = None,
     now: Callable[[], float] = time.time,
+    observe: Callable[[RunFolder, str, int], Observer] = lambda f, preset, cores: Observer(
+        f, preset, cores
+    ),
 ) -> int:
     try:
         args = parse(argv)
@@ -116,21 +126,62 @@ def main(
         return EXIT_REFUSED
 
     annotator = annotator or Annotator()
+    cores = checked.host.cores if checked.host else os.cpu_count() or 1
     for name in args.points:
+        # One stamp per point, so the runs of a point and its summary sort together.
+        stamp = datetime.fromtimestamp(now(), UTC).strftime("%Y%m%dt%H%M%Sz")
+        folders = []
         for repeat in range(1, args.repeats + 1):
             try:
                 ready(endpoint)
             except HttpError as error:
                 print(f"refused: {error}", file=sys.stderr)
                 return EXIT_REFUSED
-            stamp = datetime.fromtimestamp(now(), UTC).strftime("%Y%m%dt%H%M%Sz")
+            folder = RunFolder(data, f"{name}-{stamp}-{repeat}")
             code = run_once(
-                REGISTRY[name], RunFolder(data, f"{name}-{stamp}-{repeat}"), checked, preset,
-                args.repeats, annotator, now,
+                REGISTRY[name], folder, checked, preset, args.repeats, annotator, now,
+                observe(folder, preset, cores),
             )  # fmt: skip
             if code != EXIT_OK:
                 return code
+            folders.append(folder)
+        try:
+            summarize_point(RunFolder(data, f"{name}-{stamp}-summary"), folders)
+        except RepeatError as error:
+            print(f"refused: {error}", file=sys.stderr)
+            return EXIT_REFUSED
     return EXIT_OK
+
+
+def summarize_point(summary: RunFolder, runs: list[RunFolder]) -> None:
+    """Keeps the median run, the spread and the flags of a point in `summary.json`, from what the
+    runs wrote, so it can be made again from the raw data after the cluster is gone."""
+    measured = [
+        [
+            Measurement.model_validate(m)
+            for m in json.loads((r.path / "measurements.json").read_text())
+        ]
+        for r in runs
+    ]
+    result = summarize(measured)
+    flags: set[Flag] = set(result.flags)
+    for r in runs:
+        flags.update(json.loads((r.path / "environment.json").read_text())["flags"])
+    summary.create()
+    summary.write_json(
+        "summary.json",
+        {
+            "runs": [r.path.name for r in runs],
+            "repeats": result.repeats.model_dump(),
+            "flags": sorted(flags),
+            "median": [m.model_dump() for m in result.median],
+        },
+    )
+    print(
+        f"{summary.path.name}: {result.repeats.runs} runs, median run {result.repeats.median_run}, "
+        f"spread {result.repeats.spread_pct:.1f}%{' (noisy)' if result.repeats.noisy else ''}, "
+        f"flags: {', '.join(sorted(flags)) or 'none'}"
+    )
 
 
 def run_once(
@@ -141,6 +192,7 @@ def run_once(
     repeats: int,
     annotator: Annotator,
     now: Callable[[], float],
+    observer: Observer,
 ) -> int:
     folder.create()
     # The host, cache state and quiet check of the report header cannot be read again after the run.
@@ -158,20 +210,26 @@ def run_once(
     ctx = Context(preset=preset, repeats=repeats, data_dir=folder.path)
     start = now()
     _annotate(annotator, f"{point.name} start", "start", start)
+    observer.start()
+    stub = None
     try:
         raw = point.run(ctx)
-    except PointNotImplemented as stub:
-        shutil.rmtree(folder.path)
-        print(stub, file=sys.stderr)
-        return EXIT_NOT_IMPLEMENTED
+    except PointNotImplemented as error:
+        stub = error
     except HttpError as error:
         # Exit 1 is for a broken correctness invariant, so a cluster that went away is a refusal.
         # The folder stays: what the point wrote before the loss explains it.
         print(f"refused: {error}", file=sys.stderr)
         return EXIT_REFUSED
     finally:
+        observer.stop()
         end = now()
         _annotate(annotator, f"{point.name} end", "end", end)
+    if stub:
+        # After the observer has stopped, which writes into the folder.
+        shutil.rmtree(folder.path)
+        print(stub, file=sys.stderr)
+        return EXIT_NOT_IMPLEMENTED
     folder.write_json("window.json", {"point": point.name, "start": start, "end": end})
     folder.write_json("raw.json", raw)
     folder.write_json("measurements.json", point.measure(raw))
