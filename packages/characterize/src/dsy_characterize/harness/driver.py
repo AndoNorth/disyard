@@ -127,9 +127,9 @@ def _stop_workers(workers: list[subprocess.Popen]) -> None:
 
 
 def _limit_of(temporal: list[Sample], postgres: list[Sample]) -> Limit | None:
-    """Stall, timeout and memory signals describe Temporal, the component under study; Postgres
-    contributes only a kill or a full disk, since its `max` counter rises as its page cache fills
-    and says nothing about a stall."""
+    """Stall, timeout and memory signals are read from Temporal's series alone: both series carry
+    the same completed and in-flight counts, and Postgres' `max` counter rises as its page cache
+    fills. Postgres contributes only a kill or a full disk."""
     found = [
         first_limit("temporal", temporal),
         oom_killed("postgres", postgres),
