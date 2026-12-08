@@ -37,6 +37,16 @@ def test_throughput_shows_two_ready_pods_first_and_leaves_one_slot(tmp_path):
     assert [f["requested"] for f in saved] == [2, 1]
 
 
+def test_a_warm_up_burst_runs_after_each_scale_and_is_not_a_measured_step(tmp_path):
+    # A pod's first task compiles the component and ran out of memory on a freshly scaled pod.
+    cluster = Cluster()
+    raw = sweep_throughput(ctx(tmp_path, "throughput-s-1"), cluster.live(), fetch, announce=print)
+    events = cluster.events
+    assert events[1].endswith("-s2-warm") and events[2].endswith("s2_l0_r0_25")
+    assert any(e.endswith("-s1-warm") for e in events)
+    assert not any("warm" in s["key"] for s in raw["steps"])
+
+
 def test_throughput_measures_the_saturation_of_each_slot_count(tmp_path):
     cluster = Cluster()
     raw = sweep_throughput(
