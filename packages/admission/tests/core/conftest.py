@@ -50,8 +50,15 @@ def seed_event(db):
     """A row and its accepted event, inserted in one transaction and then marked published, as the
     submit sequence does, and the event. `published=False` stops before the mark."""
 
-    def insert(published: bool = True, tenant: str = "acme", jobclass: str = "short"):
-        event = accepted_event(str(uuid.uuid4()), tenant=tenant, jobclass=jobclass)
+    def insert(
+        published: bool = True,
+        tenant: str = "acme",
+        jobclass: str = "short",
+        priorityclass: str = "standard",
+    ):
+        event = accepted_event(
+            str(uuid.uuid4()), tenant=tenant, priorityclass=priorityclass, jobclass=jobclass
+        )
         with db.transaction():
             insert_accepted(db, [row_of(event)])
             insert_events(db, [event])
