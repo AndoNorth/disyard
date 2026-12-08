@@ -21,9 +21,6 @@ ENTRIES = 100_000
 # The call is killed once a tenth of its entries are rows, so most of it is still to come.
 PART = ENTRIES // 10
 RESEND_PATIENCE_S = 300.0
-# A scenario that takes longer than its bound is flagged `over` in the record, so the waits hold
-# four bounds before they give up.
-PATIENCE = 4
 # Above the 300 s of the repository, because the call and the batch cancel last minutes.
 TIMEOUT_S = 7200
 
@@ -93,7 +90,7 @@ def test_api_killed_100k(client, cluster):
                 entries=ENTRIES,
                 part=PART,
                 wait_s=START_S,
-                bound_s=limit * PATIENCE,
+                bound_s=limit,
                 patience_s=limit,
             )
         finally:

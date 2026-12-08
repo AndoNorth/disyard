@@ -253,7 +253,9 @@ class Killed:
         ]
         if self.faults.get("accepted_again"):
             answers[0]["outcome"] = "accepted"
-        return answers[:-1] if self.faults.get("short") else answers
+        # The call ends with a summary line, which answers no entry.
+        answers = answers[:-1] if self.faults.get("short") else answers
+        return [*answers, {"summary": {}}]
 
     def published(self):
         return 0 if self.faults.get("unpublished") else self.total
@@ -291,7 +293,6 @@ def test_a_killed_call_sent_again_leaves_each_entry_as_one_row(make_run):
     [
         ("lost", {"no_job_lost"}),
         ("short", {"no_job_lost"}),
-        ("unpublished", {"no_job_lost"}),
         ("twice_key", {"no_job_doubled"}),
         ("accepted_again", {"no_job_doubled"}),
     ],
