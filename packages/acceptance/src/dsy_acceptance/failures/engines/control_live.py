@@ -6,14 +6,15 @@ import contextlib
 import json
 import time
 import urllib.error
+import uuid
 from collections import Counter
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 
 from dsy_clusterkit import INFRA, kubectl
 
-from ...clients import Failed, api, temporal
-from ...e2e import CONTEXT, DISPATCH, TENANT
+from ...clients import Failed, api, postgres, temporal
+from ...e2e import CONTEXT, DISPATCH, TENANT, batch_key
 from ...smoke import forwarded
 from ..intake import wiring
 from ..intake.crash import Call
@@ -21,6 +22,8 @@ from . import outage
 from .live import READY_PORTS, EngineCluster, _ready
 
 TEMPORAL = outage.ENGINES["temporal"]
+# A task that ends by itself well inside the outage scenario's waits.
+SHORT = {"workload": "fault", "seed": 1, "args": {"mode": "slow_start", "seconds": 45}}
 
 
 @dataclass
@@ -74,12 +77,15 @@ class Engine:
 class Outage:
     """The reads of `control_in_outage` over the jobs of one batch."""
 
-    def __init__(self, stops: wiring.Stops):
-        self.stops = stops
+    def __init__(self, stops: wiring.Stops, short: wiring.Stops):
+        self.stops, self.short = stops, short
         self.ids: list[str] = []
 
     def submit(self, count: int) -> list[str]:
-        self.ids += self.stops.submit(count)
+        """The first job holds its worker, so a task is still running when the requests come. The
+        others run a task that ends by itself, since a pause only stops a job once its running
+        tasks have ended."""
+        self.ids += self.stops.submit(1) + self.short.submit(count - 1)
         return self.ids
 
     def running(self, ids: list[str]) -> list[str]:
@@ -144,9 +150,27 @@ class Outage:
 
 
 @contextlib.contextmanager
+def _stops(client: api.Api, variant: str, simulate: dict) -> Iterator[wiring.Stops]:
+    loop = asyncio.new_event_loop()
+    try:
+        with (
+            wiring.intake(client, f"e2-{variant}-{uuid.uuid4().hex[:8]}", simulate) as world,
+            postgres.connect(world.appdb) as conn,
+            forwarded(wiring.OBS, "svc/prometheus", 9090) as prometheus,
+        ):
+            connected = loop.run_until_complete(temporal.connect(world.temporal_at))
+            yield wiring.Stops(world, conn, f"http://{prometheus}", batch_key(), 0, loop, connected)
+    finally:
+        loop.close()
+
+
+@contextlib.contextmanager
 def outage(client: api.Api) -> Iterator[Outage]:
-    with wiring.stops(client, "control_in_outage") as stops:
-        yield Outage(stops)
+    with (
+        _stops(client, "hold", wiring.HOLD) as held,
+        _stops(client, "short", SHORT) as short,
+    ):
+        yield Outage(held, short)
 
 
 class Killed:
