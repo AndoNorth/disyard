@@ -2,6 +2,7 @@
 acceptance lines name, and the runner's loop against `FakeCluster`."""
 
 import json
+import os
 import time
 
 import pytest
@@ -200,6 +201,9 @@ def test_the_hard_kill_replaces_the_simulate_pod_and_annotates_the_scenario_id()
 
 
 @pytest.mark.characterize
+@pytest.mark.skipif(
+    not os.environ.get("DSY_CLUSTER_LOCK_HELD"), reason="needs the running cluster and its lock"
+)
 @pytest.mark.timeout(1800)
 def test_a_hard_kill_of_the_simulate_worker_is_read_back_from_grafana():
     """T2: the timetable's `worker_crash_hard` entry against the ci cluster with DSY_OBS=on."""
