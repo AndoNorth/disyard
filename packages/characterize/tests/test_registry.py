@@ -38,7 +38,13 @@ def test_every_point_of_the_lane_issues_is_registered_with_its_owner():
     assert {name: p.owner for name, p in REGISTRY.items()} == EXPECTED_OWNERS
 
 
-@pytest.mark.parametrize("name,owner", sorted(EXPECTED_OWNERS.items()))
+# The points a lane has built run on a cluster, so they are no longer stubs.
+BUILT = {"throughput", "latency"}
+
+
+@pytest.mark.parametrize(
+    "name,owner", sorted((n, o) for n, o in EXPECTED_OWNERS.items() if n not in BUILT)
+)
 def test_a_stub_exits_3_and_names_its_owner(name, owner):
     result = run_module(name)
     assert (result.returncode, result.stderr, result.stdout) == (
