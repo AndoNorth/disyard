@@ -1,0 +1,70 @@
+{
+  "evidence": {
+    "backlog_age": [
+      [
+        25200,
+        40
+      ],
+      [
+        25260,
+        2400
+      ],
+      [
+        25290,
+        300
+      ],
+      [
+        47000,
+        100
+      ],
+      [
+        47040,
+        90
+      ],
+      [
+        70000,
+        60
+      ],
+      [
+        70100,
+        2900
+      ],
+      [
+        70200,
+        1500
+      ],
+      [
+        70290,
+        700
+      ]
+    ],
+    "run": {
+      "end_s": 259200,
+      "start_s": 0
+    },
+    "timetable": [
+      {
+        "at_s": 25200,
+        "ends_at_s": 25500,
+        "progress_at_s": 25260,
+        "scenario": "worker_crash_hard",
+        "seed": 11
+      },
+      {
+        "at_s": 47000,
+        "ends_at_s": 47400,
+        "progress_at_s": 47020,
+        "scenario": "scheduler_restart",
+        "seed": 12
+      },
+      {
+        "at_s": 70000,
+        "ends_at_s": 70600,
+        "progress_at_s": 70100,
+        "scenario": "engine_temporal_long",
+        "seed": 13
+      }
+    ]
+  },
+  "provenance": "shaped: series in the shape of the exports, no cluster run recorded yet"
+}

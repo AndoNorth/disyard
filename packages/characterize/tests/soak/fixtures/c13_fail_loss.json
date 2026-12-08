@@ -1,0 +1,45 @@
+{
+  "evidence": {
+    "interval_s": 600,
+    "jobs": [
+      {
+        "checkpoint_at_s": [
+          600,
+          1200,
+          3200
+        ],
+        "digest": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+        "disrupted_at_s": 3500,
+        "expected_digest": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+        "job_id": "long-1",
+        "started_at_s": 0,
+        "status": "succeeded"
+      },
+      {
+        "checkpoint_at_s": [
+          6000,
+          6600
+        ],
+        "digest": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+        "disrupted_at_s": 7140,
+        "expected_digest": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+        "job_id": "long-2",
+        "started_at_s": 0,
+        "status": "succeeded"
+      },
+      {
+        "checkpoint_at_s": [
+          600,
+          3600
+        ],
+        "digest": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+        "disrupted_at_s": 4500,
+        "expected_digest": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+        "job_id": "long-3",
+        "started_at_s": 0,
+        "status": "succeeded"
+      }
+    ]
+  },
+  "provenance": "shaped: series in the shape of the exports, no cluster run recorded yet"
+}

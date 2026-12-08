@@ -1,0 +1,54 @@
+{
+  "evidence": {
+    "caps": {
+      "samples": [
+        {
+          "cap_global": 1000,
+          "live": {
+            "long": 60,
+            "short": 900
+          },
+          "paused": {
+            "long": 0,
+            "short": 0
+          },
+          "t_s": 0
+        },
+        {
+          "cap_global": 1000,
+          "live": {
+            "long": 59,
+            "short": 900
+          },
+          "paused": {
+            "long": 1,
+            "short": 0
+          },
+          "t_s": 60
+        },
+        {
+          "cap_global": 1000,
+          "live": {
+            "long": 60,
+            "short": 900
+          },
+          "paused": {
+            "long": 0,
+            "short": 0
+          },
+          "t_s": 120
+        }
+      ]
+    },
+    "pause": {
+      "admitted_ahead": [],
+      "class": "long",
+      "job_id": "long-1",
+      "paused_at_s": 1000,
+      "resume_requested_at_s": 4000,
+      "resumed_at_s": 4300,
+      "slot_released_at_s": 1030
+    }
+  },
+  "provenance": "shaped: series in the shape of the exports, no cluster run recorded yet"
+}
