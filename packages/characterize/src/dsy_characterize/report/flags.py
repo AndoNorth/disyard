@@ -4,7 +4,7 @@ from the machine.
 
 `memory_pressure` host available memory fell under `MEMORY_FLOOR_MIB` during the run,
 `shared_daemon` the Docker daemon holds containers the cluster did not start,
-`cpu_throttled` the CPU throttling counter of a cluster container rose,
+`cpu_throttled` the CPU throttling counter of a cluster node, pod or container cgroup rose,
 `cpu_oversubscribed` the preset's node CPU limits add up to more than the host's CPUs,
 `slots_drifted` a Deployment's replica count at the end differs from the start.
 `single_run` is set by `repeats.summarize`.
@@ -20,11 +20,12 @@ from typing import TypeVar
 
 import yaml
 
+from ..harness.cgroup import CgroupError, node_event_files
 from ..harness.preflight import CLUSTER_CONTAINER
 from ..model import Flag
-from .layout import RunFolder
+from .layout import WORKING_COPY, RunFolder
 
-ROOT = Path(__file__).resolve().parents[5]
+ROOT = WORKING_COPY
 # Docker, the shell and the page cache of a 19.5 GiB host that holds a 17.25 GiB cluster need about
 # this much; below it the kernel reclaims from the cluster and a measurement slows for that reason.
 MEMORY_FLOOR_MIB = 1024.0
@@ -49,8 +50,8 @@ def shared_daemon(names: Iterable[str]) -> bool:
 
 
 def throttled_containers(before: Mapping[str, int], after: Mapping[str, int]) -> list[str]:
-    """The containers whose `nr_throttled` rose between two readings. A container read at only one
-    end is left out: a reading that is missing is not a counter that held still."""
+    """The cgroups whose `nr_throttled` rose between two readings. One read at only one end is left
+    out: a reading that is missing is not a counter that held still."""
     return sorted(n for n in before.keys() & after.keys() if after[n] > before[n])
 
 
@@ -116,13 +117,31 @@ def read_containers() -> list[str]:
     return _run(["docker", "ps", "--format", "{{.Names}}"]).split()
 
 
-def read_throttled(containers: Sequence[str]) -> dict[str, int]:
-    """`nr_throttled` of each cluster container, as the container sees its own cgroup root."""
-    return {
-        c: parse_nr_throttled(_run(["docker", "exec", c, "cat", CPU_STAT]))
-        for c in containers
-        if CLUSTER_CONTAINER.match(c)
-    }
+def read_throttled(containers: Sequence[str]) -> tuple[dict[str, int], list[str]]:
+    """`nr_throttled` of each cluster node's cgroup root and of every pod and container cgroup
+    below it, keyed `<node>:<path>`, with the files that could not be read.
+
+    cgroup v2 counts a child's throttling only in the child's own `cpu.stat`, so a component held
+    at its pod's CPU limit shows nowhere in the node's file while the node has CPU to spare. Each
+    file is read on its own, so one failed read leaves a gap, not an empty set."""
+    counts: dict[str, int] = {}
+    errors: list[str] = []
+    for node in containers:
+        if not CLUSTER_CONTAINER.match(node):
+            continue
+        files = [CPU_STAT]
+        try:
+            files += [f.removesuffix("memory.events") + "cpu.stat" for f in node_event_files(node)]
+        except CgroupError as error:
+            errors.append(f"throttled: {node}: {error}")
+        for path in files:
+            try:
+                counts[f"{node}:{path}"] = parse_nr_throttled(
+                    _run(["docker", "exec", node, "cat", path])
+                )
+            except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+                errors.append(f"throttled: {node}:{path}: {error}")
+    return counts, errors
 
 
 def read_replicas() -> dict[str, int]:
@@ -147,7 +166,7 @@ class Observer:
         *,
         available: Callable[[], float] = read_available_mib,
         containers: Callable[[], list[str]] = read_containers,
-        throttled: Callable[[Sequence[str]], dict[str, int]] = read_throttled,
+        throttled: Callable[[Sequence[str]], tuple[dict[str, int], list[str]]] = read_throttled,
         replicas: Callable[[], dict[str, int]] = read_replicas,
         presets: Path = ROOT / "deploy/presets",
     ):
@@ -176,12 +195,17 @@ class Observer:
             self._errors.append(f"{what}: {error}")
             return default
 
+    def _read_throttled(self) -> dict[str, int]:
+        counts, errors = self._try(
+            "throttled", lambda: self._throttled(sorted(self._names)), ({}, [])
+        )
+        self._errors.extend(errors)
+        return counts
+
     def start(self) -> "Observer":
         names = self._try("containers", self._containers, [])
         self._names.update(names)
-        self._throttled_before = self._try(
-            "throttled", lambda: self._throttled(sorted(self._names)), {}
-        )
+        self._throttled_before = self._read_throttled()
         self._replicas_before = self._try("replicas", self._replicas, {})
         self._thread.start()
         return self
@@ -190,7 +214,7 @@ class Observer:
         self._stopped.set()
         self._thread.join()
         self._names.update(self._try("containers", self._containers, []))
-        throttled_after = self._try("throttled", lambda: self._throttled(sorted(self._names)), {})
+        throttled_after = self._read_throttled()
         replicas_after = self._try("replicas", self._replicas, {})
         flags: list[Flag] = []
         if memory_pressure(self._samples):

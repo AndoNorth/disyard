@@ -46,7 +46,8 @@ def refuse_in_working_copy(path: Path, working_copy: Path = WORKING_COPY) -> Pat
 
 class RunFolder:
     """The folder of one run: `window.json`, `series/<name>.json`, `memory_events.jsonl`,
-    `raw.json`, `measurements.json` and `preflight.json`."""
+    `raw.json`, `measurements.json`, `preflight.json` and `environment.json`. The runs of a point
+    are summarized in a sibling folder, `<point>-<stamp>-summary`, holding `summary.json`."""
 
     def __init__(self, data: Path, run_id: str, working_copy: Path = WORKING_COPY):
         self.path = refuse_in_working_copy(data / run_id, working_copy)

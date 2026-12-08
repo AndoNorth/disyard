@@ -11,7 +11,7 @@ import subprocess
 
 import pytest
 from dsy_characterize.harness import preflight
-from dsy_characterize.model import Measurement
+from dsy_characterize.model import Host, Measurement
 from dsy_characterize.registry import REGISTRY, Point
 from dsy_characterize.report import layout, runner
 from dsy_loadgen.http import HttpError
@@ -21,6 +21,9 @@ MEASUREMENT = Measurement(
     name="jobs_per_s", unit="1/s", n=3, warmup_discarded=1, min=1, p50=2, p90=3, p99=3,
     max=3, mean=2, stdev=0.8, query="ledger:completed",
 )  # fmt: skip
+
+
+HOST = Host(cpu_model="cpu", cores=8, ram_mib=20002, kernel="6.6-microsoft", wsl=True)
 
 
 class Annotations:
@@ -35,7 +38,7 @@ class Annotations:
 
 
 def passed(_preset: str) -> preflight.Result:
-    return preflight.Result(host=None, cache_state="cold", findings=[])
+    return preflight.Result(host=HOST, cache_state="cold", findings=[])
 
 
 @pytest.fixture
@@ -80,6 +83,7 @@ def runs(data):
 
 def go(argv, **kw):
     kw.setdefault("observe", lambda folder, preset, cores: Watch(folder))
+    kw.setdefault("read_cache", lambda: 0)
     kw.setdefault("ready", lambda endpoint: None)
     kw.setdefault("run_preflight", passed)
     kw.setdefault("annotator", Annotations())
@@ -176,9 +180,7 @@ def test_a_cluster_that_goes_away_during_a_point_is_a_refusal_not_a_traceback(
 def test_the_preflight_reading_is_kept_in_the_run_folder_and_its_notes_are_printed(
     data, point, capsys
 ):
-    from dsy_characterize.model import Host
-
-    host = Host(cpu_model="cpu", cores=8, ram_mib=20002, kernel="6.6-microsoft", wsl=True)
+    host = HOST
     found = preflight.Result(
         host=host,
         cache_state="warm",
@@ -187,7 +189,7 @@ def test_the_preflight_reading_is_kept_in_the_run_folder_and_its_notes_are_print
             preflight.Finding("daemon-quiet", "ok", "quiet"),
         ],
     )
-    assert go(["fake", "--repeats", "1"], run_preflight=lambda _: found) == 0
+    assert go(["fake", "--repeats", "1"], run_preflight=lambda _: found, read_cache=lambda: 3) == 0
     [folder] = runs(data)
     kept = json.loads((folder / "preflight.json").read_text())
     assert kept["host"]["cores"] == 8 and kept["cache_state"] == "warm"
@@ -200,7 +202,7 @@ def test_the_preflight_reading_is_kept_in_the_run_folder_and_its_notes_are_print
 
 def test_a_failed_preflight_is_refused_with_its_findings(data, point, capsys):
     failing = preflight.Result(
-        host=None,
+        host=HOST,
         cache_state=None,
         findings=[preflight.Finding("smoke-green", "fail", "no green smoke is recorded")],
     )
@@ -284,3 +286,19 @@ def test_a_single_repeat_is_summarized_as_single_run(data, point):
     [summary] = [f for f in data.iterdir() if f.name.endswith("-summary")]
     kept = json.loads((summary / "summary.json").read_text())
     assert kept["flags"] == ["single_run"] and kept["repeats"]["spread_pct"] == 0.0
+
+
+def test_each_run_records_the_cache_state_it_started_with(data, point):
+    # Compile-cache entries before the three runs: none, then the first run's, then more.
+    entries = iter([0, 4, 9])
+    assert go(["fake"], read_cache=lambda: next(entries)) == 0
+    states = [
+        json.loads((f / "preflight.json").read_text())["cache_state"] for f in sorted(runs(data))
+    ]
+    assert states == ["cold", "warm", "warm"]
+
+
+def test_an_unreadable_cache_is_recorded_as_unknown_and_not_cold(data, point):
+    assert go(["fake", "--repeats", "1"], read_cache=lambda: None) == 0
+    [folder] = runs(data)
+    assert json.loads((folder / "preflight.json").read_text())["cache_state"] is None

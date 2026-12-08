@@ -124,7 +124,7 @@ class Host:
         return self.names
 
     def read_throttled(self, containers):
-        return next(self.throttled)
+        return next(self.throttled), []
 
     def read_replicas(self):
         return next(self.replicas)
@@ -178,3 +178,42 @@ def test_a_reading_that_fails_sets_no_flag_and_is_recorded_as_an_error(tmp_path)
     watch, written = observe(tmp_path, host)
     assert watch.flags == []
     assert any(e.startswith("throttled:") for e in written["errors"])
+
+
+POD = "/sys/fs/cgroup/kubelet.slice/kubelet-kubepods.slice/kubepods-pod0a1b.slice"
+
+
+def fake_node(monkeypatch, stats):
+    """A kind node whose cgroup files hold `stats`, as `docker exec <node> cat <path>` returns."""
+
+    def run(command):
+        text = stats[command[-1]]
+        if isinstance(text, Exception):
+            raise text
+        return text
+
+    monkeypatch.setattr(flags, "_run", run)
+    monkeypatch.setattr(flags, "node_event_files", lambda node: [f"{POD}/memory.events"])
+
+
+def test_a_pod_throttled_at_its_limit_sets_the_flag_while_its_node_has_cpu_to_spare(monkeypatch):
+    # Temporal held at 1 CPU on a 6 CPU node: the pod's file counts throttling, the node's does not.
+    fake_node(monkeypatch, {flags.CPU_STAT: CPU_STAT_QUIET, f"{POD}/cpu.stat": CPU_STAT_QUIET})
+    before, errors = flags.read_throttled(["dsy-worker"])
+    fake_node(monkeypatch, {flags.CPU_STAT: CPU_STAT_QUIET, f"{POD}/cpu.stat": CPU_STAT_THROTTLED})
+    after, _ = flags.read_throttled(["dsy-worker"])
+    assert errors == [] and set(before) == {
+        f"dsy-worker:{flags.CPU_STAT}",
+        f"dsy-worker:{POD}/cpu.stat",
+    }
+    assert flags.throttled_containers(before, after) == [f"dsy-worker:{POD}/cpu.stat"]
+
+
+def test_one_unreadable_cgroup_file_leaves_a_gap_and_not_an_empty_reading(monkeypatch):
+    fake_node(
+        monkeypatch,
+        {flags.CPU_STAT: CPU_STAT_THROTTLED, f"{POD}/cpu.stat": OSError("no such file")},
+    )
+    counts, errors = flags.read_throttled(["dsy-worker", "postgres-scratch"])
+    assert counts == {f"dsy-worker:{flags.CPU_STAT}": 37}
+    assert len(errors) == 1 and "no such file" in errors[0]

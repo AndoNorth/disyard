@@ -7,7 +7,8 @@ Each run watches the host and cluster for the environment flags (`flags.Observer
 a point are summarized in `<point>-<stamp>-summary/summary.json`: the median run, the spread, the
 noisy flag and the flags of every run.
 Exit 0 the raw data and measurements of every run are written, 2 usage, 3 a point is a stub,
-4 refused.
+4 refused: no cluster, the preflight, or runs of a point that cannot be compared (a summary of
+different measurements, or a spread with no percentage), which the point's own code must fix.
 """
 
 import json
@@ -93,9 +94,8 @@ def main(
     ready: Callable[[str], None] = check_ready,
     run_preflight: Callable[[str], preflight.Result] | None = None,
     now: Callable[[], float] = time.time,
-    observe: Callable[[RunFolder, str, int], Observer] = lambda f, preset, cores: Observer(
-        f, preset, cores
-    ),
+    observe: Callable[[RunFolder, str, int], Observer] = Observer,
+    read_cache: Callable[[], int | None] = preflight.read_cache_entries,
 ) -> int:
     try:
         args = parse(argv)
@@ -126,7 +126,7 @@ def main(
         return EXIT_REFUSED
 
     annotator = annotator or Annotator()
-    cores = checked.host.cores if checked.host else os.cpu_count() or 1
+    cores = checked.host.cores
     for name in args.points:
         # One stamp per point, so the runs of a point and its summary sort together.
         stamp = datetime.fromtimestamp(now(), UTC).strftime("%Y%m%dt%H%M%Sz")
@@ -139,7 +139,7 @@ def main(
                 return EXIT_REFUSED
             folder = RunFolder(data, f"{name}-{stamp}-{repeat}")
             code = run_once(
-                REGISTRY[name], folder, checked, preset, args.repeats, annotator, now,
+                REGISTRY[name], folder, checked, preset, args.repeats, annotator, now, read_cache,
                 observe(folder, preset, cores),
             )  # fmt: skip
             if code != EXIT_OK:
@@ -167,7 +167,7 @@ def summarize_point(summary: RunFolder, runs: list[RunFolder]) -> None:
     flags: set[Flag] = set(result.flags)
     for r in runs:
         flags.update(json.loads((r.path / "environment.json").read_text())["flags"])
-    summary.create()
+    summary.path.mkdir(parents=True)
     summary.write_json(
         "summary.json",
         {
@@ -192,15 +192,20 @@ def run_once(
     repeats: int,
     annotator: Annotator,
     now: Callable[[], float],
+    read_cache: Callable[[], int | None],
     observer: Observer,
 ) -> int:
     folder.create()
     # The host, cache state and quiet check of the report header cannot be read again after the run.
+    # The cache state is read for this run: an earlier repeat leaves the cache warm, and the kept
+    # median run is often not the first. The point resets the cache between runs, not this code.
+    entries = read_cache()
+    cache_state = None if entries is None else "warm" if entries else "cold"
     folder.write_json(
         "preflight.json",
         {
             "host": checked.host,
-            "cache_state": checked.cache_state,
+            "cache_state": cache_state,
             "quiet_check": checked.quiet_check,
             "findings": checked.findings,
         },
