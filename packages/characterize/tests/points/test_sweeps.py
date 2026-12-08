@@ -37,13 +37,13 @@ def test_throughput_shows_two_ready_pods_first_and_leaves_one_slot(tmp_path):
     assert [f["requested"] for f in saved] == [2, 1]
 
 
-def test_a_warm_up_burst_runs_after_each_scale_and_is_not_a_measured_step(tmp_path):
+def test_each_level_is_warmed_after_a_scale_and_the_burst_is_not_a_measured_step(tmp_path):
     # A pod's first task compiles the component and ran out of memory on a freshly scaled pod.
     cluster = Cluster()
     raw = sweep_throughput(ctx(tmp_path, "throughput-s-1"), cluster.live(), fetch, announce=print)
     events = cluster.events
-    assert events[1].endswith("-s2-warm1") and events[2].endswith("s2_l0_r0_25")
-    assert any(e.endswith("-s1-warm1") for e in events)
+    assert events[1].endswith("-s2-l0-warm1") and events[2].endswith("s2_l0_r0_25")
+    assert any(e.endswith("-s1-l1-warm1") for e in events)
     assert not any("warm" in s["key"] for s in raw["steps"])
 
 
@@ -133,7 +133,7 @@ def test_a_warm_up_that_fails_is_repeated_until_a_burst_is_clean(tmp_path):
     plain, failures = live.run_step, [2]
 
     def flaky(scenario, run_id):
-        if run_id.endswith("-s2-warm1") or run_id.endswith("-s2-warm2"):
+        if run_id.endswith("-s2-l0-warm1") or run_id.endswith("-s2-l0-warm2"):
             failures[0] -= 1
             raise StepFailed("dsy-load reconcile exited 1")
         return plain(scenario, run_id)
@@ -142,4 +142,4 @@ def test_a_warm_up_that_fails_is_repeated_until_a_burst_is_clean(tmp_path):
     sweep_throughput(ctx(tmp_path, "throughput-s-1"), live, fetch, announce=print)
     assert failures == [0]
     assert len(live.notes) == 2 and live.notes[0].startswith("warm-up")
-    assert any(e.endswith("-s2-warm3") for e in cluster.events)
+    assert any(e.endswith("-s2-l0-warm3") for e in cluster.events)

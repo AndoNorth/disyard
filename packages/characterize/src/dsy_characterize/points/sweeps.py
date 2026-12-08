@@ -168,9 +168,9 @@ def fit_line(fit: dict) -> str:
 
 
 def warm_up(live: Live, scenario: Scenario, point: Point, run_id: str) -> None:
-    """Bursts that give every pod of the pool a compiled component before a step is measured. A
-    pod's first task compiles the component in the pod's own memory: 80 s on the 250m slot, and it
-    is killed when it reaches the 410Mi limit, which leaves nothing cached for the next attempt.
+    """Bursts that give every pod of the pool the level's compiled component before a step is
+    measured. A pod's first task compiles the component in the pod's own memory: 80 s on the 250m
+    slot, and it is killed at the 410Mi limit, which leaves nothing cached for the next attempt.
     Bursts repeat until one has no failed job; each failure is a note, not an error."""
     burst = point.model_copy(update={"rate_per_s": WARM_RATE, "jobs": WARM_JOBS})
     for attempt in range(1, WARM_TRIES + 1):
@@ -204,10 +204,9 @@ def sweep_throughput(
             if fit["ready"] != slots or len(pods) != slots:
                 not_run.append({"slots": slots, "reason": fit_line(fit)})
                 continue
-            first, first_points = load_points(LEVELS[0], presets)
-            warm_up(live, first, first_points[0], f"thr-{stamp}-s{slots}-warm")
             for level, preset in enumerate(LEVELS):
                 scenario, points = load_points(preset, presets)
+                warm_up(live, scenario, points[0], f"thr-{stamp}-s{slots}-l{level}-warm")
                 for point in points:
                     derived = matrix.derive(scenario, point)
                     key = f"s{slots}_l{level}_r{tag(point.rate_per_s)}"
