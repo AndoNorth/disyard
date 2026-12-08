@@ -72,6 +72,7 @@ No logic lives in the justfile, and each real recipe calls `scripts/<name>.sh`.
 | `characterize [--repeats N] [point]` | real | characterization | one characterization point, or every point, against the running cluster; takes the cluster lock, writes the raw data outside the repository and exits 3 for a point not built yet, `--list` names the points |
 | `soak [args]` | stub | soak | the soak run, takes the cluster lock and exits 3 until it is built |
 | `failures [-k id]` | real | - | the failure scenarios of the catalogue against the running cluster, `-k` picks an id or an `id_` prefix, see [the scenario contract](../contracts/scenario/README.md#record) |
+| `checkpoint-e2e [-k id]` | real | - | the checkpoint scenarios of `packages/acceptance/tests/checkpoint/` against the running cluster, `-k` picks one scenario id; takes the cluster lock, exits 4 when the dispatch API does not answer `/readyz` |
 
 A stub fails the way a real failure does, so a script cannot mistake it for success:
 
