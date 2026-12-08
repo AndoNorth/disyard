@@ -1,6 +1,6 @@
 """The collector turns the recorded Prometheus answers of the real burst-2k run into measurements.
 
-Intent (#1042): the warm-up window is dropped and counted in `warmup_discarded`. The answers are
+Intent: the warm-up window is dropped and counted in `warmup_discarded`. The answers are
 the exports of the load exit test's rerun, `rerun/data/prometheus/burst2k_*.json`; the window is the
 run's own, from `burst_run_start` to `burst_reconcile_end` of `rerun/data/phases.txt`.
 """
@@ -53,6 +53,14 @@ def test_the_warmup_window_is_dropped_and_counted():
         (0.24692626109837876, 0.2494459170460657, 0.25015404213082404)
     )
     assert m.query == CPU.query and m.unit == "cores"
+
+
+def test_the_statistics_of_five_samples_are_worked_by_hand():
+    answer = [{"metric": {}, "values": [[t, str(v)] for t, v in enumerate((3, 1, 5, 2, 4))]}]
+    m = collect.measure_series(Series("x", "s", "q"), answer, Window(0, 4, 0))
+    # Sorted 1..5: p50 is the 3rd value, p90 sits 0.6 of the way from 4 to 5, p99 0.96 of the way.
+    assert (m.min, m.p50, m.p90, m.p99, m.max, m.mean) == pytest.approx((1, 3, 4.6, 4.96, 5, 3))
+    assert m.stdev == pytest.approx(2**0.5)
 
 
 def test_a_longer_warmup_drops_more_and_the_first_samples_do_not_count():
@@ -144,6 +152,14 @@ def test_the_servers_times_win_over_the_times_the_tool_saw():
     )
     done = [line for line in lines if not (line.kind == "observation" and line.name == "job")]
     assert collect.ledger_end_to_end([*done, server]) == [340.0]
+
+
+def test_a_job_that_ends_partial_has_an_end_to_end_time():
+    lines, _ = ledger.read(RERUN / "pause-resume-ledger.jsonl")
+    job = next(line for line in lines if line.kind == "observation" and line.status == "succeeded")
+    partial = job.model_copy(update={"status": "partial"})
+    done = [line for line in lines if line is not job]
+    assert collect.ledger_end_to_end([*done, partial]) == [pytest.approx(341.558227)]
 
 
 def test_a_ledger_with_no_finished_job_has_no_measurement():

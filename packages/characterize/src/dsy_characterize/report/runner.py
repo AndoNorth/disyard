@@ -92,13 +92,13 @@ def main(
     except UsageError as error:
         print(f"{error}\n{USAGE}", file=sys.stderr)
         return EXIT_USAGE
-    if args.validate_only:
-        return EXIT_OK
     try:
         data = refuse_in_working_copy(data_dir())
     except RawPathError as error:
         print(f"usage: {error}", file=sys.stderr)
         return EXIT_USAGE
+    if args.validate_only:
+        return EXIT_OK
 
     preset = os.environ.get("DSY_PRESET", "ci")
     endpoint = dispatch_endpoint()
@@ -108,8 +108,10 @@ def main(
         print(f"refused: {error}", file=sys.stderr)
         return EXIT_REFUSED
     checked = (run_preflight or _preflight)(preset)
-    for finding in checked.failures:
-        print(f"refused: {finding.id}: {finding.detail}", file=sys.stderr)
+    for finding in checked.findings:
+        if finding.status != "ok":
+            label = "refused" if finding.status == "fail" else finding.status.replace("_", " ")
+            print(f"{label}: {finding.id}: {finding.detail}", file=sys.stderr)
     if checked.failures:
         return EXIT_REFUSED
 
@@ -123,8 +125,8 @@ def main(
                 return EXIT_REFUSED
             stamp = datetime.fromtimestamp(now(), UTC).strftime("%Y%m%dt%H%M%Sz")
             code = run_once(
-                REGISTRY[name], RunFolder(data, f"{name}-{stamp}-{repeat}"), preset, args.repeats,
-                annotator, now,
+                REGISTRY[name], RunFolder(data, f"{name}-{stamp}-{repeat}"), checked, preset,
+                args.repeats, annotator, now,
             )  # fmt: skip
             if code != EXIT_OK:
                 return code
@@ -134,12 +136,23 @@ def main(
 def run_once(
     point: Point,
     folder: RunFolder,
+    checked: preflight.Result,
     preset: str,
     repeats: int,
     annotator: Annotator,
     now: Callable[[], float],
 ) -> int:
     folder.create()
+    # The host, cache state and quiet check of the report header cannot be read again after the run.
+    folder.write_json(
+        "preflight.json",
+        {
+            "host": checked.host,
+            "cache_state": checked.cache_state,
+            "quiet_check": checked.quiet_check,
+            "findings": checked.findings,
+        },
+    )
     # The run folder is the point's `data_dir`, so what a point keeps beside the raw data is
     # removed with it and never reaches the working copy.
     ctx = Context(preset=preset, repeats=repeats, data_dir=folder.path)
@@ -151,6 +164,11 @@ def run_once(
         shutil.rmtree(folder.path)
         print(stub, file=sys.stderr)
         return EXIT_NOT_IMPLEMENTED
+    except HttpError as error:
+        # Exit 1 is for a broken correctness invariant, so a cluster that went away is a refusal.
+        shutil.rmtree(folder.path)
+        print(f"refused: {error}", file=sys.stderr)
+        return EXIT_REFUSED
     finally:
         end = now()
         _annotate(annotator, f"{point.name} end", "end", end)

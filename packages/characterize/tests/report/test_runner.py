@@ -1,6 +1,6 @@
 """`python -m dsy_characterize.report`: the order of refusals, the run folder and the annotations.
 
-Intent (#1042): the run takes its start and end as Grafana annotations tagged `characterize`,
+Intent: the run takes its start and end as Grafana annotations tagged `characterize`,
 every API call is preceded by a `/readyz` check, and the raw data stays outside the repository.
 The cluster, Grafana and the preflight are stand-ins here; the recipe test runs the real script.
 """
@@ -135,6 +135,43 @@ def test_a_cluster_that_stops_being_ready_between_repeats_stops_the_run(data, po
 
     assert go(["fake", "--repeats", "3"], ready=flaky) == 4
     assert len(list(data.iterdir())) == 1
+
+
+def test_a_cluster_that_goes_away_during_a_point_is_a_refusal_not_a_traceback(
+    data, monkeypatch, capsys
+):
+    def lost(ctx):
+        raise HttpError("127.0.0.1:18081 unreachable: connection reset")
+
+    monkeypatch.setitem(REGISTRY, "fake", Point("fake", 0, lost, lambda raw: []))
+    assert go(["fake", "--repeats", "1"]) == 4
+    assert "refused: 127.0.0.1:18081 unreachable" in capsys.readouterr().err
+    assert list(data.iterdir()) == []
+
+
+def test_the_preflight_reading_is_kept_in_the_run_folder_and_its_notes_are_printed(
+    data, point, capsys
+):
+    from dsy_characterize.model import Host
+
+    host = Host(cpu_model="cpu", cores=8, ram_mib=20002, kernel="6.6-microsoft", wsl=True)
+    found = preflight.Result(
+        host=host,
+        cache_state="warm",
+        findings=[
+            preflight.Finding("sleep", "required_action", "the sleep setting is unreadable"),
+            preflight.Finding("daemon-quiet", "ok", "quiet"),
+        ],
+    )
+    assert go(["fake", "--repeats", "1"], run_preflight=lambda _: found) == 0
+    [folder] = list(data.iterdir())
+    kept = json.loads((folder / "preflight.json").read_text())
+    assert kept["host"]["cores"] == 8 and kept["cache_state"] == "warm"
+    assert kept["quiet_check"] == {"passed": True, "findings": []}
+    assert [f["id"] for f in kept["findings"]] == ["sleep", "daemon-quiet"]
+    err = capsys.readouterr().err
+    assert "required action: sleep: the sleep setting is unreadable" in err
+    assert "daemon-quiet" not in err
 
 
 def test_a_failed_preflight_is_refused_with_its_findings(data, point, capsys):

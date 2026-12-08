@@ -6,9 +6,10 @@ them is (docs/characterization/).
 
 import json
 import os
-from dataclasses import asdict, is_dataclass
 from pathlib import Path
 from typing import Any
+
+from pydantic_core import to_jsonable_python
 
 # This file is packages/characterize/src/dsy_characterize/report/layout.py.
 WORKING_COPY = Path(__file__).resolve().parents[5]
@@ -45,7 +46,7 @@ def refuse_in_working_copy(path: Path, working_copy: Path = WORKING_COPY) -> Pat
 
 class RunFolder:
     """The folder of one run: `window.json`, `series/<name>.json`, `memory_events.jsonl`,
-    `raw.json` and `measurements.json`."""
+    `raw.json`, `measurements.json` and `preflight.json`."""
 
     def __init__(self, data: Path, run_id: str, working_copy: Path = WORKING_COPY):
         self.path = refuse_in_working_copy(data / run_id, working_copy)
@@ -58,20 +59,9 @@ class RunFolder:
     def write_json(self, relative: str, document: Any) -> Path:
         target = self.path / relative
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(json.dumps(jsonable(document), indent=1, sort_keys=True) + "\n")
+        target.write_text(json.dumps(to_jsonable_python(document), indent=1, sort_keys=True) + "\n")
         return target
 
     def append_line(self, relative: str, document: Any) -> None:
         with (self.path / relative).open("a") as out:
-            out.write(json.dumps(jsonable(document), sort_keys=True) + "\n")
-
-
-def jsonable(value: Any) -> Any:
-    """A dataclass or pydantic model as plain data; anything else JSON cannot hold raises."""
-    if is_dataclass(value) and not isinstance(value, type):
-        return asdict(value)
-    if hasattr(value, "model_dump"):
-        return value.model_dump(mode="json")
-    if isinstance(value, list):
-        return [jsonable(v) for v in value]
-    return value
+            out.write(json.dumps(to_jsonable_python(document), sort_keys=True) + "\n")

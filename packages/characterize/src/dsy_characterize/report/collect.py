@@ -15,16 +15,16 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
+from dsy_dispatchapi.control_table import TERMINAL
+
 from ..harness.cgroup import CgroupError, read_events
 from ..model import Measurement
 from .layout import RunFolder
 
-# The recorded series are `rate(...[2m])`, which under-reads until its window has filled, so the
-# first two minutes of a run are not a measurement of the system.
+# A `rate(...[w])` under-reads until its window has filled, and the longest in use is 2 minutes, so
+# the first two minutes of a run are not a measurement of the system.
 WARMUP_S = 120.0
 STEP_S = 30
-# The statuses of a `job` observation that end a job, as `dsy-load reconcile` writes them.
-TERMINAL = frozenset({"succeeded", "failed", "cancelled", "terminated"})
 
 Fetch = Callable[[str, float, float, int], list[dict]]
 Read = Callable[[str], dict[str, int]]

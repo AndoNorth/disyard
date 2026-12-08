@@ -1,5 +1,6 @@
-"""Raw data lands outside the working copy (#1042: a test refuses a raw path under it)."""
+"""Raw data lands outside the working copy (a raw path under it is refused)."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -40,6 +41,25 @@ def test_the_data_directory_follows_the_environment():
     assert layout.data_dir({"DSY_CHARACTERIZE_DATA": "/srv/raw"}) == Path("/srv/raw")
     assert layout.data_dir({"XDG_DATA_HOME": "/xdg"}) == Path("/xdg/disyard/characterize")
     assert layout.data_dir({}) == Path.home() / ".local/share/disyard/characterize"
+
+
+def test_a_raw_dict_holding_models_and_times_is_written(tmp_path):
+    from datetime import UTC, datetime
+
+    from dsy_characterize.model import QuietCheck
+
+    folder = RunFolder(tmp_path, "nested-1").create()
+    folder.write_json(
+        "raw.json",
+        {
+            "at": datetime(2026, 12, 2, 14, 37, tzinfo=UTC),
+            "quiet": QuietCheck(passed=True, findings=[]),
+        },
+    )
+    assert json.loads((folder.path / "raw.json").read_text()) == {
+        "at": "2026-12-02T14:37:00Z",
+        "quiet": {"passed": True, "findings": []},
+    }
 
 
 def test_a_run_folder_is_created_once(tmp_path):

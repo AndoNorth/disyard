@@ -519,6 +519,7 @@ name = "dsy-characterize"
 version = "0.0.0"
 source = { editable = "packages/characterize" }
 dependencies = [
+    { name = "dsy-dispatchapi" },
     { name = "dsy-faults" },
     { name = "dsy-loadgen" },
     { name = "dsy-obs" },
@@ -529,6 +530,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "dsy-dispatchapi", editable = "packages/dispatchapi" },
     { name = "dsy-faults", editable = "packages/faults" },
     { name = "dsy-loadgen", editable = "packages/loadgen" },
     { name = "dsy-obs", editable = "packages/obs" },
