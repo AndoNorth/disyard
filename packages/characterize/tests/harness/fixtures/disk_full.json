@@ -1,0 +1,317 @@
+{
+ "component": "temporal",
+ "recorded": "Temporal 1.32.2 and Postgres 16.14 containers, 2 GiB, both cache keys capped, Postgres data on a 600 MiB tmpfs, 5 s samples; Postgres fills the volume and stops, after which the volume cannot be read",
+ "samples": [
+  {
+   "t": 6.2,
+   "completed": 181,
+   "in_flight": 200,
+   "memory_max": 0,
+   "oom_killed": false,
+   "volumes_pct": {
+    "postgres_data": 16
+   },
+   "timeouts_15m": 0
+  },
+  {
+   "t": 12.5,
+   "completed": 409,
+   "in_flight": 200,
+   "memory_max": 0,
+   "oom_killed": false,
+   "volumes_pct": {
+    "postgres_data": 21
+   },
+   "timeouts_15m": 0
+  },
+  {
+   "t": 18.7,
+   "completed": 612,
+   "in_flight": 200,
+   "memory_max": 0,
+   "oom_killed": false,
+   "volumes_pct": {
+    "postgres_data": 29
+   },
+   "timeouts_15m": 0
+  },
+  {
+   "t": 25.0,
+   "completed": 812,
+   "in_flight": 200,
+   "memory_max": 0,
+   "oom_killed": false,
+   "volumes_pct": {
+    "postgres_data": 34
+   },
+   "timeouts_15m": 0
+  },
+  {
+   "t": 31.2,
+   "completed": 1019,
+   "in_flight": 200,
+   "memory_max": 0,
+   "oom_killed": false,
+   "volumes_pct": {
+    "postgres_data": 38
+   },
+   "timeouts_15m": 0
+  },
+  {
+   "t": 37.5,
+   "completed": 1222,
+   "in_flight": 200,
+   "memory_max": 0,
+   "oom_killed": false,
+   "volumes_pct": {
+    "postgres_data": 45
+   },
+   "timeouts_15m": 0
+  },
+  {
+   "t": 43.7,
+   "completed": 1424,
+   "in_flight": 200,
+   "memory_max": 0,
+   "oom_killed": false,
+   "volumes_pct": {
+    "postgres_data": 50
+   },
+   "timeouts_15m": 0
+  },
+  {
+   "t": 49.9,
+   "completed": 1621,
+   "in_flight": 200,
+   "memory_max": 0,
+   "oom_killed": false,
+   "volumes_pct": {
+    "postgres_data": 56
+   },
+   "timeouts_15m": 0
+  },
+  {
+   "t": 56.2,
+   "completed": 1815,
+   "in_flight": 199,
+   "memory_max": 0,
+   "oom_killed": false,
+   "volumes_pct": {
+    "postgres_data": 64
+   },
+   "timeouts_15m": 0
+  },
+  {
+   "t": 62.4,
+   "completed": 2018,
+   "in_flight": 200,
+   "memory_max": 0,
+   "oom_killed": false,
+   "volumes_pct": {
+    "postgres_data": 69
+   },
+   "timeouts_15m": 0
+  },
+  {
+   "t": 68.7,
+   "completed": 2214,
+   "in_flight": 200,
+   "memory_max": 0,
+   "oom_killed": false,
+   "volumes_pct": {
+    "postgres_data": 74
+   },
+   "timeouts_15m": 0
+  },
+  {
+   "t": 74.9,
+   "completed": 2400,
+   "in_flight": 200,
+   "memory_max": 0,
+   "oom_killed": false,
+   "volumes_pct": {
+    "postgres_data": 81
+   },
+   "timeouts_15m": 0
+  },
+  {
+   "t": 81.1,
+   "completed": 2582,
+   "in_flight": 200,
+   "memory_max": 0,
+   "oom_killed": false,
+   "volumes_pct": {
+    "postgres_data": 86
+   },
+   "timeouts_15m": 0
+  },
+  {
+   "t": 87.3,
+   "completed": 2762,
+   "in_flight": 200,
+   "memory_max": 0,
+   "oom_killed": false,
+   "volumes_pct": {
+    "postgres_data": 90
+   },
+   "timeouts_15m": 0
+  },
+  {
+   "t": 93.6,
+   "completed": 2961,
+   "in_flight": 200,
+   "memory_max": 0,
+   "oom_killed": false,
+   "volumes_pct": {
+    "postgres_data": 93
+   },
+   "timeouts_15m": 0
+  },
+  {
+   "t": 99.9,
+   "completed": 3145,
+   "in_flight": 200,
+   "memory_max": 0,
+   "oom_killed": false,
+   "volumes_pct": {
+    "postgres_data": 99
+   },
+   "timeouts_15m": 0
+  },
+  {
+   "t": 108.7,
+   "completed": 3268,
+   "in_flight": 200,
+   "memory_max": 0,
+   "oom_killed": false,
+   "volumes_pct": {},
+   "timeouts_15m": 0
+  },
+  {
+   "t": 114.9,
+   "completed": 3268,
+   "in_flight": 200,
+   "memory_max": 0,
+   "oom_killed": false,
+   "volumes_pct": {},
+   "timeouts_15m": 0
+  },
+  {
+   "t": 121.3,
+   "completed": 3268,
+   "in_flight": 200,
+   "memory_max": 0,
+   "oom_killed": false,
+   "volumes_pct": {},
+   "timeouts_15m": 0
+  },
+  {
+   "t": 127.5,
+   "completed": 3268,
+   "in_flight": 200,
+   "memory_max": 0,
+   "oom_killed": false,
+   "volumes_pct": {},
+   "timeouts_15m": 0
+  },
+  {
+   "t": 133.6,
+   "completed": 3268,
+   "in_flight": 200,
+   "memory_max": 0,
+   "oom_killed": false,
+   "volumes_pct": {},
+   "timeouts_15m": 0
+  },
+  {
+   "t": 139.8,
+   "completed": 3268,
+   "in_flight": 200,
+   "memory_max": 0,
+   "oom_killed": false,
+   "volumes_pct": {},
+   "timeouts_15m": 0
+  },
+  {
+   "t": 145.9,
+   "completed": 3268,
+   "in_flight": 200,
+   "memory_max": 0,
+   "oom_killed": false,
+   "volumes_pct": {},
+   "timeouts_15m": 0
+  },
+  {
+   "t": 152.1,
+   "completed": 3268,
+   "in_flight": 200,
+   "memory_max": 0,
+   "oom_killed": false,
+   "volumes_pct": {},
+   "timeouts_15m": 0
+  },
+  {
+   "t": 158.3,
+   "completed": 3268,
+   "in_flight": 200,
+   "memory_max": 0,
+   "oom_killed": false,
+   "volumes_pct": {},
+   "timeouts_15m": 0
+  },
+  {
+   "t": 164.5,
+   "completed": 3268,
+   "in_flight": 200,
+   "memory_max": 0,
+   "oom_killed": false,
+   "volumes_pct": {},
+   "timeouts_15m": 0
+  },
+  {
+   "t": 170.6,
+   "completed": 3268,
+   "in_flight": 200,
+   "memory_max": 0,
+   "oom_killed": false,
+   "volumes_pct": {},
+   "timeouts_15m": 0
+  },
+  {
+   "t": 176.8,
+   "completed": 3268,
+   "in_flight": 200,
+   "memory_max": 0,
+   "oom_killed": false,
+   "volumes_pct": {},
+   "timeouts_15m": 0
+  },
+  {
+   "t": 182.9,
+   "completed": 3268,
+   "in_flight": 200,
+   "memory_max": 0,
+   "oom_killed": false,
+   "volumes_pct": {},
+   "timeouts_15m": 0
+  },
+  {
+   "t": 189.1,
+   "completed": 3268,
+   "in_flight": 200,
+   "memory_max": 0,
+   "oom_killed": false,
+   "volumes_pct": {},
+   "timeouts_15m": 0
+  },
+  {
+   "t": 195.2,
+   "completed": 3268,
+   "in_flight": 200,
+   "memory_max": 0,
+   "oom_killed": false,
+   "volumes_pct": {},
+   "timeouts_15m": 0
+  }
+ ]
+}
