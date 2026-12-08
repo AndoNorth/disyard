@@ -33,6 +33,7 @@ from .measure import (
 SCRAPE_SETTLE_S = 30
 WARM_JOBS = 8
 WARM_RATE = 4.0
+WARM_TRIES = 5
 PRESETS = Path(__file__).resolve().parents[4] / "loadgen/src/dsy_loadgen/presets"
 SLOT_COUNTS = (2, 1)
 LEVELS = ("characterize-throughput-level0", "characterize-throughput-level1")
@@ -167,15 +168,18 @@ def fit_line(fit: dict) -> str:
 
 
 def warm_up(live: Live, scenario: Scenario, point: Point, run_id: str) -> None:
-    """A burst that gives every pod of the pool a first task before a step is measured. A pod's
-    first task compiles the component: 81 s on the 250m slot, and on a freshly scaled pod it ran
-    out of memory, which a measured step must not absorb. The run is not recorded; a failed job
-    is a note, because the workflow retries it."""
+    """Bursts that give every pod of the pool a compiled component before a step is measured. A
+    pod's first task compiles the component in the pod's own memory: 80 s on the 250m slot, and it
+    is killed when it reaches the 410Mi limit, which leaves nothing cached for the next attempt.
+    Bursts repeat until one has no failed job; each failure is a note, not an error."""
     burst = point.model_copy(update={"rate_per_s": WARM_RATE, "jobs": WARM_JOBS})
-    try:
-        live.run_step(matrix.derive(scenario, burst), run_id)
-    except StepFailed as error:
-        live.notes.append(f"warm-up {run_id}: {error}")
+    for attempt in range(1, WARM_TRIES + 1):
+        try:
+            live.run_step(matrix.derive(scenario, burst), f"{run_id}{attempt}")
+            return
+        except StepFailed as error:
+            live.notes.append(f"warm-up {run_id}{attempt}: {error}")
+    raise StepFailed(f"no clean warm-up burst in {WARM_TRIES} tries: {live.notes[-1]}")
 
 
 def sweep_throughput(
