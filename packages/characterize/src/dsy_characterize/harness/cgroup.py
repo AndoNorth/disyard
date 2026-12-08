@@ -33,20 +33,25 @@ def parse_events(text: str) -> dict[str, int]:
 
 def read_events(container: str, path: str = CONTAINER_FILE) -> dict[str, int]:
     """The counters of `path` as seen from inside `container`, a Docker container or a kind node."""
-    return parse_events(_exec(container, "cat", path))
+    return parse_events(exec_in(container, "cat", path))
+
+
+def parse_stat(text: str) -> dict[str, int]:
+    """The counters of a `memory.stat` file, `anon` being the memory a process cannot give back."""
+    return {k: int(v) for k, v in (line.split() for line in text.splitlines() if line.strip())}
 
 
 def node_event_files(node: str) -> list[str]:
     """The `memory.events` files below the pod cgroups of a kind node, pod level and container
     level. The counter rises on the pod's file only when a container's limit equals its pod's, so
     a caller reads both levels."""
-    found = _exec(
+    found = exec_in(
         node, "find", CGROUP_ROOT, "-maxdepth", "6", "-name", "memory.events", "-path", "*pod*"
     )
     return sorted(found.split())
 
 
-def _exec(container: str, *command: str) -> str:
+def exec_in(container: str, *command: str) -> str:
     try:
         done = subprocess.run(
             ["docker", "exec", container, *command],
