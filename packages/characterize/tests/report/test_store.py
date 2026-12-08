@@ -7,8 +7,9 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import pytest
 from dsy_characterize.report.render import report_name
-from dsy_characterize.report.store import previous_baseline, write_report
+from dsy_characterize.report.store import ReportExists, previous_baseline, write_report
 
 ROOT = Path(__file__).resolve().parents[4]
 
@@ -74,3 +75,13 @@ def test_a_first_report_has_no_comparison(tmp_path, baseline):
         tmp_path, dated(baseline, "2026-12-05", "2026-12-05-soak-80761b68-throughput")
     )
     assert json.loads(path.read_text())["comparison"] is None
+
+
+def test_a_rerun_with_the_name_of_a_committed_report_does_not_replace_it(tmp_path, baseline):
+    path = write_report(tmp_path, baseline)
+    before = (path.read_text(), path.with_suffix(".md").read_text())
+    rerun = dated(baseline, baseline.header.date, "2026-12-05-soak-80761b68-rerun", p50=1.0)
+    with pytest.raises(ReportExists, match=baseline.header.run_id):
+        write_report(tmp_path, rerun)
+    assert (path.read_text(), path.with_suffix(".md").read_text()) == before
+    write_report(tmp_path, baseline)

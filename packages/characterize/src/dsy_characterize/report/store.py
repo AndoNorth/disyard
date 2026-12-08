@@ -12,6 +12,10 @@ from .compare import compare, refusal
 from .render import render, report_name
 
 
+class ReportExists(Exception):
+    """The dated name is taken by a report of another run."""
+
+
 def previous_baseline(folder: Path, current: Report) -> Report | None:
     found = []
     for path in sorted(folder.glob("*.json")):
@@ -31,6 +35,14 @@ def write_report(folder: Path, report: Report) -> Path:
         update={"comparison": compare(report, previous) if previous else None}
     )
     target = folder / f"{report_name(report)}.json"
+    # A committed report is never edited, and a rerun of a point on the same day at the same commit
+    # has the same name.
+    if target.exists():
+        held = json.loads(target.read_text())["header"]["run_id"]
+        if held != report.header.run_id:
+            raise ReportExists(
+                f"{target.name} already holds run {held}, not {report.header.run_id}"
+            )
     target.write_text(json.dumps(report.to_json_data(), indent=2) + "\n")
     target.with_suffix(".md").write_text(render(report))
     return target
