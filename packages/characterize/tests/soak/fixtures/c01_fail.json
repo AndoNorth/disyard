@@ -1,0 +1,33 @@
+{
+  "evidence": {
+    "reconcile": {
+      "counts": {
+        "completed": 5,
+        "duplicated": 1,
+        "failed_expected": 0,
+        "in_progress": 0,
+        "lost": 1,
+        "paused_expected": 0,
+        "rejected_expected": 0,
+        "stopped_expected": 0,
+        "stuck": 0,
+        "unexpected": 0,
+        "unknown": 0
+      },
+      "non_clean": [
+        {
+          "class": "lost",
+          "detail": "JOB_NOT_FOUND",
+          "key": "s-c01_fail-0/0"
+        },
+        {
+          "class": "duplicated",
+          "detail": "batch counts exceed the ledger by 1",
+          "key": "s-c01_fail-1"
+        }
+      ],
+      "run_id": "c01_fail"
+    }
+  },
+  "provenance": "recorded: dsy-load reconcile against the fake API of the load tool"
+}

@@ -1,0 +1,55 @@
+{
+  "evidence": {
+    "samples": [
+      {
+        "cap_global": 1000,
+        "live": {
+          "long": 60,
+          "short": 900
+        },
+        "paused": {
+          "long": 0,
+          "short": 0
+        },
+        "t_s": 0
+      },
+      {
+        "cap_global": 1000,
+        "live": {
+          "long": 60,
+          "short": 940
+        },
+        "paused": {
+          "long": 30,
+          "short": 0
+        },
+        "t_s": 60
+      },
+      {
+        "cap_global": 1000,
+        "live": {
+          "long": 0,
+          "short": 1000
+        },
+        "paused": {
+          "long": 0,
+          "short": 0
+        },
+        "t_s": 120
+      },
+      {
+        "cap_global": 1000,
+        "live": {
+          "long": 101,
+          "short": 905
+        },
+        "paused": {
+          "long": 0,
+          "short": 0
+        },
+        "t_s": 180
+      }
+    ]
+  },
+  "provenance": "shaped: Prometheus HTTP API series, no cluster run recorded yet"
+}
