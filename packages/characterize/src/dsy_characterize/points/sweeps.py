@@ -29,6 +29,10 @@ from .measure import (
     scalar,
 )
 
+# Longer than the scrape interval, so the last completions of a step are in Prometheus when read.
+SCRAPE_SETTLE_S = 30
+WARM_JOBS = 8
+WARM_RATE = 4.0
 PRESETS = Path(__file__).resolve().parents[4] / "loadgen/src/dsy_loadgen/presets"
 SLOT_COUNTS = (2, 1)
 LEVELS = ("characterize-throughput-level0", "characterize-throughput-level1")
@@ -79,15 +83,19 @@ def range_series(key: str) -> list[Series]:
     return series
 
 
-def histogram(live: Live, metric: str, span_s: int, end: float, extra: str = "") -> dict:
-    """The gain of a histogram's buckets and sum over the window ending at `end`, by `le` and, for
-    a metric that has one, `pool`."""
+def histogram(live: Live, metric: str, start: float, end: float, extra: str = "") -> dict:
+    """The gain of a histogram's buckets and sum between `start` and `end`, by `le` and, for a
+    metric that has one, `pool`. A series first observed inside the window has no value at `start`
+    and counts from zero: `increase` returns nothing for it, which dropped the metric from the
+    first repeat on a fresh cluster."""
     selector = f"{{{extra}}}" if extra else ""
     out: dict[str, Any] = {}
     for part in ("bucket", "sum"):
         by = "le,pool" if "task_seconds" in metric and part == "bucket" else "le"
         by = "pool" if "task_seconds" in metric and part == "sum" else by
-        expr = f"sum by ({by})(increase({metric}_{part}{selector}[{span_s}s] @ {end:.0f}))"
+        at_end = f"sum by ({by})({metric}_{part}{selector} @ {end:.0f})"
+        at_start = f"sum by ({by})({metric}_{part}{selector} @ {start:.0f})"
+        expr = f"({at_end} - {at_start}) or {at_end}"
         out[part] = {"query": expr, "answer": live.instant(expr)}
     return out
 
@@ -122,11 +130,12 @@ def step_raw(
         "series": series,
     }
     if histograms:
-        span = max(int(end - start) + 30, 60)
+        live.sleep(SCRAPE_SETTLE_S)
+        end = live.now()
         raw["histograms"] = {
-            "admission_wait": histogram(live, "dsy_admission_wait_seconds", span, end),
-            "placement_place": histogram(live, "dsy_placement_place_seconds", span, end),
-            "task_run": histogram(live, "dsy_worker_task_seconds", span, end, 'exit_class="ok"'),
+            "admission_wait": histogram(live, "dsy_admission_wait_seconds", start, end),
+            "placement_place": histogram(live, "dsy_placement_place_seconds", start, end),
+            "task_run": histogram(live, "dsy_worker_task_seconds", start, end, 'exit_class="ok"'),
         }
     return raw
 
@@ -157,6 +166,18 @@ def fit_line(fit: dict) -> str:
     return line + (f"; pending: {waiting[0]}" if waiting else "")
 
 
+def warm_up(live: Live, scenario: Scenario, point: Point, run_id: str) -> None:
+    """A burst that gives every pod of the pool a first task before a step is measured. A pod's
+    first task compiles the component: 81 s on the 250m slot, and on a freshly scaled pod it ran
+    out of memory, which a measured step must not absorb. The run is not recorded; a failed job
+    is a note, because the workflow retries it."""
+    burst = point.model_copy(update={"rate_per_s": WARM_RATE, "jobs": WARM_JOBS})
+    try:
+        live.run_step(matrix.derive(scenario, burst), run_id)
+    except StepFailed as error:
+        live.notes.append(f"warm-up {run_id}: {error}")
+
+
 def sweep_throughput(
     ctx: Context,
     live: Live,
@@ -179,6 +200,8 @@ def sweep_throughput(
             if fit["ready"] != slots or len(pods) != slots:
                 not_run.append({"slots": slots, "reason": fit_line(fit)})
                 continue
+            first, first_points = load_points(LEVELS[0], presets)
+            warm_up(live, first, first_points[0], f"thr-{stamp}-s{slots}-warm")
             for level, preset in enumerate(LEVELS):
                 scenario, points = load_points(preset, presets)
                 for point in points:
