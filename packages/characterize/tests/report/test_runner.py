@@ -302,3 +302,29 @@ def test_an_unreadable_cache_is_recorded_as_unknown_and_not_cold(data, point):
     assert go(["fake", "--repeats", "1"], read_cache=lambda: None) == 0
     [folder] = runs(data)
     assert json.loads((folder / "preflight.json").read_text())["cache_state"] is None
+
+
+def test_the_run_window_excludes_the_observers_own_readings(data, point):
+    # The observer reads the whole cluster at its start and end, so its readings must fall outside
+    # the window the collector reads.
+    events = []
+
+    class Ordered(Watch):
+        def start(self):
+            events.append("observer start")
+            return self
+
+        def stop(self):
+            events.append("observer stop")
+            super().stop()
+
+    def now():
+        events.append("clock")
+        return 1000.0 + len(events)
+
+    assert go(["fake", "--repeats", "1"], observe=lambda f, p, c: Ordered(f), now=now) == 0
+    # The first clock reading names the point's folders; the next two are the window.
+    assert events == ["clock", "observer start", "clock", "clock", "observer stop"]
+    [folder] = runs(data)
+    window = json.loads((folder / "window.json").read_text())
+    assert window["start"] < window["end"]

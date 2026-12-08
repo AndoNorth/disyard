@@ -213,9 +213,11 @@ def run_once(
     # The run folder is the point's `data_dir`, so what a point keeps beside the raw data is
     # removed with it and never reaches the working copy.
     ctx = Context(preset=preset, repeats=repeats, data_dir=folder.path)
+    # The window is what the collector reads, so it excludes the observer's own readings at each
+    # end, which take tens of seconds on a cluster with many pods.
+    observer.start()
     start = now()
     _annotate(annotator, f"{point.name} start", "start", start)
-    observer.start()
     stub = None
     try:
         raw = point.run(ctx)
@@ -227,9 +229,9 @@ def run_once(
         print(f"refused: {error}", file=sys.stderr)
         return EXIT_REFUSED
     finally:
-        observer.stop()
         end = now()
         _annotate(annotator, f"{point.name} end", "end", end)
+        observer.stop()
     if stub:
         # After the observer has stopped, which writes into the folder.
         shutil.rmtree(folder.path)
