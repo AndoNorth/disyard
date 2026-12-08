@@ -35,7 +35,7 @@ def test_list_prints_every_registered_point():
     assert (done.returncode, done.stdout.split()) == (0, sorted(REGISTRY))
 
 
-@pytest.mark.parametrize("args", [["nothing_here"], ["throughput", "extra"], ["--repeats", "0"]])
+@pytest.mark.parametrize("args", [["nothing_here"], ["compile", "extra"], ["--repeats", "0"]])
 def test_a_usage_error_exits_2_with_no_traceback(args):
     done = recipe(*args, DSY_LOAD_API=NO_CLUSTER)
     assert done.returncode == 2
@@ -64,7 +64,7 @@ def test_a_mistyped_point_does_not_take_the_lock(fake_flock):
 def test_a_data_directory_in_the_working_copy_does_not_take_the_lock(fake_flock):
     path, log = fake_flock
     done = recipe(
-        "throughput", DSY_CLUSTER_LOCK_HELD="", DSY_CHARACTERIZE_DATA=str(ROOT / "raw"), **path
+        "compile", DSY_CLUSTER_LOCK_HELD="", DSY_CHARACTERIZE_DATA=str(ROOT / "raw"), **path
     )
     assert done.returncode == 2 and "outside the working copy" in done.stderr
     assert log.read_text() == ""
@@ -72,11 +72,11 @@ def test_a_data_directory_in_the_working_copy_does_not_take_the_lock(fake_flock)
 
 def test_a_run_that_passes_usage_takes_the_lock(fake_flock):
     path, log = fake_flock
-    done = recipe("throughput", DSY_CLUSTER_LOCK_HELD="", **path)
+    done = recipe("compile", DSY_CLUSTER_LOCK_HELD="", **path)
     assert done.returncode == 4 and log.read_text().startswith("-w 900 9")
 
 
-@pytest.mark.parametrize("args", [[], ["throughput"], ["--repeats", "1", "throughput"]])
+@pytest.mark.parametrize("args", [[], ["compile"], ["--repeats", "1", "compile"]])
 def test_with_no_cluster_it_is_refused_naming_the_endpoint(args):
     done = recipe(*args, DSY_LOAD_API=f"{NO_CLUSTER},127.0.0.1:8")
     assert done.returncode == 4

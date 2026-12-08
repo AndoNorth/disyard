@@ -69,8 +69,6 @@ def register_stub(name: str, *, owner: int) -> Point:
 
 # Building a point replaces its stub with a register call.
 for _name, _owner in [
-    ("throughput", 1045),
-    ("latency", 1045),
     ("compile", 1046),
     ("aggregate", 1046),
     ("caps", 1047),
@@ -102,3 +100,7 @@ def main(argv: list[str]) -> int:
         print(stub, file=sys.stderr)
         return EXIT_NOT_IMPLEMENTED
     return 0
+
+
+# Imported last: a point module registers itself with `register`, defined above.
+from . import points  # noqa: E402, F401

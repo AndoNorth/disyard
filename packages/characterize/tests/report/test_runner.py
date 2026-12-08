@@ -139,8 +139,8 @@ def test_no_point_runs_every_registered_point(data, monkeypatch):
 
 
 def test_a_point_that_is_a_stub_exits_3_and_leaves_no_folder(data, capsys):
-    assert go(["throughput", "--repeats", "1"]) == 3
-    assert capsys.readouterr().err == "not implemented: owned by #1045\n"
+    assert go(["compile", "--repeats", "1"]) == 3
+    assert capsys.readouterr().err == "not implemented: owned by #1046\n"
     assert list(data.iterdir()) == []
 
 
