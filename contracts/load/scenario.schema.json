@@ -462,7 +462,7 @@
         },
         "level": {
           "default": 0,
-          "description": "0 is echo, 1 is cpu_burn, mem_hold or io_churn.",
+          "description": "0 is echo, 1 is cpu_burn, mem_hold, io_churn or paced_sim.",
           "enum": [
             0,
             1
@@ -501,7 +501,8 @@
               "enum": [
                 "cpu_burn",
                 "mem_hold",
-                "io_churn"
+                "io_churn",
+                "paced_sim"
               ],
               "type": "string"
             },

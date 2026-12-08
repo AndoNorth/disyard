@@ -62,7 +62,7 @@ The [re-measurement at `8ea4e18a`](../delivery/epics/21-load-cli-evidence/rerun-
 | `smoke` | 10 level 0 jobs in one call, with a `digest_list` aggregate | 1.0 | prove the tool and the path after a deploy, about a minute |
 | `burst-2k` | one call of 2,000 level 0 jobs, with a `digest_list` aggregate | 0.01 | send a burst in one call and drain it, about 47 min on a fresh `ci` cluster: 1.12 s per job as measured, 2,000 jobs drained in 2,235 s, plus a margin of a quarter |
 | `short` | 5 jobs of about 10 minutes of level 1 work, one call of 1 every 20 s, about 52 min of simulate work | 0 | watch a steady stream of long-class jobs |
-| `long` | 1 job of 2 hours of level 1 work that saves a checkpoint, about 2 h 3 min of simulate work | 0 | exercise pause and resume on jobs that run for hours |
+| `long` | 1 job of 2 hours of `paced_sim` work that saves a checkpoint, about 2 h 3 min of simulate work | 0 | exercise pause and resume on jobs that run for hours |
 | `mixed` | 20 jobs for a `short` and a `long` tenant, a quarter of the short calls on a bundle that fails to compile, one scheduled pause and resume and one scheduled cancel | 0 | see every outcome class in one run, about 22 min on a fresh `ci` cluster: 52 s per job as measured, 20 jobs took 1,045 s, plus a margin of a quarter |
 | `max-load` | `hold-depth` at 1,500 accepted entries, above the global cap of 1,000 | 0 | keep admission's backlog full |
 

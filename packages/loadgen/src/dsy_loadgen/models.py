@@ -66,8 +66,10 @@ class Bundle(_Model):
 class Shape(_Model):
     name: Name
     chains: StrictInt = Field(1, ge=1)
-    level: Literal[0, 1] = Field(0, description="0 is echo, 1 is cpu_burn, mem_hold or io_churn.")
-    workload: Literal["cpu_burn", "mem_hold", "io_churn"] | None = Field(
+    level: Literal[0, 1] = Field(
+        0, description="0 is echo, 1 is cpu_burn, mem_hold, io_churn or paced_sim."
+    )
+    workload: Literal["cpu_burn", "mem_hold", "io_churn", "paced_sim"] | None = Field(
         None, description="The level 1 workload, absent at level 0."
     )
     aggregate: Literal["none", "digest_list", "summary_stats", "aggregate_only"] = "none"
