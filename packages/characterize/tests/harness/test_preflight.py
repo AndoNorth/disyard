@@ -7,6 +7,7 @@ setting is a required action, not a refusal.
 """
 
 import dataclasses
+import io
 import json
 import subprocess
 
@@ -161,3 +162,16 @@ def test_main_exits_4_and_names_the_finding_on_refusal_and_0_on_pass(monkeypatch
     monkeypatch.setattr(preflight, "read_probe", lambda *a, **k: PASSING)
     assert preflight.main(["--preset", "soak"]) == 0
     assert "preflight: passed" in capsys.readouterr().out
+
+
+def test_an_idle_cluster_answers_an_empty_count_and_reads_as_zero_open_jobs(monkeypatch):
+    # Observed on a soak cluster with no job: the visibility API answers {} for a count of zero.
+    class Reply(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(preflight.urllib.request, "urlopen", lambda *a, **k: Reply(b"{}"))
+    assert preflight.read_open_jobs() == 0
