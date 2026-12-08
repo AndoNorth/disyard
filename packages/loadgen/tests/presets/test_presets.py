@@ -11,6 +11,8 @@ from dsy_loadgen.cli import main
 from dsy_loadgen.control import faulty_call, selected
 from dsy_loadgen.models import ENTRIES_MAX, Scenario
 from dsy_loadgen.scenario import VERIFY_MAX_JOBS, parse, read
+from dsy_loadgen.shapes import check, template
+from dsy_loadgen.validate import limits_profile
 
 PRESETS = files("dsy_loadgen") / "presets"
 
@@ -95,6 +97,21 @@ def test_long_is_a_few_jobs_of_hours_that_checkpoint():
     shape = scenario.shapes[0]
     assert shape.checkpoint and shape.nominal_duration_s >= 3600
     assert scenario.jobs <= 5
+
+
+def test_long_runs_paced_sim_with_a_checkpoint_instead_of_a_cpu_burn():
+    shape = load("long").shapes[0]
+    assert (shape.level, shape.workload, shape.checkpoint) == (1, "paced_sim", True)
+    sim = template(shape)["tasks"]["c0-sim"]
+    assert sim["checkpoint"] is True and sim["params"]["workload"] == "paced_sim"
+    args = sim["params"]["args"]
+    # 2 hours at pace 10 is 72,000 simulated seconds in 7,200 slices, a heartbeat in 360.
+    assert args == {"sim_seconds": 72_000, "pace": 10, "duty_pct": 2, "heartbeat_every": 360}
+
+
+def test_every_task_of_the_long_preset_passes_jobcheck_with_the_job_bump():
+    report = check(load("long").shapes[0], limits_profile("ci"))
+    assert report.document is not None and not report.issues
 
 
 def test_mixed_runs_a_short_and_a_long_class_each_through_its_own_tenant():

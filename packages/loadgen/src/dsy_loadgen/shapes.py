@@ -37,6 +37,10 @@ AGGREGATIONS = ("digest_list", "summary_stats")
 DEFAULT_UNITS = 100
 HELD_MIB = 256
 HEARTBEATS = 20
+# A paced_sim task covers PACE simulated seconds per real second at DUTY_PCT percent of a core, so
+# its real duration is nominal_duration_s whatever the CPU of the pod, and many share a slot.
+PACE = 10
+DUTY_PCT = 2
 
 
 def seed_of(scenario_seed: int, n: int) -> int:
@@ -56,6 +60,14 @@ def workload_args(shape: Shape) -> dict:
     from `nominal_duration_s` when it is set, and a heartbeat about 20 times a run."""
     if not shape.level:
         return {}
+    if shape.workload == "paced_sim":
+        real_s = round(shape.nominal_duration_s or DEFAULT_UNITS)
+        return {
+            "sim_seconds": real_s * PACE,
+            "pace": PACE,
+            "duty_pct": DUTY_PCT,
+            "heartbeat_every": max(1, real_s // HEARTBEATS),
+        }
     steps = units_for(shape.nominal_duration_s) if shape.nominal_duration_s else DEFAULT_UNITS
     args = {"heartbeat_every": max(1, steps // HEARTBEATS)}
     if shape.workload == "io_churn":

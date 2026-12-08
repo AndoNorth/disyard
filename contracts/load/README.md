@@ -19,7 +19,7 @@ Every object refuses a key it does not name.
 A YAML file reads `off` and `on` as strings, and only `true` and `false` as booleans.
 
 - A tenant names its weight, priority class, job class and one of the scenario's shapes.
-- A shape holds the parameters that build a template: `chains`, `level` (0 `echo`, 1 `cpu_burn`, `mem_hold` or `io_churn` named in `workload`), `aggregate`, `failing_chains`, `nominal_duration_s`, `checkpoint`, `bundle` (name, `variants` and the `fault` fraction) and per-job `parameters`.
+- A shape holds the parameters that build a template: `chains`, `level` (0 `echo`, 1 `cpu_burn`, `mem_hold`, `io_churn` or `paced_sim` named in `workload`), `aggregate`, `failing_chains`, `nominal_duration_s`, `checkpoint`, `bundle` (name, `variants` and the `fault` fraction) and per-job `parameters`.
 - `arrival.kind` is one of `burst`, `steady`, `ramp` and `hold-depth`, each with its own keys, and every kind takes `calls_in_flight`, from 1 to the API's limit of 2.
   `steady` takes `rate_per_s` (calls), `entries_per_call` and `process`; `ramp` takes `from_rate_per_s`, `to_rate_per_s`, `duration_s` and `entries_per_call`; `hold-depth` takes `k`, `headroom`, `poll_s` and `max_call`.
 - A control is a scheduled `cancel`, `terminate`, `pause` or `resume` at an offset `at_s`, with a selector of job numbers (`start`, `stop`, `every`) on every action but `resume`.

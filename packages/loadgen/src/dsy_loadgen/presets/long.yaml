@@ -1,4 +1,4 @@
-# One job of hours of level 1 work that save a checkpoint, so a pause and a resume can reach them.
+# One job of hours of paced_sim work that saves a checkpoint, so a pause and a resume can reach it.
 schema: urn:dsy:schema:load:1.0
 name: long
 seed: 14
@@ -8,7 +8,7 @@ tenants:
 shapes:
   - name: hours
     level: 1
-    workload: cpu_burn
+    workload: paced_sim
     chains: 1
     aggregate: digest_list
     nominal_duration_s: 7200
