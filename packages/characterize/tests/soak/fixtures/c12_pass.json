@@ -1,0 +1,50 @@
+{
+  "evidence": {
+    "completed": [
+      [
+        3600,
+        3600
+      ],
+      [
+        7200,
+        7200
+      ],
+      [
+        172800,
+        100000
+      ],
+      [
+        259200,
+        178624
+      ]
+    ],
+    "database_bytes": [
+      [
+        3600,
+        0
+      ],
+      [
+        7200,
+        3600000
+      ],
+      [
+        172800,
+        5000000000.0
+      ],
+      [
+        259200,
+        5086400000.0
+      ]
+    ],
+    "early_window": {
+      "end_s": 7200,
+      "start_s": 3600
+    },
+    "late_window_s": 86400,
+    "run": {
+      "end_s": 259200,
+      "start_s": 0
+    }
+  },
+  "provenance": "shaped: series in the shape of the exports, no cluster run recorded yet"
+}

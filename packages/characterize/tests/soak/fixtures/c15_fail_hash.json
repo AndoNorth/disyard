@@ -1,0 +1,11 @@
+{
+  "evidence": {
+    "builds": {
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": 2,
+      "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": 1
+    },
+    "hash_failures": 1,
+    "slots": 2
+  },
+  "provenance": "shaped: series in the shape of the exports, no cluster run recorded yet"
+}
