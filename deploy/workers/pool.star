@@ -1,5 +1,5 @@
 # The module of one pool worker, loaded by deploy/workers/<pool>/Tiltfile.module: the pool's image, one Deployment
-# <pool>-worker of one single-task pod on the pool's node, the Secret of the pool's own store identity, and the
+# <pool>-worker of one single-task pod on the pool's node, sized at the pool's slot of the running preset, the Secret of the pool's own store identity, and the
 # NetworkPolicy that limits the pod's egress to the platform endpoints the pool needs.
 # The queue is unversioned and no build id reaches the pod, so a pod serves the workflows of every build.
 # Relative paths resolve against the calling module's directory.
@@ -61,7 +61,14 @@ def pool_worker(pool):
     module = read_yaml("module.yaml")
     name = module["name"]
     namespace = module["namespace"]
-    res = module["resources"][name]
+    # The Tilt profile is the preset that run.sh started, and the slot file of each preset is named after it.
+    profile = os.getenv("DSY_TILT_PROFILE", "")
+    if not profile:
+        fail("DSY_TILT_PROFILE is unset: load this module through the root Tiltfile")
+    slots = read_yaml("../../presets/slots/%s.yaml" % profile, default = None)
+    if not slots:
+        fail("no pod slots for Tilt profile %s in deploy/presets/slots" % profile)
+    res = slots["pools"][pool]
     topology = read_yaml("../../../contracts/topology/topology.yaml")
     naming = read_yaml("../../../contracts/temporal/naming.yaml")
     labels = {"app.kubernetes.io/name": name}

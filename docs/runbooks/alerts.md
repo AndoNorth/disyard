@@ -254,7 +254,7 @@ The rule names its own threshold, and this page never restates it beyond what an
 - Confirm: `increase(dsy_placement_decisions_total{verdict="unschedulable"}[15m])`, the `placement-pools` dashboard, and `kubectl --context kind-dsy -n dsy-control exec deploy/placement -- python -m dsy_placement.show`.
 - Check first: the task's `cpu` and `memory_mib` in the job template against the pod slot of the pool in [deploy/presets/slots/](../../deploy/presets/slots/), and the `placement` log lines `unschedulable ...`.
 - Resolve: lower the request in the template.
-  The pod slots are the same on every preset, so a larger slot is a change of the slot file and of the node sizes, which is a design change and not an operation.
+  A larger slot is a change of the preset's slot file and of its node sizes, which is a design change and not an operation.
 
 ### DsyHeartbeatTimeoutStorm
 
@@ -278,7 +278,7 @@ The rule names its own threshold, and this page never restates it beyond what an
 - Confirm: `sum by (pool) (increase(dsy_worker_tasks_total{exit_class=~"oom_killed|compile_oom|aggregate_oom"}[15m]))`, and the `workers` dashboard, panels "OOM attempts per pool" and "Worker memory by pool".
 - Check first: the memory the task asks for in the template against the pool slot, and the guest memory cap.
 - Resolve: ask for less memory in the template.
-  The pod slots are the same on every preset, so a larger slot is a design change.
+  A larger slot is a change of the preset's slot file and node sizes, which is a design change.
   The pods themselves being OOM-killed is [DsyContainerOOM](#dsycontaineroom).
 
 ### DsyCompileFailuresHigh
