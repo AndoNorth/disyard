@@ -1,0 +1,21 @@
+# The 60 h job of the long-job tenant: one paced_sim job that checkpoints, so it holds a simulate
+# slot for most of a 72 h run at a low duty cycle and crosses the max-load window. The deliberate
+# pause and resume of the soak acts on this job, so it adds no second job.
+schema: urn:dsy:schema:load:1.0
+name: soak-long-60h
+seed: 16106
+platform: soak
+tenants:
+  - {name: long, shape: sixty-hours, job_class: long}
+shapes:
+  - name: sixty-hours
+    level: 1
+    workload: paced_sim
+    chains: 1
+    aggregate: digest_list
+    nominal_duration_s: 216000
+    checkpoint: true
+    bundle: {name: soak-long, variants: 1}
+arrival: {kind: burst}
+jobs: 1
+verify: 0
