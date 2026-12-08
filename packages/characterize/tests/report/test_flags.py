@@ -272,3 +272,17 @@ def test_a_pool_left_at_another_count_than_the_point_stated_is_drift(tmp_path):
     with watch:
         pass
     assert watch.flags == ["slots_drifted"]
+
+
+def test_a_node_whose_cgroup_files_cannot_be_read_is_an_error_and_not_a_quiet_node(monkeypatch):
+    # The script ends in `true`, so a node that prints nothing still exits 0.
+    fake_node(monkeypatch, {"dsy-worker": "", "dsy-worker2": grep_lines(0, 0)})
+    counts, errors = flags.read_throttled(["dsy-worker", "dsy-worker2"])
+    assert set(counts) == {f"dsy-worker2:{flags.CPU_STAT}", f"dsy-worker2:{POD}/cpu.stat"}
+    assert len(errors) == 1 and errors[0].startswith("throttled: dsy-worker: no ")
+
+
+def test_a_pod_that_vanishes_between_find_and_grep_is_not_an_error(monkeypatch):
+    root_only = f"{flags.CPU_STAT}:nr_throttled 0\n"
+    fake_node(monkeypatch, {"dsy-worker": root_only})
+    assert flags.read_throttled(["dsy-worker"]) == ({f"dsy-worker:{flags.CPU_STAT}": 0}, [])

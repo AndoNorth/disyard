@@ -7,8 +7,10 @@ from the machine.
 `cpu_throttled` the CPU throttling counter of a cluster node, pod or container cgroup rose,
 `cpu_oversubscribed` the preset's node CPU limits add up to more than the host's CPUs,
 `slots_drifted` a Deployment's replica count at the end differs from the count the run expects:
-the counts a point states in `expected_replicas.json` of its run folder, which a point that scales
-pools on purpose writes, else the counts read at the start of the run.
+the counts a point states in `expected_replicas.json` of its run folder, else the counts read at
+the start of the run. A point that scales pools on purpose writes the file: one JSON object from
+`<namespace>/<deployment>`, as `parse_replicas` keys them, to the replica count it leaves running,
+such as `{"dsy-workers/simulate": 2}`. A bare name reads as a deployment that is gone.
 `single_run` is set by `repeats.summarize`.
 """
 
@@ -153,6 +155,10 @@ def read_throttled(containers: Sequence[str]) -> tuple[dict[str, int], list[str]
         except (OSError, ValueError, subprocess.TimeoutExpired) as error:
             errors.append(f"throttled: {node}: {error}")
             continue
+        if CPU_STAT not in found:
+            # The script ends in `true` so a pod that vanishes mid-read is not an error, which
+            # also hides a node whose files cannot be read at all, so the root file is the check.
+            errors.append(f"throttled: {node}: no {CPU_STAT} counter in its output")
         counts.update({f"{node}:{path}": n for path, n in found.items()})
     return counts, errors
 
