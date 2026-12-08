@@ -1,6 +1,6 @@
 """`scripts/check-characterization.sh` on a folder of committed reports.
 
-Intent: issue R.3 (#1044) - a committed Markdown that differs from the render of its JSON fails
+Intent: a committed Markdown that differs from the render of its JSON fails
 the check, and so does a report the baseline loader refuses or a name its header does not give.
 """
 
@@ -50,11 +50,25 @@ def test_a_hand_edited_markdown_fails(committed):
     assert f"{name}.md is not the render of {name}.json" in done.stderr
 
 
+def test_a_folder_that_does_not_exist_is_refused(tmp_path):
+    done = check(tmp_path / "nowhere")
+    assert done.returncode == 2 and "not a folder" in done.stderr
+
+
+def test_a_report_with_no_date_in_its_name_is_not_skipped(committed):
+    folder, name = committed
+    for suffix in (".json", ".md"):
+        (folder / f"{name}{suffix}").rename(folder / f"throughput{suffix}")
+    done = check(folder)
+    assert done.returncode == 1 and f"its header names it {name}" in done.stderr
+
+
 def test_a_missing_markdown_fails(committed):
     folder, name = committed
     (folder / f"{name}.md").unlink()
     done = check(folder)
     assert done.returncode == 1 and f"{name}.md is missing" in done.stderr
+    assert f"render {folder / name}.json" in done.stderr
 
 
 def test_a_json_the_loader_refuses_fails(committed):

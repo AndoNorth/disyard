@@ -1,6 +1,6 @@
 """Which previous report a comparison is refused for.
 
-Intent: issue R.3 (#1044) - a previous report of another host class is refused with a message
+Intent: a previous report of another host class is refused with a message
 naming both classes, and a rehearsal report is refused. The rules of the other refusals are those
 of contracts/baseline/README.md.
 """

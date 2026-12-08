@@ -1,11 +1,11 @@
 """`scripts/check-characterization.sh`: every dated report under `docs/characterization/` passes
 `contracts/baseline/check.sh`, is named for its header, and has the Markdown that its JSON renders.
 
-Exit 0 every report holds, 1 a report fails (one `<file>: <reason>` line each), 2 usage.
+Exit 0 every report holds, 1 a report fails (one `<file>: <reason>` line each), 2 usage or a
+folder that does not exist. Every `*.json` but `soak-*.json` is a report.
 """
 
 import json
-import re
 import shutil
 import subprocess
 import sys
@@ -18,7 +18,6 @@ from .layout import WORKING_COPY
 from .render import render, report_name
 
 DOCS = WORKING_COPY / "docs/characterization"
-DATED = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}-.+\.json$")
 LOADER = WORKING_COPY / "contracts/baseline/check.sh"
 
 
@@ -37,7 +36,7 @@ def problems(json_path: Path, loader: Path = LOADER) -> list[str]:
         found.append(f"named {json_path.stem}, its header names it {report_name(report)}")
     markdown = json_path.with_suffix(".md")
     if not markdown.is_file():
-        found.append(f"{markdown.name} is missing: `just characterize render {json_path.name}`")
+        found.append(f"{markdown.name} is missing: `just characterize render {_shown(json_path)}`")
     elif markdown.read_text() != render(report):
         found.append(
             f"{markdown.name} is not the render of {json_path.name}: "
@@ -46,12 +45,26 @@ def problems(json_path: Path, loader: Path = LOADER) -> list[str]:
     return found
 
 
+def _shown(path: Path) -> str:
+    """The path as the repository root, where `just characterize` runs, finds it."""
+    resolved = path.resolve()
+    return (
+        str(resolved.relative_to(WORKING_COPY))
+        if WORKING_COPY in resolved.parents
+        else str(resolved)
+    )
+
+
 def main(argv: list[str]) -> int:
     if len(argv) > 1:
         print("usage: check-characterization.sh [<folder>]", file=sys.stderr)
         return 2
     folder = Path(argv[0]) if argv else DOCS
-    reports = sorted(p for p in folder.glob("*.json") if DATED.match(p.name))
+    if not folder.is_dir():
+        print(f"usage: {folder} is not a folder", file=sys.stderr)
+        return 2
+    # The soak results are not reports; every other JSON is, so a misnamed one fails the name check.
+    reports = sorted(p for p in folder.glob("*.json") if not p.name.startswith("soak-"))
     failed = False
     for path in reports:
         try:

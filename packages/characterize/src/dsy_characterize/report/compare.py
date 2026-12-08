@@ -22,8 +22,7 @@ def refusal(current: Report, previous: Report) -> str | None:
         return f"preset {there.preset} of the previous report differs from {here.preset}"
     if there.point != here.point:
         return f"point {there.point} of the previous report differs from {here.point}"
-    if previous.kind == "rehearsal" or there.rehearsal:
-        return "the previous report is a rehearsal, whose shortened timeouts are no baseline"
+    # A rehearsal's shortened timeouts make it a `rehearsal` kind, never a baseline.
     if previous.kind != "baseline":
         return f"the previous report is a {previous.kind} report, not a baseline"
     return None

@@ -17,6 +17,11 @@ def number(value: float) -> str:
     return f"{value:.6f}".rstrip("0").rstrip(".")
 
 
+def cell(text: str) -> str:
+    """Table cell text: a `|` (a PromQL regex matcher has one) or a newline would split the row."""
+    return " ".join(text.split("\n")).replace("|", "\\|")
+
+
 def signed(value: float) -> str:
     return f"{'+' if value > 0 else ''}{number(value)}%"
 
@@ -49,7 +54,7 @@ def render(report: Report) -> str:
         f"| scenario | `{h.scenario.hash}`, seeds {', '.join(map(str, h.scenario.seeds))} |",
         f"| cache state | {h.cache_state} |",
         f"| quiet check | {'passed' if h.quiet_check.passed else 'failed'}"
-        + "".join(f"; {f}" for f in h.quiet_check.findings)
+        + "".join(f"; {cell(f)}" for f in h.quiet_check.findings)
         + " |",
         f"| rehearsal | {'yes' if h.rehearsal else 'no'} |",
         "",
@@ -111,15 +116,15 @@ def _counts(counts: dict[str, int]) -> str:
 
 def _measurement(m: Measurement) -> str:
     cells = [number(v) for v in (m.p50, m.p90, m.p99, m.max)]
-    return f"| {m.name} | {m.unit} | {m.n} | {' | '.join(cells)} | `{m.query}` |"
+    return f"| {m.name} | {m.unit} | {m.n} | {' | '.join(cells)} | `{cell(m.query)}` |"
 
 
 def _row(r: Row) -> str:
-    def cell(v: float | None) -> str:
+    def figure(v: float | None) -> str:
         return "-" if v is None else number(v)
 
-    limit = f"{r.first_limit.component}: {r.first_limit.signal}" if r.first_limit else "-"
+    limit = cell(f"{r.first_limit.component}: {r.first_limit.signal}") if r.first_limit else "-"
     return (
-        f"| {r.variant} | {r.result} | {cell(r.jobs_per_s)} | {cell(r.peak_memory_mib)} "
-        f"| {cell(r.peak_disk_mib)} | {limit} | {r.reason or '-'} |"
+        f"| {cell(r.variant)} | {r.result} | {figure(r.jobs_per_s)} | {figure(r.peak_memory_mib)} "
+        f"| {figure(r.peak_disk_mib)} | {limit} | {cell(r.reason) if r.reason else '-'} |"
     )

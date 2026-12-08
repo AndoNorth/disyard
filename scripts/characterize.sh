@@ -8,6 +8,7 @@
 # the working copy. Every run is marked with Grafana annotations tagged characterize.
 # Exit 0 the raw data was written, 2 usage, 3 a point is not implemented yet, 4 refused: the cluster lock was not taken
 # in time, the dispatch API is not ready, or the preflight failed.
+# The render and check forms exit as `report.cli` does: 0 done, 1 a report fails the check, 2 usage.
 # A caller that holds the cluster lock for several runs sets DSY_CLUSTER_LOCK_HELD, which this script then does not take.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."

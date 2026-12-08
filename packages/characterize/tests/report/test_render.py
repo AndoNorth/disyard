@@ -1,6 +1,6 @@
 """The Markdown of a report and the comparison it shows.
 
-Intent: issue R.3 (#1044) - a worked report with two measurements of known percentiles renders
+Intent: a worked report with two measurements of known percentiles renders
 each number, and a comparison shows a delta of +8 percent computed from the two inputs.
 """
 
@@ -17,14 +17,14 @@ def measurement(name: str, p50: float, p90: float, p99: float, top: float) -> Me
 
 
 def worked(baseline, p50: float):
-    first = measurement("end_to_end_s", p50, 15.25, 21.75, 24.5)
+    first = measurement("end_to_end_s", p50, 60.0, 70.0, 80.0)
     second = measurement("admission_wait_s", 0.4, 1.9, 3.25, 4.5)
     return baseline.model_copy(update={"measurements": [first, second], "comparison": None})
 
 
 def test_every_percentile_of_every_measurement_is_in_the_markdown(baseline):
     text = render(worked(baseline, 50.0))
-    row = "| end_to_end_s | s | 2000 | 50 | 15.25 | 21.75 | 24.5 | `ledger:end_to_end_s` |"
+    row = "| end_to_end_s | s | 2000 | 50 | 60 | 70 | 80 | `ledger:end_to_end_s` |"
     other = "| admission_wait_s | s | 2000 | 0.4 | 1.9 | 3.25 | 4.5 | `ledger:admission_wait_s` |"
     assert row in text and other in text
 
@@ -60,7 +60,19 @@ def test_node_size_rows_show_a_limit_and_a_reason(baseline, load_report):
     text = render(rows)
     for row in rows.rows:
         assert f"| {row.variant} | {row.result} |" in text
+    assert (
+        "| temporal default keys, 2 GiB | stalled | 32.4 | 2048 | 5120 "
+        "| temporal: memory_stall | - |" in text
+    )
+    assert "the host had no time for an optional row |" in text
     assert "## Node-size rows" in text and "## Node-size rows" not in render(baseline)
+
+
+def test_a_pipe_or_newline_in_a_query_does_not_split_its_row(baseline):
+    first = baseline.measurements[0].model_copy(update={"query": 'rate(x{a=~"b|c"}[1m])\nsum'})
+    text = render(baseline.model_copy(update={"measurements": [first]}))
+    line = next(x for x in text.splitlines() if x.startswith("| end_to_end_s"))
+    assert line.endswith('`rate(x{a=~"b\\|c"}[1m]) sum` |')
 
 
 def test_the_file_name_is_date_preset_point_and_the_start_of_the_sha(baseline):
