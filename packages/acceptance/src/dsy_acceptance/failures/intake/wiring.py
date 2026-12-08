@@ -15,6 +15,7 @@ import uuid
 from collections import Counter
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from datetime import datetime
 
 from dsy_broker.client import connect
 from dsy_broker.contract import topology
@@ -26,9 +27,11 @@ from dsy_faults.kube import KubeCluster
 from dsy_keys import job_id as job_id_of
 from dsy_workflow.harness import echo_params
 from dsy_workflow.harness.cluster import make_deployed_current
+from temporalio.api.enums.v1 import PendingActivityState
+from temporalio.service import RPCError
 
 from ...clients import api, observability, postgres, temporal
-from ...e2e import CONTEXT, DISPATCH, TENANT, batch_key
+from ...e2e import CONTEXT, CONTROL_API, DISPATCH, TENANT, batch_key
 from ...e2e import intake as intake_logic
 from ...e2e.negatives import name_of
 from ...fixtures import bundles
@@ -475,3 +478,140 @@ def crashes(client: api.Api, scenario_id: str, simulate: dict | None = None) -> 
         forwarded(OBS, "svc/prometheus", 9090) as prometheus,
     ):
         yield Crashes(world, conn, f"http://{prometheus}")
+
+
+SIMULATE = "app.kubernetes.io/name=simulate-worker"
+RUN_TASK = "run_task"
+# A task that holds its worker for longer than any scenario of the lane waits.
+HOLD = {"workload": "fault", "seed": 1, "args": {"mode": "slow_start", "seconds": 900}}
+
+
+@dataclass
+class Stops:
+    """The jobs of one cancel or terminate scenario under one batch key, and the reads that say
+    which of their tasks a worker is running and when a worker ended one."""
+
+    world: Intake
+    conn: object
+    prometheus: str
+    key: str
+    sent: int = 0
+    loop: asyncio.AbstractEventLoop | None = None
+    temporal: object | None = None
+
+    def submit(self, count: int) -> list[str]:
+        """Accepts `count` more jobs under the batch key, indexed after the ones already sent."""
+        first, self.sent = self.sent, self.sent + count
+        header = {"batch_key": self.key, "template": self.world.document}
+        entries = ({"index": n, "seed": n, "parameters": {}} for n in range(first, first + count))
+        lines = [json.dumps(line).encode() + b"\n" for line in (header, *entries)]
+        answers = api.stream(self.world.client.url(DISPATCH, "batches"), lines, CALL_S)
+        refused = [a for a in answers if a.get("outcome") not in ("accepted", None)]
+        if refused or len([a for a in answers if a.get("outcome") == "accepted"]) != count:
+            raise RuntimeError(f"the batch of {count} jobs was not accepted: {answers}")
+        return [job_id_of(TENANT, f"{self.key}/{n}") for n in range(first, first + count)]
+
+    def running(self, ids: list[str]) -> list[str]:
+        """The jobs of `ids` with a task activity that a simulate worker started and has not
+        ended, read from Temporal's pending activities by workflow id."""
+
+        async def read() -> list[str]:
+            found = []
+            for job_id in ids:
+                try:
+                    described = await temporal.describe(self.temporal, job_id)
+                except RPCError:
+                    continue
+                for pending in described.raw_description.pending_activities:
+                    started = pending.state == PendingActivityState.PENDING_ACTIVITY_STATE_STARTED
+                    pod = pending.last_worker_identity.partition("@")[2]
+                    if started and pod.startswith("simulate-worker"):
+                        found.append(job_id)
+                        break
+            return found
+
+        return self.loop.run_until_complete(read())
+
+    def request(self, action: str, batch: bool) -> Callable[[list[str]], list[dict]]:
+        """The control call of the scenario: the batch key for a batch, and one job at a time."""
+        client = self.world.client
+        body = json.dumps({"reason": "failures"}).encode()
+
+        def send(ids: list[str]) -> list[dict]:
+            if batch:
+                url = client.url(CONTROL_API, f"batches/{self.key}/{action}")
+                return api.stream(url, [body], CALL_S)
+            answers = []
+            for job_id in ids:
+                url = client.url(CONTROL_API, f"jobs/{job_id}/{action}")
+                code, answer = api.request(url, "POST", body, CALL_S)
+                if code != 200:
+                    raise RuntimeError(f"the {action} of {job_id} answered {code}: {answer}")
+                answers.append(answer)
+            return answers
+
+        return send
+
+    def status(self, job_id: str) -> str:
+        # A busy cluster resets a connection now and then: the read is taken again.
+        for attempt in range(3):
+            try:
+                return self.world.status(job_id)
+            except OSError:
+                if attempt == 2:
+                    raise
+                time.sleep(1.0)
+        raise AssertionError("unreachable")
+
+    def events(self, job_id: str) -> list:
+        return postgres.events(self.conn, job_id)
+
+    def stopped(self, ids: list[str]) -> dict[str, float]:
+        """When a simulate worker logged that it ended the job's task as cancelled, in Unix
+        seconds, for each job that has such a line."""
+        cluster = KubeCluster()
+        found: dict[str, float] = {}
+        for pod in cluster.pods(SIMULATE):
+            text = kubectl(CONTEXT, f"--namespace={pod.namespace}", "logs", pod.name, "--since=30m")
+            for line in text.splitlines():
+                try:
+                    entry = json.loads(line)
+                except ValueError:
+                    continue
+                if entry.get("job_id") in ids and entry.get("exit_class") == "cancelled":
+                    stamp = datetime.fromisoformat(entry["ts"].replace("Z", "+00:00"))
+                    found[entry["job_id"]] = stamp.timestamp()
+        return found
+
+    def live(self) -> float:
+        return sum(float(i["value"][1]) for i in observability.prom(self.prometheus, LIVE_JOBS))
+
+    def cap(self) -> float:
+        return sum(float(i["value"][1]) for i in observability.prom(self.prometheus, GLOBAL_CAP))
+
+
+def admission_held() -> contextlib.AbstractContextManager:
+    """Admission at no replica for a block, as the N5 scenario of the end-to-end suite holds it."""
+
+    def run(*args: str) -> str:
+        return kubectl(CONTEXT, f"--namespace={CONTROL}", *args)
+
+    return intake_logic.admission_held(run, lambda: pods(CONTROL, ADMISSION_SELECTOR))
+
+
+@contextlib.contextmanager
+def stops(client: api.Api, scenario_id: str) -> Iterator[Stops]:
+    """A fresh template for the scenario whose simulate task holds its worker, and the reads of
+    `Stops` open for the block."""
+    variant = f"n4-{scenario_id}-{uuid.uuid4().hex[:8]}"
+    loop = asyncio.new_event_loop()
+    try:
+        with (
+            intake(client, variant, HOLD) as world,
+            postgres.connect(world.appdb) as conn,
+            forwarded(OBS, "svc/prometheus", 9090) as prometheus,
+        ):
+            connected = loop.run_until_complete(temporal.connect(world.temporal_at))
+            yield Stops(world, conn, f"http://{prometheus}", batch_key(), 0, loop, connected)
+    finally:
+        loop.close()
