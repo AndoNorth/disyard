@@ -15,8 +15,11 @@ from pathlib import Path
 
 import pytest
 import yaml
+from dsy_runtime.command import PAGE, command
+from dsy_runtime.pins import GUEST_MIN_PAGES
 from dsy_storecheck.s3 import Creds, dump_credentials
 from dsy_worker.config import ENV, MIRROR_ENV
+from dsy_worker.pools.simulate import WORKER_RESERVE_MIB
 
 ROOT = Path(__file__).resolve().parents[2]
 POOLS = ("compile", "simulate", "aggregate")
@@ -145,6 +148,25 @@ def test_pod_fills_the_slot_of_the_running_preset(rendered, rendered_soak, prese
     [container] = spec["containers"]
     assert container["resources"] == init["resources"] == slot
     assert slot["requests"] == slot["limits"]
+
+
+@pytest.mark.parametrize("preset", ["ci", "soak"])
+def test_simulate_pod_leaves_the_guest_the_pages_the_component_declares(
+    rendered, rendered_soak, preset, tmp_path
+):
+    # A 384 Mi soak pod left the guest 0 pages, so every simulate task of a soak job was refused.
+    _, objects = {"ci": rendered, "soak": rendered_soak}[preset]
+    [container] = pod(objects, "simulate")["containers"]
+    limit = container["resources"]["limits"]["memory"]
+    assert limit.endswith("Mi")
+    # The worker reads its slot from the limit in whole MiB, and keeps its own reserve out of it.
+    memory_mib = int(limit.removesuffix("Mi")) - WORKER_RESERVE_MIB
+    [cap] = [
+        int(arg.split("=")[1])
+        for arg in command(tmp_path / "c.wasm", tmp_path, memory_mib, None)
+        if arg.startswith("max-memory-size=")
+    ]
+    assert cap >= GUEST_MIN_PAGES * PAGE
 
 
 @pytest.mark.parametrize("pool", POOLS)
