@@ -78,13 +78,13 @@ def test_ci_fits_the_host_and_is_not_oversubscribed():
     assert not flags.cpu_oversubscribed("ci", HOST_CORES)
 
 
-def test_slots_drifted_is_set_when_a_replica_count_changed_or_a_deployment_went():
-    pools = {"dsy-workers/simulate": 1, "dsy-workers/compile": 1}
-    assert not flags.slots_drifted(pools, dict(pools))
-    assert flags.drifted_deployments(pools, {**pools, "dsy-workers/simulate": 2}) == [
+def test_slots_drifted_is_set_when_an_expected_count_differs_or_its_deployment_went():
+    expected = {"dsy-workers/simulate": 1, "dsy-workers/compile": 1}
+    assert not flags.slots_drifted(expected, {**expected, "dsy-infra/temporal": 1})
+    assert flags.drifted_deployments(expected, {**expected, "dsy-workers/simulate": 2}) == [
         "dsy-workers/simulate"
     ]
-    assert flags.slots_drifted(pools, {"dsy-workers/compile": 1})
+    assert flags.slots_drifted(expected, {"dsy-workers/compile": 1})
 
 
 def test_replicas_are_read_from_kubectl_json_with_the_default_of_one():
@@ -183,37 +183,92 @@ def test_a_reading_that_fails_sets_no_flag_and_is_recorded_as_an_error(tmp_path)
 POD = "/sys/fs/cgroup/kubelet.slice/kubelet-kubepods.slice/kubepods-pod0a1b.slice"
 
 
-def fake_node(monkeypatch, stats):
-    """A kind node whose cgroup files hold `stats`, as `docker exec <node> cat <path>` returns."""
+def grep_lines(root, pod):
+    """What `grep -H '^nr_throttled'` prints for a node's root file and one pod's file."""
+    return f"{flags.CPU_STAT}:nr_throttled {root}\n{POD}/cpu.stat:nr_throttled {pod}\n"
+
+
+def fake_node(monkeypatch, outputs):
+    """A kind node as `docker exec <node> sh -c ...` answers: text, or an error to raise."""
 
     def run(command):
-        text = stats[command[-1]]
-        if isinstance(text, Exception):
-            raise text
-        return text
+        out = outputs[command[2]]
+        if isinstance(out, Exception):
+            raise out
+        return out
 
     monkeypatch.setattr(flags, "_run", run)
-    monkeypatch.setattr(flags, "node_event_files", lambda node: [f"{POD}/memory.events"])
 
 
 def test_a_pod_throttled_at_its_limit_sets_the_flag_while_its_node_has_cpu_to_spare(monkeypatch):
     # Temporal held at 1 CPU on a 6 CPU node: the pod's file counts throttling, the node's does not.
-    fake_node(monkeypatch, {flags.CPU_STAT: CPU_STAT_QUIET, f"{POD}/cpu.stat": CPU_STAT_QUIET})
+    fake_node(monkeypatch, {"dsy-worker": grep_lines(0, 0)})
     before, errors = flags.read_throttled(["dsy-worker"])
-    fake_node(monkeypatch, {flags.CPU_STAT: CPU_STAT_QUIET, f"{POD}/cpu.stat": CPU_STAT_THROTTLED})
+    fake_node(monkeypatch, {"dsy-worker": grep_lines(0, 37)})
     after, _ = flags.read_throttled(["dsy-worker"])
-    assert errors == [] and set(before) == {
-        f"dsy-worker:{flags.CPU_STAT}",
-        f"dsy-worker:{POD}/cpu.stat",
-    }
+    assert errors == []
+    assert set(before) == {f"dsy-worker:{flags.CPU_STAT}", f"dsy-worker:{POD}/cpu.stat"}
     assert flags.throttled_containers(before, after) == [f"dsy-worker:{POD}/cpu.stat"]
 
 
-def test_one_unreadable_cgroup_file_leaves_a_gap_and_not_an_empty_reading(monkeypatch):
+def test_one_unreadable_node_leaves_a_gap_and_not_an_empty_reading(monkeypatch):
     fake_node(
         monkeypatch,
-        {flags.CPU_STAT: CPU_STAT_THROTTLED, f"{POD}/cpu.stat": OSError("no such file")},
+        {"dsy-worker": grep_lines(37, 0), "dsy-worker2": OSError("no such container")},
     )
-    counts, errors = flags.read_throttled(["dsy-worker", "postgres-scratch"])
-    assert counts == {f"dsy-worker:{flags.CPU_STAT}": 37}
-    assert len(errors) == 1 and "no such file" in errors[0]
+    counts, errors = flags.read_throttled(["dsy-worker", "dsy-worker2", "postgres-scratch"])
+    assert counts == {f"dsy-worker:{flags.CPU_STAT}": 37, f"dsy-worker:{POD}/cpu.stat": 0}
+    assert len(errors) == 1 and "no such container" in errors[0]
+
+
+def test_a_node_is_read_with_one_exec(monkeypatch):
+    calls = []
+
+    def run(command):
+        calls.append(command)
+        return grep_lines(0, 0)
+
+    monkeypatch.setattr(flags, "_run", run)
+    flags.read_throttled(["dsy-control-plane", "dsy-worker"])
+    assert [c[:3] for c in calls] == [
+        ["docker", "exec", "dsy-control-plane"],
+        ["docker", "exec", "dsy-worker"],
+    ]
+
+
+def test_a_line_that_is_not_a_throttle_counter_is_refused():
+    with pytest.raises(ValueError):
+        flags.parse_throttled_lines("grep: /sys/fs/cgroup/x/cpu.stat: Permission denied\n")
+
+
+def test_a_point_that_scales_on_purpose_states_the_counts_it_expects(tmp_path):
+    # The sweep scales simulate to 2 and leaves it there: not drift, because it said so.
+    host = Host(
+        memory=[2355.0, 2300.0], names=CLUSTER,
+        throttled=[{}, {}], replicas=[{"w/simulate": 1}, {"w/simulate": 2}],
+    )  # fmt: skip
+    folder = RunFolder(tmp_path, "run-1").create()
+    (folder.path / flags.EXPECTED_REPLICAS).write_text('{"w/simulate": 2}')
+    watch = Observer(
+        folder, "ci", HOST_CORES, interval_s=3600, available=host.available,
+        containers=host.containers, throttled=host.read_throttled, replicas=host.read_replicas,
+    )  # fmt: skip
+    with watch:
+        pass
+    assert "slots_drifted" not in watch.flags
+
+
+def test_a_pool_left_at_another_count_than_the_point_stated_is_drift(tmp_path):
+    host = Host(
+        memory=[2355.0, 2300.0], names=CLUSTER,
+        throttled=[{}, {}], replicas=[{"w/simulate": 2}, {"w/simulate": 2}],
+    )  # fmt: skip
+    folder = RunFolder(tmp_path, "run-1").create()
+    (folder.path / flags.EXPECTED_REPLICAS).write_text('{"w/simulate": 1}')
+    watch = Observer(
+        folder, "ci", HOST_CORES, interval_s=3600, available=host.available,
+        containers=host.containers, throttled=host.read_throttled, replicas=host.read_replicas,
+    )  # fmt: skip
+    with watch:
+        pass
+    assert watch.flags == ["slots_drifted"]

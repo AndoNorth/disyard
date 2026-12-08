@@ -6,7 +6,9 @@ from the machine.
 `shared_daemon` the Docker daemon holds containers the cluster did not start,
 `cpu_throttled` the CPU throttling counter of a cluster node, pod or container cgroup rose,
 `cpu_oversubscribed` the preset's node CPU limits add up to more than the host's CPUs,
-`slots_drifted` a Deployment's replica count at the end differs from the start.
+`slots_drifted` a Deployment's replica count at the end differs from the count the run expects:
+the counts a point states in `expected_replicas.json` of its run folder, which a point that scales
+pools on purpose writes, else the counts read at the start of the run.
 `single_run` is set by `repeats.summarize`.
 """
 
@@ -20,17 +22,17 @@ from typing import TypeVar
 
 import yaml
 
-from ..harness.cgroup import CgroupError, node_event_files
 from ..harness.preflight import CLUSTER_CONTAINER
 from ..model import Flag
 from .layout import WORKING_COPY, RunFolder
 
-ROOT = WORKING_COPY
 # Docker, the shell and the page cache of a 19.5 GiB host that holds a 17.25 GiB cluster need about
 # this much; below it the kernel reclaims from the cluster and a measurement slows for that reason.
 MEMORY_FLOOR_MIB = 1024.0
 KUBE_CONTEXT = "kind-dsy"
 CPU_STAT = "/sys/fs/cgroup/cpu.stat"
+CGROUP_ROOT = "/sys/fs/cgroup"
+EXPECTED_REPLICAS = "expected_replicas.json"
 TIMEOUT_S = 30.0
 
 T = TypeVar("T")
@@ -59,24 +61,25 @@ def cpu_throttled(before: Mapping[str, int], after: Mapping[str, int]) -> bool:
     return bool(throttled_containers(before, after))
 
 
-def preset_cpu_limits(preset: str, presets: Path = ROOT / "deploy/presets") -> float:
+def preset_cpu_limits(preset: str, presets: Path = WORKING_COPY / "deploy/presets") -> float:
     """The CPUs the nodes of the preset may use together, read from its file."""
     nodes = yaml.safe_load((presets / f"{preset}.yaml").read_text())["nodes"]
     return float(sum(n["count"] * n["cpus"] for n in nodes))
 
 
 def cpu_oversubscribed(
-    preset: str, host_cores: int, presets: Path = ROOT / "deploy/presets"
+    preset: str, host_cores: int, presets: Path = WORKING_COPY / "deploy/presets"
 ) -> bool:
     return preset_cpu_limits(preset, presets) > host_cores
 
 
-def drifted_deployments(before: Mapping[str, int], after: Mapping[str, int]) -> list[str]:
-    return sorted(n for n in before.keys() | after.keys() if before.get(n) != after.get(n))
+def drifted_deployments(expected: Mapping[str, int], after: Mapping[str, int]) -> list[str]:
+    """The expected deployments whose replica count at the end differs, or that are gone."""
+    return sorted(n for n, count in expected.items() if after.get(n) != count)
 
 
-def slots_drifted(before: Mapping[str, int], after: Mapping[str, int]) -> bool:
-    return bool(drifted_deployments(before, after))
+def slots_drifted(expected: Mapping[str, int], after: Mapping[str, int]) -> bool:
+    return bool(drifted_deployments(expected, after))
 
 
 def parse_available_mib(meminfo: str) -> float:
@@ -91,6 +94,17 @@ def parse_nr_throttled(cpu_stat: str) -> int:
     if not found:
         raise ValueError("no nr_throttled line in the cpu.stat text")
     return int(found.group(1))
+
+
+def parse_throttled_lines(output: str) -> dict[str, int]:
+    """`path -> nr_throttled` from `grep -H '^nr_throttled'` lines, `<path>:nr_throttled <n>`."""
+    counts = {}
+    for line in output.splitlines():
+        found = re.fullmatch(r"(.+/cpu\.stat):nr_throttled (\d+)", line)
+        if not found:
+            raise ValueError(f"not a grep -H nr_throttled line: {line!r}")
+        counts[found.group(1)] = int(found.group(2))
+    return counts
 
 
 def parse_replicas(deployments: str) -> dict[str, int]:
@@ -119,28 +133,27 @@ def read_containers() -> list[str]:
 
 def read_throttled(containers: Sequence[str]) -> tuple[dict[str, int], list[str]]:
     """`nr_throttled` of each cluster node's cgroup root and of every pod and container cgroup
-    below it, keyed `<node>:<path>`, with the files that could not be read.
+    below it, keyed `<node>:<path>`, with the nodes that could not be read.
 
     cgroup v2 counts a child's throttling only in the child's own `cpu.stat`, so a component held
-    at its pod's CPU limit shows nowhere in the node's file while the node has CPU to spare. Each
-    file is read on its own, so one failed read leaves a gap, not an empty set."""
+    at its pod's CPU limit shows nowhere in the node's file while the node has CPU to spare. One
+    exec reads a node's files, and a node that fails leaves a gap, not an empty set."""
     counts: dict[str, int] = {}
     errors: list[str] = []
+    script = (
+        f"grep -H '^nr_throttled' {CPU_STAT}; "
+        f"find {CGROUP_ROOT} -maxdepth 6 -name cpu.stat -path '*pod*' "
+        "-exec grep -H '^nr_throttled' {} +; true"
+    )
     for node in containers:
         if not CLUSTER_CONTAINER.match(node):
             continue
-        files = [CPU_STAT]
         try:
-            files += [f.removesuffix("memory.events") + "cpu.stat" for f in node_event_files(node)]
-        except CgroupError as error:
+            found = parse_throttled_lines(_run(["docker", "exec", node, "sh", "-c", script]))
+        except (OSError, ValueError, subprocess.TimeoutExpired) as error:
             errors.append(f"throttled: {node}: {error}")
-        for path in files:
-            try:
-                counts[f"{node}:{path}"] = parse_nr_throttled(
-                    _run(["docker", "exec", node, "cat", path])
-                )
-            except (OSError, ValueError, subprocess.TimeoutExpired) as error:
-                errors.append(f"throttled: {node}:{path}: {error}")
+            continue
+        counts.update({f"{node}:{path}": n for path, n in found.items()})
     return counts, errors
 
 
@@ -168,7 +181,7 @@ class Observer:
         containers: Callable[[], list[str]] = read_containers,
         throttled: Callable[[Sequence[str]], tuple[dict[str, int], list[str]]] = read_throttled,
         replicas: Callable[[], dict[str, int]] = read_replicas,
-        presets: Path = ROOT / "deploy/presets",
+        presets: Path = WORKING_COPY / "deploy/presets",
     ):
         self._folder = folder
         self._preset = preset
@@ -195,6 +208,11 @@ class Observer:
             self._errors.append(f"{what}: {error}")
             return default
 
+    def _read_expected(self) -> dict[str, int] | None:
+        """The counts a point states for its run, or None when it states none."""
+        stated = self._folder.path / EXPECTED_REPLICAS
+        return json.loads(stated.read_text()) if stated.exists() else None
+
     def _read_throttled(self) -> dict[str, int]:
         counts, errors = self._try(
             "throttled", lambda: self._throttled(sorted(self._names)), ({}, [])
@@ -216,6 +234,8 @@ class Observer:
         self._names.update(self._try("containers", self._containers, []))
         throttled_after = self._read_throttled()
         replicas_after = self._try("replicas", self._replicas, {})
+        stated = self._try("expected replicas", self._read_expected, None)
+        expected = self._replicas_before if stated is None else stated
         flags: list[Flag] = []
         if memory_pressure(self._samples):
             flags.append("memory_pressure")
@@ -225,11 +245,7 @@ class Observer:
             flags.append("cpu_throttled")
         if cpu_oversubscribed(self._preset, self._cores, self._presets):
             flags.append("cpu_oversubscribed")
-        if (
-            self._replicas_before
-            and replicas_after
-            and slots_drifted(self._replicas_before, replicas_after)
-        ):
+        if expected and replicas_after and slots_drifted(expected, replicas_after):
             flags.append("slots_drifted")
         self.flags = flags
         self._folder.write_json(
@@ -240,7 +256,11 @@ class Observer:
                 "containers": sorted(self._names),
                 "foreign_containers": foreign_containers(self._names),
                 "nr_throttled": {"before": self._throttled_before, "after": throttled_after},
-                "replicas": {"before": self._replicas_before, "after": replicas_after},
+                "replicas": {
+                    "before": self._replicas_before,
+                    "expected": expected,
+                    "after": replicas_after,
+                },
                 "errors": self._errors,
             },
         )
