@@ -1,7 +1,6 @@
 """The Markdown of a row's report and the row lines of the node-size table."""
 
 from ..harness.driver import RowResult
-from ..harness.limit import STALL_WINDOW_S
 from ..model import Report
 from .rows import RowSpec
 from .run import Outcome, stall_began_at
@@ -42,11 +41,14 @@ def render_report(outcome: Outcome) -> str:
         out.append(f"- Peak Postgres disk: {row.peak_disk_mib} MiB")
         if result.first_limit:
             began = stall_began_at(result)
+            onset = (
+                f"; `memory.events` `max` first rose at {began} jobs"
+                if began is not None
+                else "; `max` never rose"
+            )
             out.append(
                 f"- First limit: {result.first_limit.component} `{result.first_limit.signal}`, "
-                f"detected at {result.first_limit.t:.0f} s with {result.completed} jobs done; "
-                f"the throughput began to fall at about {began} jobs "
-                f"({STALL_WINDOW_S:.0f} s before the detection)"
+                f"detected at {result.first_limit.t:.0f} s with {result.completed} jobs done{onset}"
             )
         else:
             out.append("- First limit: none")

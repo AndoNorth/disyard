@@ -13,7 +13,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..harness.driver import RowResult, run_row
-from ..harness.limit import STALL_WINDOW_S
 from ..harness.result import to_report
 from ..harness.temporal import StackError, _docker, stack
 from ..model import Flag, Report, Row
@@ -159,13 +158,12 @@ def write_raw(outcome: Outcome, data: Path | None = None) -> Path | None:
 
 
 def stall_began_at(result: RowResult) -> int | None:
-    """Jobs completed at the sample a stall window earlier than the limit: where the throughput
-    began to fall, which the detector can only name a window later."""
+    """Jobs completed when Temporal's `memory.events` `max` first rose: the point from which the
+    container fought its limit, usually many minutes before the detector names the stall. None
+    when the counter never rose (a stall with no memory cause) or the run named no limit."""
     if result.first_limit is None:
         return None
-    start = result.first_limit.t - STALL_WINDOW_S
-    before = [s for s in result.temporal_samples if s.t <= start]
-    return before[-1].completed if before else 0
+    return next((s.completed for s in result.temporal_samples if s.memory_max > 0), None)
 
 
 def problems(spec: RowSpec, result: RowResult | None) -> list[str]:

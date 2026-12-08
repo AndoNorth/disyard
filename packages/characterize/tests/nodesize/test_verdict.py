@@ -40,7 +40,9 @@ def test_a_stalled_row_has_its_stall_start_before_the_detection_and_passes():
 
     began = stall_began_at(result)
 
-    assert began is not None and 0 < began <= result.completed
+    first_rise = next(s for s in samples if s.memory_max > 0)
+    assert began == first_rise.completed
+    assert began < result.completed
     assert problems(by_id("default-2g"), result) == []
 
 
