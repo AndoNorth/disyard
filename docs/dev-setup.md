@@ -69,17 +69,17 @@ No logic lives in the justfile, and each real recipe calls `scripts/<name>.sh`.
 | `scan [deps \| images \| secrets]` | real | - | the security scans, see [Security scans](#security-scans) |
 | `e2e` | real | - | the end-to-end run: the smoke gate, then the level 4 scenarios, in a 600 s budget, see [the test ladder](acceptance-ladder.md) |
 | `load-test` | real | - | the load tool `dsy-load` against the deployed API, see [the load test runbook](runbooks/load-test.md) |
-| `characterize [args]` | stub | characterization | the characterization points, takes the cluster lock and exits 3 until they are built |
+| `characterize [--repeats N] [point]` | real | characterization | one characterization point, or every point, against the running cluster; takes the cluster lock, writes the raw data outside the repository and exits 3 for a point not built yet, `--list` names the points |
 | `soak [args]` | stub | soak | the soak run, takes the cluster lock and exits 3 until it is built |
 | `failures [-k id]` | real | - | the failure scenarios of the catalogue against the running cluster, `-k` picks an id or an `id_` prefix, see [the scenario contract](../contracts/scenario/README.md#record) |
 
 A stub fails the way a real failure does, so a script cannot mistake it for success:
 
 ```text
-$ nix develop -c just characterize
-scripts/characterize.sh
-not implemented: owned by #1042
-error: recipe `characterize` failed on line 2 with exit code 3
+$ nix develop -c just soak
+scripts/soak.sh
+not implemented: owned by #1057
+error: recipe `soak` failed on line 2 with exit code 3
 ```
 
 ### Port check

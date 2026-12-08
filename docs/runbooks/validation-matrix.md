@@ -40,7 +40,7 @@ These are named by recipes or presets and prove nothing today.
 
 | Check | State |
 | --- | --- |
-| `just characterize` | a stub that exits 3 |
+| `just characterize` | runs a point against the running cluster and writes its raw data; every point is still a stub that exits 3 |
 | Soak | the `soak` preset and `scripts/tilt/run.sh soak` exist, and no soak run or pass criterion does yet |
 
 A stub exits 3 on purpose, so a script never mistakes it for success.

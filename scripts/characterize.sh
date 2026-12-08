@@ -1,15 +1,24 @@
 #!/usr/bin/env bash
-# The characterization points: will run one point of dsy_characterize against the running cluster.
-# A stub for now. It takes the cluster lock the way scripts/e2e.sh does, so a caller that queues
-# behind another run gets the same exit 4, and then exits 3.
-# Exit 3 not implemented, 4 refused: the cluster lock was not taken in time.
+# The characterization points: runs one point of dsy_characterize, or every point, against the running cluster.
+#   characterize.sh [--repeats N] [<point>]   a point, three repeats by default; no point runs them all
+#   characterize.sh --list                    every registered point; needs no cluster
+# The raw data of a run lands in a folder under $DSY_CHARACTERIZE_DATA (default ~/.local/share/disyard/characterize), never in
+# the working copy. Every run is marked with Grafana annotations tagged characterize.
+# Exit 0 the raw data was written, 2 usage, 3 a point is not implemented yet, 4 refused: the cluster lock was not taken
+# in time, the dispatch API is not ready, or the preflight failed.
 # A caller that holds the cluster lock for several runs sets DSY_CLUSTER_LOCK_HELD, which this script then does not take.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+if [ "${1:-}" = --list ] && [ $# -eq 1 ]; then
+    exec uv run --frozen python -m dsy_characterize --list
+fi
+
+# Usage is judged before the lock, so a mistyped point never waits behind another run.
+uv run --frozen python -m dsy_characterize.report --validate "$@"
 
 # shellcheck source=/dev/null
 source scripts/cluster/lock.sh
 cluster_lock 4
 
-echo "not implemented: owned by #1042" >&2
-exit 3
+exec uv run --frozen python -m dsy_characterize.report "$@"

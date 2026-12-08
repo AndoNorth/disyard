@@ -20,11 +20,11 @@ A run compares only with a run of the same preset and the same host class, so a 
 | `baselines.md` | the accepted baseline for each preset and host class | the first baseline run |
 | `soak-<date>.md` and `.json` | the soak write-up and its result with the 15 criteria | the soak run |
 
-Raw data of a run stays outside the repository, and only small files are committed here.
+Raw data of a run stays outside the repository, in one folder per run under `$DSY_CHARACTERIZE_DATA` (default `~/.local/share/disyard/characterize`); a path inside the working copy is refused. Only small files are committed here.
 
 ## Running
 
 `just characterize --list` names the points and `just characterize <point>` runs one against the running cluster.
 `just soak shakedown`, `just soak rehearsal` and `just soak run` run the soak.
-Both recipes take the cluster lock, and both exit 3 until the lanes that build them have merged.
+Both recipes take the cluster lock. `just soak` exits 3 until its lane has merged, and so does a `just characterize` point until its lane has.
 A full run is on demand and on the `soak` preset only, on a quiet host.
