@@ -21,9 +21,8 @@ from temporalio.service import RPCError
 from ..clients import api, postgres, temporal
 from ..e2e import TENANT
 from ..failures.execution.surfaces import SIM, SIMULATE, Job, Surfaces, live
-from ..fixtures import bundles
 from . import INTERVAL_S, KILL_AT, REAL_S, history, kubectl
-from .job import paced_job
+from .job import paced_job, source_bundle
 from .progress import Loss, allowance, checkpoint_progress, heartbeat_period_s, heartbeat_progress
 
 BUNDLE = "checkpoint-e2e"
@@ -62,7 +61,7 @@ def wait(check: Callable[[], Any], timeout_s: float, what: str, every_s: float =
 
 
 def submit(surfaces: Surfaces) -> Job:
-    source = surfaces.api.upload_source(bundles.variant(BUNDLE))
+    source = surfaces.api.upload_source(source_bundle(BUNDLE))
     key = api.batch_key("ckpt")
     job_id = surfaces.api.submit_one(paced_job(source), key)
     row = postgres.job(surfaces.conn, job_id)
@@ -112,8 +111,12 @@ def run(graceful: bool) -> Result:
         out.see(f"killing pod {pod} {how} at heartbeat progress {seen:.3f}")
         kubectl.delete_pod(WORKERS, pod, None if graceful else 0)
         kubectl.wait_replacement(WORKERS, SIMULATE, pod, REPLACEMENT_S)
+        # A paused job waits for a person, so it is an end here: the checks below say why it paused.
         wait(
-            lambda: surfaces.status(job)["status"] in TERMINAL, JOB_S, "the job to end", every_s=5.0
+            lambda: surfaces.status(job)["status"] in TERMINAL | {"paused"},
+            JOB_S,
+            "the job to end or pause",
+            every_s=5.0,
         )
         status = surfaces.status(job)["status"]
         out.see(f"job {status}")
