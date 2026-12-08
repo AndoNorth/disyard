@@ -41,6 +41,9 @@ HEARTBEATS = 20
 # its real duration is nominal_duration_s whatever the CPU of the pod, and many share a slot.
 PACE = 10
 DUTY_PCT = 2
+# A paced_sim task's run timeout is this multiple of its real duration. Dividing by the CPU, as for
+# the other workloads, would give a 60 h soak task 10 days, above the 7-day job bound.
+PACED_RUN_SLACK = 2
 
 
 def seed_of(scenario_seed: int, n: int) -> int:
@@ -133,11 +136,10 @@ def template(shape: Shape, variant: int = 0) -> dict:
     """The template of one job of `shape`: `chains` compile and simulate pairs and, with an
     aggregate, one aggregate task over every simulate result. The last `failing_chains` chains
     compile an entry that has no Run class."""
-    run_timeout_s = (
-        max(LEVEL0_TIMEOUT_S, math.ceil(shape.nominal_duration_s / SIM_CPU))
-        if shape.nominal_duration_s and shape.level
-        else LEVEL0_TIMEOUT_S
-    )
+    run_timeout_s = LEVEL0_TIMEOUT_S
+    if shape.nominal_duration_s and shape.level:
+        stretch = PACED_RUN_SLACK if shape.workload == "paced_sim" else 1 / SIM_CPU
+        run_timeout_s = max(LEVEL0_TIMEOUT_S, math.ceil(shape.nominal_duration_s * stretch))
     parameters = {"seed": "seed"}
     parameters.update({k: parameter_type(v) or "string" for k, v in shape.parameters.items()})
     args = {**workload_args(shape), **{key: {"param": key} for key in shape.parameters}}

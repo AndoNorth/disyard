@@ -12,6 +12,8 @@ dependencies = [
     "temporalio",
     "dsy-itest",
     "dsy-loadgen",
+    "dsy-plan",
+    "dsy-workflow",
     "dsy-faults",
     "dsy-obs",
     "dsy-dispatchapi",

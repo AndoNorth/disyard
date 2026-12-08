@@ -8,22 +8,26 @@ from dsy_characterize.soak import scenario as soak
 from dsy_loadgen.cli import main
 
 NAMES = soak.preset_names()
-# The five files of lane S, typed from the issue: the steady, flooding and bundle tenants, the batch
-# the aggregate-only job reads, and the max-load window.
+# The files of lane S, typed from the issue: the steady, flooding and bundle tenants, the batch the
+# aggregate-only job reads, the max-load window, and the long-job tenant's 60 h job and three
+# 30-minute paced jobs.
 EXPECTED = {
     "soak-aggregate",
     "soak-bundles",
     "soak-flood",
+    "soak-long-30m",
+    "soak-long-60h",
     "soak-maxload-short",
     "soak-steady",
 }
+LONG = ("soak-long-60h", "soak-long-30m")
 
 
 def path(name: str) -> str:
     return str(soak.PRESETS_DIR / f"{name}.yaml")
 
 
-def test_the_soak_presets_are_the_five_files_of_the_lane():
+def test_the_soak_presets_are_the_files_of_the_lane():
     assert set(NAMES) == EXPECTED
 
 
@@ -125,3 +129,40 @@ def test_the_scenario_hash_is_the_one_dsy_load_plan_prints(capsys):
         f"sha256 {soak.describe('soak-flood').scenario_hash}"
         in capsys.readouterr().out.splitlines()
     )
+
+
+@pytest.mark.parametrize(
+    ("name", "jobs", "hours"),
+    [("soak-long-60h", 1, 60), ("soak-long-30m", 3, 0.5)],
+)
+def test_the_long_tenant_runs_checkpointed_paced_jobs(name, jobs, hours):
+    """Spec 24 section 0.2: the 60 h job, and three 30-minute paced jobs beside it."""
+    scenario = soak.load(name)
+    assert [(t.name, t.job_class) for t in scenario.tenants] == [("long", "long")]
+    (shape,) = scenario.shapes
+    assert (shape.workload, shape.checkpoint) == ("paced_sim", True)
+    assert shape.nominal_duration_s == hours * 3600
+    assert scenario.jobs == jobs
+
+
+@pytest.mark.parametrize("name", LONG)
+def test_a_long_job_runs_under_the_heartbeat_interval_and_segment_of_the_contracts(name):
+    # The issue's figures: heartbeat 60 s, checkpoint interval 600 s and segment 6 h.
+    assert soak.timings(name) == soak.Timings(
+        heartbeat_s=60, checkpoint_interval_s=600, segment_s=6 * 3600
+    )
+
+
+def test_the_timings_follow_the_contracts_when_they_move(monkeypatch):
+    table = soak.pools()
+    simulate = table.pools["simulate"].model_copy(update={"heartbeat_s": 90})
+    moved = table.model_copy(update={"pools": {**table.pools, "simulate": simulate}})
+    monkeypatch.setattr(soak, "pools", lambda: moved)
+    monkeypatch.setattr("dsy_plan.compiler.DEFAULT_CHECKPOINT_INTERVAL_S", 300)
+    monkeypatch.setattr("dsy_plan.compiler.DEFAULT_SEGMENT_S", 3600)
+    assert soak.timings("soak-long-60h") == soak.Timings(90, 300, 3600)
+
+
+def test_a_preset_with_no_checkpointed_task_has_no_timings():
+    with pytest.raises(ValueError, match="no checkpointed simulate task"):
+        soak.timings("soak-steady")
