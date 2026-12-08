@@ -1,0 +1,97 @@
+{
+  "schema": "urn:dsy:schema:baseline:report:1.0",
+  "kind": "baseline",
+  "header": {
+    "run_id": "2026-12-08-soak-nodesize-default-3g-33f536fe",
+    "date": "2026-12-08",
+    "point": "nodesize-default-3g",
+    "git_sha": "33f536fe4578bffccd7a9e38f042eb4e2da594d1",
+    "versions_hash": "e0d2947313f028133c6033acda7610866e587733b28a9b48f77792f335452b00",
+    "preset": "soak",
+    "host": {
+      "cpu_model": "AMD Ryzen 5 7500F 6-Core Processor",
+      "cores": 8,
+      "ram_mib": 20002,
+      "kernel": "6.6.87.2-microsoft-standard-WSL2",
+      "wsl": true
+    },
+    "host_class": "wsl-8c-20g",
+    "allocatable": {
+      "cpu_millis": 8000,
+      "memory_mib": 20002
+    },
+    "config": {
+      "slots": {
+        "workflow": 1,
+        "activity": 1
+      },
+      "caps": {
+        "in_flight": 100
+      },
+      "quotas": {
+        "jobs": 100000
+      },
+      "heartbeat_s": 30.0,
+      "checkpoint_interval_s": 30.0
+    },
+    "scenario": {
+      "hash": "20819cda52a34ad26958abc3caad2b3f2cc4e97f6516a3428ffe6a170d5e5d0a",
+      "seeds": [
+        1
+      ]
+    },
+    "cache_state": "cold",
+    "quiet_check": {
+      "passed": false,
+      "findings": [
+        "5 containers of other work ran on the daemon"
+      ]
+    },
+    "rehearsal": false
+  },
+  "measurements": [
+    {
+      "name": "end_to_end_s",
+      "unit": "s",
+      "n": 52237,
+      "warmup_discarded": 50,
+      "min": 0.5905043249949813,
+      "p50": 3.6769201759889256,
+      "p90": 6.659540468972409,
+      "p99": 10.81594682400464,
+      "max": 45.16354937199503,
+      "mean": 4.073197008360051,
+      "stdev": 2.0821868041465126,
+      "query": "ledger:end_to_end"
+    }
+  ],
+  "repeats": {
+    "runs": 1,
+    "median_run": 1,
+    "spread_pct": 0.0,
+    "noisy": false
+  },
+  "flags": [
+    "single_run",
+    "shared_daemon"
+  ],
+  "comparison": null,
+  "rows": [
+    {
+      "variant": "temporal 3 GiB, default cache keys",
+      "result": "stalled",
+      "jobs_per_s": 24.4,
+      "peak_memory_mib": 3061.3,
+      "peak_disk_mib": 1792.9,
+      "first_limit": {
+        "component": "temporal",
+        "signal": "memory_stall"
+      }
+    }
+  ],
+  "invariants": {
+    "no_job_lost": true,
+    "no_job_doubled": true,
+    "caps_hold": true
+  }
+}

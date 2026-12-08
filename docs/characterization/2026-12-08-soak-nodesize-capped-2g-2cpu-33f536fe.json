@@ -1,0 +1,77 @@
+{
+  "schema": "urn:dsy:schema:baseline:report:1.0",
+  "kind": "baseline",
+  "header": {
+    "run_id": "2026-12-08-soak-nodesize-capped-2g-2cpu-33f536fe",
+    "date": "2026-12-08",
+    "point": "nodesize-capped-2g-2cpu",
+    "git_sha": "33f536fe4578bffccd7a9e38f042eb4e2da594d1",
+    "versions_hash": "e0d2947313f028133c6033acda7610866e587733b28a9b48f77792f335452b00",
+    "preset": "soak",
+    "host": {
+      "cpu_model": "AMD Ryzen 5 7500F 6-Core Processor",
+      "cores": 8,
+      "ram_mib": 20002,
+      "kernel": "6.6.87.2-microsoft-standard-WSL2",
+      "wsl": true
+    },
+    "host_class": "wsl-8c-20g",
+    "allocatable": {
+      "cpu_millis": 8000,
+      "memory_mib": 20002
+    },
+    "config": {
+      "slots": {
+        "workflow": 1,
+        "activity": 1
+      },
+      "caps": {
+        "in_flight": 100
+      },
+      "quotas": {
+        "jobs": 100000
+      },
+      "heartbeat_s": 30.0,
+      "checkpoint_interval_s": 30.0
+    },
+    "scenario": {
+      "hash": "373ab3c8cf9ab0e90cec789fa2e84bfb005f7843f31ac381581623cbed5d6139",
+      "seeds": [
+        1
+      ]
+    },
+    "cache_state": "cold",
+    "quiet_check": {
+      "passed": true,
+      "findings": []
+    },
+    "rehearsal": false
+  },
+  "measurements": [],
+  "repeats": {
+    "runs": 1,
+    "median_run": 1,
+    "spread_pct": 0.0,
+    "noisy": false
+  },
+  "flags": [
+    "single_run"
+  ],
+  "comparison": null,
+  "rows": [
+    {
+      "variant": "temporal 2 GiB and 2 CPU, both cache keys capped",
+      "result": "not_run",
+      "jobs_per_s": null,
+      "peak_memory_mib": null,
+      "peak_disk_mib": null,
+      "first_limit": null,
+      "reason": "optional row, not run: host time went to the six required rows"
+    }
+  ],
+  "invariants": {
+    "no_job_lost": true,
+    "no_job_doubled": true,
+    "caps_hold": true
+  }
+}
