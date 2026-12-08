@@ -4,7 +4,7 @@
 No cluster and no image build are needed.
 A wrapper Tiltfile stands in for the modules they depend on, enables only their own resources as
 the root Tiltfile does, and loads them from a copy of the files they read, with a state directory
-of its own.
+of its own and the Tilt profile the root Tiltfile would export.
 """
 
 import json
@@ -28,6 +28,8 @@ INPUTS = [
     "scripts/lib/state.sh",
     "nix/wasm-tools.nix",
     "deploy/tilt/obs.star",
+    "deploy/presets/slots/ci.yaml",
+    "deploy/presets/slots/soak.yaml",
 ]
 DEPENDS = ["temporal-bootstrap", "objectstore-bootstrap", "mirror"]
 ROLES = ("admin", "workflow", "compile", "simulate", "aggregate")
@@ -43,9 +45,10 @@ SCRATCH_ENV = {
 pytestmark = pytest.mark.skipif(shutil.which("tilt") is None, reason="tilt not on PATH")
 
 
-def render(tmp_path_factory, obs: str):
-    """The manifests and objects of the three pool modules with the observability switch `obs`."""
-    root = tmp_path_factory.mktemp(f"render-{obs}")
+def run_tilt(tmp_path_factory, obs: str, profile: str | None) -> subprocess.CompletedProcess:
+    """`tilt alpha tiltfile-result` over the three pool modules with the observability switch `obs`
+    and the Tilt profile `profile`, unset when None."""
+    root = tmp_path_factory.mktemp(f"render-{obs}-{profile}")
     shutil.copytree(
         ROOT / "deploy/workers",
         root / "deploy/workers",
@@ -67,18 +70,25 @@ def render(tmp_path_factory, obs: str):
         + "".join(f"load_dynamic('deploy/workers/{p}/Tiltfile.module')\n" for p in POOLS)
         + f"config.set_enabled_resources({DEPENDS + [f'{p}-worker' for p in POOLS]})\n"
     )
-    run = subprocess.run(
+    env = {k: v for k, v in os.environ.items() if k != "DSY_TILT_PROFILE"} | {
+        "KUBECONFIG": str(ROOT / "scripts/tilt/fixtures/kubeconfig-dsy.yaml"),
+        "DSY_STATE_DIR": str(state),
+        "DSY_OBS": obs,
+    }
+    if profile is not None:
+        env["DSY_TILT_PROFILE"] = profile
+    return subprocess.run(
         ["tilt", "alpha", "tiltfile-result", "-f", str(root / "Tiltfile")],
         cwd=root,
-        env=os.environ
-        | {
-            "KUBECONFIG": str(ROOT / "scripts/tilt/fixtures/kubeconfig-dsy.yaml"),
-            "DSY_STATE_DIR": str(state),
-            "DSY_OBS": obs,
-        },
+        env=env,
         capture_output=True,
         text=True,
     )
+
+
+def render(tmp_path_factory, obs: str, profile: str = "ci"):
+    """The manifests and objects of the three pool modules, rendered as `run_tilt` does."""
+    run = run_tilt(tmp_path_factory, obs, profile)
     assert run.returncode == 0, run.stderr
     manifests = {m["Name"]: m for m in json.loads(run.stdout)["Manifests"]}
     objects = {
@@ -100,12 +110,17 @@ def rendered_on(tmp_path_factory):
     return render(tmp_path_factory, "on")
 
 
+@pytest.fixture(scope="module")
+def rendered_soak(tmp_path_factory):
+    return render(tmp_path_factory, "off", "soak")
+
+
 def pod(objects, pool: str) -> dict:
     return objects["Deployment", f"{pool}-worker"]["spec"]["template"]["spec"]
 
 
 @pytest.mark.parametrize("pool", POOLS)
-def test_one_slot_pod_on_the_pool_node(rendered, pool):
+def test_one_pod_on_the_pool_node(rendered, pool):
     _, objects = rendered
     deployment = objects["Deployment", f"{pool}-worker"]
     assert deployment["metadata"]["namespace"] == "dsy-workers"
@@ -116,11 +131,37 @@ def test_one_slot_pod_on_the_pool_node(rendered, pool):
     assert spec["tolerations"] == [
         {"key": "dsy.dev/pool", "operator": "Equal", "value": pool, "effect": "NoSchedule"}
     ]
+
+
+@pytest.mark.parametrize("preset", ["ci", "soak"])
+@pytest.mark.parametrize("pool", POOLS)
+def test_pod_fills_the_slot_of_the_running_preset(rendered, rendered_soak, preset, pool):
+    # A soak simulate node has too little room for the ci slot, so a pod at the ci figures never
+    # schedules there.
+    _, objects = {"ci": rendered, "soak": rendered_soak}[preset]
+    slot = yaml.safe_load((ROOT / f"deploy/presets/slots/{preset}.yaml").read_text())["pools"][pool]
+    spec = pod(objects, pool)
+    [init] = spec["initContainers"]
+    [container] = spec["containers"]
+    assert container["resources"] == init["resources"] == slot
+    assert slot["requests"] == slot["limits"]
+
+
+@pytest.mark.parametrize("pool", POOLS)
+def test_module_budget_figure_is_the_ci_slot(pool):
     slot = yaml.safe_load((ROOT / "deploy/presets/slots/ci.yaml").read_text())["pools"][pool]
     module = yaml.safe_load((ROOT / f"deploy/workers/{pool}/module.yaml").read_text())
-    [container] = spec["containers"]
-    assert container["resources"] == slot == module["resources"][f"{pool}-worker"]
-    assert slot["requests"] == slot["limits"]
+    assert module["resources"][f"{pool}-worker"] == slot
+
+
+@pytest.mark.parametrize("profile", [None, "full"])
+def test_a_profile_without_pod_slots_is_refused(tmp_path_factory, profile):
+    run = run_tilt(tmp_path_factory, "off", profile)
+    assert run.returncode != 0
+    if profile is None:
+        assert "DSY_TILT_PROFILE is unset" in run.stderr
+    else:
+        assert "no pod slots for Tilt profile full" in run.stderr
 
 
 @pytest.mark.parametrize("pool", POOLS)

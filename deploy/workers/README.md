@@ -10,13 +10,14 @@ The modules are in profile `ci` only, because the compile module needs the packa
 | --- | --- |
 | `Dockerfile`, `image.sh` | the image of each pool: the wheels of `dsy-worker` with the pool's extra over the hash-pinned packages of `uv.lock`, and the pool's release binaries from `nix/wasm-tools.nix` |
 | `pool.star` | the module of one pool: its image, Deployment, store Secret and NetworkPolicy |
-| `<pool>/module.yaml`, `<pool>/Tiltfile.module` | the module manifest of each pool, with the pod at the pool's slot of `deploy/presets/slots/ci.yaml`, and the call into `pool.star` |
+| `<pool>/module.yaml`, `<pool>/Tiltfile.module` | the module manifest of each pool, whose resources are the pool's slot of `deploy/presets/slots/ci.yaml` for the module budget, and the call into `pool.star` |
 | `test_image.py`, `test_render.py` | the image tests, run by `just itest`, and the render tests, offline through `tilt alpha tiltfile-result` |
 
 ## The pod
 
 One Deployment `<pool>-worker` with one replica and the `Recreate` strategy, because a pool node holds one slot and a surge pod does not fit.
-Requests equal limits equal the slot, and the service reads the memory limit as `DSY_SLOT_MEMORY_MIB` from the downward API.
+Requests equal limits equal the pool's slot in `deploy/presets/slots/<preset>.yaml` of the running preset, the Tilt profile `scripts/tilt/run.sh` starts, so a `soak` simulate pod fits its smaller node.
+The service reads the memory limit as `DSY_SLOT_MEMORY_MIB` from the downward API.
 The pod runs as user 65532 with a read-only root filesystem, no service account token and the runtime's default seccomp profile.
 
 A disk `emptyDir` of at most 1 GiB is mounted at `/var/dsy` and holds the task scratch, the `wasmtime` module cache, `HOME`, `TMPDIR`, the caches of `uv` and `XDG_CACHE_HOME`, and the ready file.

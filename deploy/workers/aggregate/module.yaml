@@ -4,7 +4,8 @@ namespace: dsy-workers
 artifact:
   kind: image
   pin: python
-# One pod slot of deploy/presets/slots/ci.yaml, so requests equal limits.
+# The module budget counts the pod at its slot of deploy/presets/slots/ci.yaml. The Deployment takes the slot of the
+# running preset from deploy/presets/slots instead, so a smaller preset slot still fits its node.
 resources:
   aggregate-worker:
     requests:
