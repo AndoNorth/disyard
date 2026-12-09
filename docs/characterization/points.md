@@ -4,7 +4,7 @@ What each point measures, how, and where it falls short. A point runs with `just
 
 ## throughput
 
-Level 0 and level 1 jobs offered at a ladder of rates, with the simulate pool at 2 slots and then at 1.
+Level 0 and level 1 jobs offered at a ladder of rates, with the simulate pool scaled to 2 slots to show the second pod fits, then measured at 1 slot. The node size is fixed, and under load the second pod's compile of the component exceeds the 410Mi slot and the pod is killed, so 2 slots are recorded as a `not_run` row with that reason, not loaded.
 The first line of a run shows the pods Ready after the scale to 2 and the facts that decide whether a second pod fits a simulate node (the requests, any affinity, the node selector and the reason of a pod that stays Pending); the same facts are kept in `slot_fit.json` of the run folder.
 A slot count whose pods do not come up Ready within ten minutes is recorded as a `not_run` row and its steps are skipped; a replica count that differs at the end of the run raises `slots_drifted`.
 
