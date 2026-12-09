@@ -32,7 +32,7 @@ def test_throughput_shows_two_ready_pods_first_and_leaves_one_slot(tmp_path):
     assert cluster.events[0] == "scale 2"
     assert shown[0].startswith("simulate scaled to 2: 2 Ready on dsy-worker3, dsy-worker4, fits")
     assert cluster.events[-1] == "scale 1" and cluster.slots == 1
-    assert {s["slots"] for s in raw["steps"]} == {1, 2}
+    assert {s["slots"] for s in raw["steps"]} == {1}
     saved = json.loads((tmp_path / "throughput-s-1/slot_fit.json").read_text())
     assert [f["requested"] for f in saved] == [2, 1]
 
@@ -42,19 +42,19 @@ def test_each_level_is_warmed_after_a_scale_and_the_burst_is_not_a_measured_step
     cluster = Cluster()
     raw = sweep_throughput(ctx(tmp_path, "throughput-s-1"), cluster.live(), fetch, announce=print)
     events = cluster.events
-    assert events[1].endswith("-s2-l0-warm1") and events[2].endswith("s2_l0_r0_25")
+    assert events[2].endswith("-s1-l0-warm1") and events[3].endswith("s1_l0_r0_25")
     assert any(e.endswith("-s1-l1-warm1") for e in events)
     assert not any("warm" in s["key"] for s in raw["steps"])
 
 
-def test_throughput_measures_the_saturation_of_each_slot_count(tmp_path):
+def test_throughput_measures_the_saturation_of_the_measured_slot_count(tmp_path):
     cluster = Cluster()
     raw = sweep_throughput(
         ctx(tmp_path, "throughput-s-1"), cluster.live(), fetch, announce=lambda s: None
     )
     by_name = {m.name: m for m in measure_throughput(raw)}
     assert by_name["s1_l0_saturation_jobs_per_s"].p50 == pytest.approx(0.9, rel=0.1)
-    assert by_name["s2_l0_saturation_jobs_per_s"].p50 == pytest.approx(1.8, rel=0.1)
+    assert "s2_l0_saturation_jobs_per_s" not in by_name
     assert by_name["s1_l0_saturation_seconds_per_job"].p50 == pytest.approx(1 / 0.9, rel=0.1)
 
 
@@ -133,7 +133,7 @@ def test_a_warm_up_that_fails_is_repeated_until_a_burst_is_clean(tmp_path):
     plain, failures = live.run_step, [2]
 
     def flaky(scenario, run_id):
-        if run_id.endswith("-s2-l0-warm1") or run_id.endswith("-s2-l0-warm2"):
+        if run_id.endswith("-s1-l0-warm1") or run_id.endswith("-s1-l0-warm2"):
             failures[0] -= 1
             raise StepFailed("dsy-load reconcile exited 1")
         return plain(scenario, run_id)
@@ -142,4 +142,16 @@ def test_a_warm_up_that_fails_is_repeated_until_a_burst_is_clean(tmp_path):
     sweep_throughput(ctx(tmp_path, "throughput-s-1"), live, fetch, announce=print)
     assert failures == [0]
     assert len(live.notes) == 2 and live.notes[0].startswith("warm-up")
-    assert any(e.endswith("-s2-l0-warm3") for e in cluster.events)
+    assert any(e.endswith("-s1-l0-warm3") for e in cluster.events)
+
+
+def test_a_second_pod_that_fits_is_shown_but_not_loaded(tmp_path):
+    # The captain chose to size the test around the fixed node size, not to resize the cluster.
+    cluster = Cluster()
+    raw = sweep_throughput(
+        ctx(tmp_path, "throughput-s-1"), cluster.live(), fetch, announce=lambda s: None
+    )
+    assert raw["fits"][0]["ready"] == 2
+    assert [n["slots"] for n in raw["not_run"]] == [2]
+    assert "not loaded" in raw["not_run"][0]["reason"]
+    assert {s["slots"] for s in raw["steps"]} == {1}

@@ -36,6 +36,13 @@ WARM_RATE = 4.0
 WARM_TRIES = 5
 PRESETS = Path(__file__).resolve().parents[4] / "loadgen/src/dsy_loadgen/presets"
 SLOT_COUNTS = (2, 1)
+# The soak simulate node is fixed at 768 MiB, so a second pod is shown Ready but not loaded: under
+# load its compile of the component exceeded the 410Mi slot, and the killed pod was not restarted.
+MEASURED_SLOTS = (1,)
+UNLOADED = (
+    "Ready at rest, not loaded: the second pod is killed for memory at the 410Mi slot "
+    "of the fixed 768 MiB node"
+)
 LEVELS = ("characterize-throughput-level0", "characterize-throughput-level1")
 LATENCY = "characterize-latency"
 FIT_FILE = "slot_fit.json"
@@ -190,7 +197,8 @@ def sweep_throughput(
     announce: Callable[[str], None] = print,
 ) -> dict:
     """Each slot count of the simulate pool in turn, two first so the fit of the second pod is
-    shown before anything else, each level's ladder of rates, then the pool back at one slot."""
+    shown before anything else, then the ladder of rates of each level at the measured slot counts,
+    then the pool back at one slot."""
     (ctx.data_dir / "expected_replicas.json").write_text(json.dumps({SIMULATE: 1}))
     steps, fits, not_run = [], [], []
     stamp = ctx.data_dir.name.removeprefix("throughput-")
@@ -203,6 +211,9 @@ def sweep_throughput(
             (ctx.data_dir / FIT_FILE).write_text(json.dumps(fits, indent=1))
             if fit["ready"] != slots or len(pods) != slots:
                 not_run.append({"slots": slots, "reason": fit_line(fit)})
+                continue
+            if slots not in MEASURED_SLOTS:
+                not_run.append({"slots": slots, "reason": f"{fit_line(fit)}; {UNLOADED}"})
                 continue
             for level, preset in enumerate(LEVELS):
                 scenario, points = load_points(preset, presets)
