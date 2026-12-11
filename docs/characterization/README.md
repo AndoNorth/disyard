@@ -27,5 +27,5 @@ Raw data of a run stays outside the repository, in one folder per run under `$DS
 
 `just characterize --list` names the points and `just characterize <point>` runs one against the running cluster.
 `just soak shakedown`, `just soak rehearsal` and `just soak run` run the soak.
-Both recipes take the cluster lock. `just soak` exits 3 until its lane has merged, and so does a `just characterize` point until its lane has.
+Both recipes take the cluster lock. A `just characterize` point exits 3 until its lane has merged. The soak is described in the [soak runbook](../runbooks/soak.md).
 A full run is on demand and on the `soak` preset only, on a quiet host.

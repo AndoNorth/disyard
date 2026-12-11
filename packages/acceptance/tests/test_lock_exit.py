@@ -21,7 +21,7 @@ LOCKED = [
     ["scripts/cluster/canary.sh", "cpu"],
     ["scripts/failures.sh"],
     ["scripts/characterize.sh"],
-    ["scripts/soak.sh"],
+    ["scripts/soak.sh", "shakedown"],
 ]
 
 
@@ -50,6 +50,7 @@ def run(fakes: Path, args: list[str]) -> tuple[subprocess.CompletedProcess, list
             "PATH": f"{fakes}:{base['PATH']}",
             "FAKE_LOG": str(log),
             "DSY_STATE_DIR": str(fakes.parent / "state"),
+            "DSY_CLUSTER_LOCK_FILE": str(fakes.parent / "lock"),
         },
         timeout=60,
     )

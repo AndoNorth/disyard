@@ -1,15 +1,29 @@
 #!/usr/bin/env bash
-# The soak: will run the shakedown, the rehearsal or the weekend run against the running cluster.
-# A stub for now. It takes the cluster lock the way scripts/e2e.sh does, so a caller that queues
-# behind another run gets the same exit 4, and then exits 3.
-# Exit 3 not implemented, 4 refused: the cluster lock was not taken in time.
+# The soak: runs the shakedown (30 minutes), the rehearsal (6 hours) or the weekend run (72 hours) against the running cluster.
+#   soak.sh shakedown|rehearsal|run [--seed N]   takes the cluster lock for the run's whole length
+#   soak.sh export <run folder>                  recomputes a run's result from its evidence.json; needs no cluster
+#   soak.sh abort                                asks the run in progress to stop, recorded as an infrastructure abort
+# The raw data of a run lands in a folder under $DSY_CHARACTERIZE_DATA (default ~/.local/share/disyard/characterize).
+# Exit 0 the run completed and every criterion passed, 1 a criterion failed, 2 usage, 4 refused (the cluster lock is held
+# and the holder is named, the preflight failed, or `run` has no accepted baseline for the preset and host class),
+# 5 aborted as infrastructure.
 # A caller that holds the cluster lock for several runs sets DSY_CLUSTER_LOCK_HELD, which this script then does not take.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+soak() { uv run --frozen python -m dsy_characterize.soak.runner "$@"; }
+
+case "${1:-}" in
+    shakedown | rehearsal | run) ;;
+    export | abort) exec uv run --frozen python -m dsy_characterize.soak.runner "$@" ;;
+    *) echo "usage: soak.sh shakedown|rehearsal|run [--seed N] | export <run folder> | abort" >&2; exit 2 ;;
+esac
+
+# A held lock is judged before the wait, so a second run says who holds the cluster at once.
+soak holders
 
 # shellcheck source=/dev/null
 source scripts/cluster/lock.sh
 cluster_lock 4
 
-echo "not implemented: owned by #1057" >&2
-exit 3
+exec uv run --frozen python -m dsy_characterize.soak.runner "$@"

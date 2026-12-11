@@ -1,0 +1,403 @@
+"""Intent: the soak runner (spec 24, Q.1) runs the load and the timetable in order for the length of
+the run, monitors it, stops the load at the end or at an abort, and writes a result that passes
+`check.sh --as soak`; a rehearsal says so, an abort carries its cause, `run` refuses without a
+baseline, and `soak.sh` refuses while another process holds the cluster lock. The loop runs against
+`FakeCluster` and recorded evidence on a virtual clock."""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+from datetime import date
+from pathlib import Path
+
+import pytest
+from dsy_characterize.harness import limit as limit_detector
+from dsy_characterize.harness import preflight
+from dsy_characterize.model import Host
+from dsy_characterize.report.layout import RunFolder
+from dsy_characterize.soak import export, runner
+from dsy_characterize.soak import timetable as tt
+from dsy_faults.fake import FakeCluster
+
+ROOT = Path(__file__).resolve().parents[4]
+HOUR = 3600
+HOST = Host(cpu_model="test cpu", cores=8, ram_mib=20480, kernel="6.6", wsl=True)
+COMPRESSED = runner.Mode("compressed", HOUR, True)
+SIMULATE_LABELS = {"app.kubernetes.io/name": "simulate-worker"}
+
+
+class Clock:
+    def __init__(self):
+        self.t = 0.0
+
+    def now(self) -> float:
+        return self.t
+
+    def sleep(self, seconds: float) -> None:
+        self.t += seconds
+
+
+class StubLoad:
+    def __init__(self, name, clock, log):
+        self.name = name
+        log.append(("start", name, clock.t))
+        self.log, self.clock = log, clock
+
+    def stop(self):
+        self.log.append(("stop", self.name, self.clock.t))
+
+    def failed(self):
+        return None
+
+
+class Source:
+    def __init__(self, evidence):
+        self.evidence = evidence
+
+    def collect(self):
+        return self.evidence
+
+
+class Expiry:
+    def __init__(self, log):
+        self.log = log
+
+    def begin(self):
+        self.log.append("begin")
+
+    def observe(self, hour):
+        self.log.append(f"observe {hour}")
+        return "present"
+
+    def end(self):
+        self.log.append("end")
+
+
+def ready(findings=()):
+    return lambda: preflight.Result(HOST, "warm", list(findings))
+
+
+@pytest.fixture
+def world(tmp_path, recorded):
+    clock, log, fired = Clock(), [], []
+    cluster = FakeCluster({"simulate-worker": ("dsy-workers", 1, SIMULATE_LABELS)})
+
+    def inject(cluster, entry, seed):
+        fired.append((entry.id, seed, clock.t))
+
+    class World:
+        pass
+
+    w = World()
+    w.clock, w.log, w.fired, w.cluster = clock, log, fired, cluster
+    w.folder = RunFolder(tmp_path, "run-1").create()
+    w.slots = {"simulate": 1}
+    w.stopped = False
+    w.ports = runner.Ports(
+        cluster=cluster,
+        injectors={i: inject for i in tt.DISRUPTIONS} | {"poison_message": inject},
+        preflight=ready(),
+        read_slots=lambda: dict(w.slots),
+        start_load=lambda name: StubLoad(name, clock, log),
+        monitor=lambda: {},
+        source=Source(recorded.passing()),
+        now=clock.now,
+        sleep=clock.sleep,
+    )
+    return w
+
+
+def go(w, mode=COMPRESSED, seed=5):
+    return runner.run_soak(mode, w.ports, w.folder, seed, "a" * 40, date(2026, 12, 11))
+
+
+def accepted(path, check_baseline, kind):
+    done = check_baseline(path, kind)
+    assert done.returncode == 0, done.stderr
+
+
+def test_a_compressed_hour_runs_the_timetable_in_order_and_writes_a_valid_result(
+    world, check_baseline
+):
+    outcome = go(world)
+    table = tt.generate(5, COMPRESSED.length_s, True)
+    assert outcome.exit_code == runner.COMPLETED
+    ran = [(s, seed) for s, seed, _ in world.fired]
+    assert ran == [
+        (e.scenario, e.seed) for e in table.entries if e.scenario in world.ports.injectors
+    ]
+    assert [t for _, _, t in world.fired] == [e.at_s for e in table.entries][: len(ran)]
+    assert world.clock.t == COMPRESSED.length_s
+    result = world.folder.path / "soak-result.json"
+    document = json.loads(result.read_text())
+    assert document["header"]["rehearsal"] is True
+    assert set(export.verdicts(document)) == {f"C{n}" for n in range(1, 16)}
+    accepted(result, check_baseline, "soak")
+    accepted(world.folder.path / "timetable.json", check_baseline, "timetable")
+    assert "Soak result" in (world.folder.path / "soak-result.md").read_text()
+
+
+def test_each_entry_is_marked_on_the_dashboards_between_the_run_start_and_end(world):
+    go(world)
+    marks = world.cluster.annotations
+    assert marks[0] == "soak compressed: start"
+    assert marks[-1] == "soak compressed: end"
+    assert any(m.endswith(": pass") for m in marks)
+
+
+def test_the_load_starts_at_its_time_and_stops_at_the_end(world):
+    go(world)
+    starts = [(name, t) for kind, name, t in world.log if kind == "start"]
+    table = tt.generate(5, COMPRESSED.length_s, True)
+    window = table.max_load_window
+    assert starts[:4] == [(n, 0.0) for n in runner.ALWAYS]
+    maxload = dict(starts)["soak-maxload-short"]
+    assert window[0] <= maxload < window[0] + runner.TICK_S
+    assert "soak-long-60h" not in dict(starts)
+    stops = [t for kind, _, t in world.log if kind == "stop"]
+    assert stops and set(stops) == {float(COMPRESSED.length_s)}
+
+
+def test_the_full_run_carries_the_60_hour_job_and_reads_the_scratch_bucket_at_hours_27_and_50(
+    world,
+):
+    world.ports.expiry = Expiry(world.log)
+    full = runner.MODES["run"]
+    outcome = go(world, full)
+    assert outcome.exit_code == runner.COMPLETED
+    assert ("start", "soak-long-60h", 0.0) in world.log
+    assert [x for x in world.log if isinstance(x, str)] == [
+        "begin",
+        "observe 27",
+        "observe 50",
+        "end",
+    ]
+    assert (
+        json.loads((world.folder.path / "soak-result.json").read_text())["header"]["rehearsal"]
+        is False
+    )
+    assert any(n == "scratch bucket at hour 27: present" for n in outcome.notes), outcome.notes
+
+
+def test_a_slot_that_drifts_aborts_as_infrastructure_stops_the_load_and_skips_later_entries(
+    world, check_baseline
+):
+    def read():
+        return {"simulate": 1 if world.clock.t < 1000 else 2}
+
+    world.ports.read_slots = read
+    outcome = go(world)
+    document = json.loads((world.folder.path / "soak-result.json").read_text())
+    assert outcome.exit_code == runner.ABORTED
+    assert document["abort"]["cause"] == "infrastructure"
+    assert document["abort"]["evidence"] == ["slots drifted: simulate had 1 at the start and 2 now"]
+    started = [n for kind, n, _ in world.log if kind == "start"]
+    assert sorted(n for kind, n, t in world.log if kind == "stop" and t == 1020.0) == sorted(
+        started
+    )
+    assert all(t < 1020 for _, _, t in world.fired)
+    assert world.cluster.annotations[-2].startswith("soak compressed: abort, slots drifted")
+    accepted(world.folder.path / "soak-result.json", check_baseline, "soak")
+
+
+def test_an_operator_abort_is_recorded_with_its_cause(world):
+    world.ports.abort_requested = lambda: world.clock.t >= 300
+    outcome = go(world)
+    document = json.loads((world.folder.path / "soak-result.json").read_text())
+    assert outcome.exit_code == runner.ABORTED
+    assert document["abort"]["evidence"] == ["the operator asked for an abort"]
+
+
+def test_a_criterion_without_evidence_makes_the_run_an_abort_with_that_cause(
+    world, check_baseline, recorded
+):
+    evidence = recorded.passing()
+    del evidence["C8"]
+    world.ports.source = Source(evidence)
+    outcome = go(world)
+    document = json.loads((world.folder.path / "soak-result.json").read_text())
+    assert outcome.exit_code == runner.ABORTED
+    assert export.verdicts(document)["C8"] == "abort"
+    assert document["abort"]["evidence"] == ["C8: no evidence was collected"]
+    accepted(world.folder.path / "soak-result.json", check_baseline, "soak")
+
+
+def test_a_failed_criterion_exits_1_and_is_a_defect_when_nothing_explains_it(world, recorded):
+    world.ports.source = Source(recorded.passing() | {"C1": recorded("c01_fail")})
+    outcome = go(world)
+    document = json.loads((world.folder.path / "soak-result.json").read_text())
+    assert outcome.exit_code == runner.FAILED
+    assert document["criteria"]["C1"]["triage"] == "defect"
+
+
+def test_a_preflight_warning_explains_a_failed_criterion_and_is_noted(world, recorded):
+    world.ports.preflight = ready([preflight.Finding("daemon-quiet", "warn", "busy daemon")])
+    world.ports.source = Source(recorded.passing() | {"C1": recorded("c01_fail")})
+    outcome = go(world)
+    document = json.loads((world.folder.path / "soak-result.json").read_text())
+    assert document["criteria"]["C1"]["triage"] == "explained"
+    assert "preflight daemon-quiet: busy daemon" in outcome.notes
+
+
+def test_a_failed_preflight_refuses_the_run_before_anything_starts(world):
+    world.ports.preflight = ready([preflight.Finding("disk-budget", "fail", "3 MiB free")])
+    outcome = go(world)
+    assert outcome.exit_code == runner.REFUSED
+    assert outcome.refusal == "preflight failed: disk-budget: 3 MiB free"
+    assert world.log == [] and world.cluster.annotations == []
+    assert not (world.folder.path / "soak-result.json").exists()
+
+
+def test_the_limit_detector_marks_an_oom_on_the_dashboards_once(world):
+    def monitor():
+        return {
+            "simulate": limit_detector.Sample(
+                t=world.clock.t, completed=0, in_flight=0, memory_max=1, oom_killed=True
+            )
+        }
+
+    world.ports.monitor = monitor
+    outcome = go(world)
+    assert world.cluster.annotations.count("limit: simulate oom_killed") == 1
+    assert [n for n in outcome.notes if n.startswith("limit simulate oom_killed")]
+
+
+def test_an_exited_load_is_a_note_and_not_an_abort(world):
+    class Dead(StubLoad):
+        def failed(self):
+            return "load soak-flood exited 3"
+
+    world.ports.start_load = lambda name: Dead(name, world.clock, world.log)
+    outcome = go(world)
+    assert outcome.exit_code == runner.COMPLETED
+    assert outcome.notes == ["load soak-flood exited 3"]
+
+
+def test_the_load_plan_puts_the_max_load_presets_at_the_window_start():
+    plan = runner.load_plan(runner.MODES["run"], (40 * HOUR, 46 * HOUR))
+    assert (40 * HOUR, "soak-maxload-short") in plan
+    assert (36 * HOUR, "soak-aggregate") in plan
+    assert [t for t, _ in plan] == sorted(t for t, _ in plan)
+
+
+def test_lock_holders_names_another_process_with_the_file_open_and_not_this_one(tmp_path):
+    lock = tmp_path / "lock"
+    lock.touch()
+    held = lock.open()  # this process holds it too and is left out
+    holder = subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            f"import time; f = open({str(lock)!r}); print('x', flush=True); time.sleep(60)",
+        ],
+        stdout=subprocess.PIPE,
+    )
+    try:
+        holder.stdout.readline()
+        found = runner.lock_holders(lock)
+        assert [line.split()[0] for line in found] == [str(holder.pid)]
+        assert "time.sleep(60)" in found[0]
+    finally:
+        holder.kill()
+        holder.wait()
+        held.close()
+    assert runner.lock_holders(lock) == []
+
+
+def test_a_baseline_row_for_the_preset_and_host_class_is_what_accepts_a_run(tmp_path):
+    table = tmp_path / "baselines.md"
+    assert not runner.has_accepted_baseline("soak", "8c-20g-wsl", table)
+    table.write_text(
+        "| preset | host class | report |\n| --- | --- | --- |\n"
+        "| ci | 8c-20g-wsl | a.json |\n| soak | 4c-8g | b.json |\n"
+    )
+    assert not runner.has_accepted_baseline("soak", "8c-20g-wsl", table)
+    table.write_text(table.read_text() + "| soak | 8c-20g-wsl | c.json |\n")
+    assert runner.has_accepted_baseline("soak", "8c-20g-wsl", table)
+
+
+class S3:
+    def __init__(self):
+        self.calls, self.objects = [], {}
+
+    def create_bucket(self, **kw):
+        self.calls.append(("create_bucket", kw["Bucket"]))
+
+    def put_bucket_lifecycle_configuration(self, **kw):
+        self.calls.append(("rule", kw["LifecycleConfiguration"]["Rules"][0]["Expiration"]))
+
+    def put_object(self, **kw):
+        self.objects[kw["Key"]] = True
+
+    def list_objects_v2(self, **kw):
+        keys = [k for k in self.objects if k.startswith(kw.get("Prefix", ""))]
+        return {"KeyCount": len(keys), "Contents": [{"Key": k} for k in keys]}
+
+    def delete_object(self, **kw):
+        del self.objects[kw["Key"]]
+
+    def delete_bucket(self, **kw):
+        self.calls.append(("delete_bucket", kw["Bucket"]))
+
+
+def test_the_scratch_bucket_arms_a_one_day_rule_and_reports_what_each_hour_sees():
+    s3 = S3()
+    bucket = runner.ScratchBucket(s3)
+    bucket.begin()
+    assert s3.calls == [("create_bucket", "dsy-soakcheck"), ("rule", {"Days": 1})]
+    assert bucket.observe(27) == "present, not yet due"
+    assert bucket.observe(50) == "not observed: still present"
+    del s3.objects["expiry-probe"]
+    assert bucket.observe(50) == "the object has expired"
+    bucket.end()
+    assert s3.calls[-1] == ("delete_bucket", "dsy-soakcheck")
+
+
+def test_scratch_bucket_needs_the_admin_credentials_in_the_environment():
+    assert runner.scratch_bucket({}) is None
+
+
+def run_script(*args, env=None):
+    base = {k: v for k, v in os.environ.items() if not k.startswith("DSY_")}
+    return subprocess.run(
+        [shutil.which("bash"), "scripts/soak.sh", *args],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        env={**base, **(env or {})},
+        timeout=300,
+    )
+
+
+def test_the_script_exits_2_on_a_word_it_does_not_know():
+    done = run_script("weekend")
+    assert done.returncode == 2
+    assert done.stderr.startswith("usage: soak.sh")
+
+
+def test_the_weekend_run_is_refused_without_an_accepted_baseline_naming_it():
+    done = run_script("run", env={"DSY_CLUSTER_LOCK_HELD": "1"})
+    assert done.returncode == 4
+    assert "refused: no accepted baseline for preset soak and host class" in done.stderr
+    assert "docs/characterization/baselines.md" in done.stderr
+
+
+def test_a_child_that_inherited_the_lock_is_not_named_beside_its_parent(tmp_path):
+    lock = tmp_path / "lock"
+    lock.touch()
+    script = (
+        f"import subprocess, sys, time; f = open({str(lock)!r});"
+        "c = subprocess.Popen(['sleep', '60'], close_fds=False);"
+        "print(c.pid, flush=True); time.sleep(60)"
+    )
+    parent = subprocess.Popen([sys.executable, "-c", script], stdout=subprocess.PIPE)
+    try:
+        child = int(parent.stdout.readline())
+        found = runner.lock_holders(lock)
+        assert [line.split()[0] for line in found] == [str(parent.pid)], (found, child)
+    finally:
+        parent.kill()
+        parent.wait()
+        subprocess.run(["kill", str(child)], check=False)

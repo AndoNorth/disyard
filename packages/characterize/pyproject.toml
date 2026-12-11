@@ -17,6 +17,7 @@ dependencies = [
     "dsy-faults",
     "dsy-obs",
     "dsy-dispatchapi",
+    "dsy-storecheck",
 ]
 
 [build-system]
