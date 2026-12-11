@@ -17,7 +17,10 @@ from dsy_characterize.harness.temporal import LABEL, Limits, stack
 pytestmark = pytest.mark.integration
 
 # Temporal at this limit with its default caches wedges within a few minutes at 100 jobs in flight.
-STARVED = Limits(temporal_mib=350, capped_caches=False)
+# Docker's default swap allowance, as large as the limit, runs out five to eight minutes in and
+# the container is OOM killed, which on a fast host comes before the wedge. 2 GiB of memory and
+# swap keeps it swapping until it wedges.
+STARVED = Limits(temporal_mib=350, capped_caches=False, temporal_swap_mib=2048)
 # Before it wedges, the starved Temporal crawls at about the stall floor, so the stall lands from
 # two minutes in to past five, by host. The row ends by its own cap, and pytest's hang guard sits
 # past that cap with room for the stack's start and removal.
