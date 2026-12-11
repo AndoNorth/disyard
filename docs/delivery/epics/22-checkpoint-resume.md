@@ -50,7 +50,7 @@ The captain asked for the report's defaults to stand unless changed in the spec 
 - `paced_sim` checkpoints every 10 minutes, and a segment is 6 hours, both in real time; the compressed run scales both by its pace, with the floor of section 0.3 (estimates). Lost work after a hard kill is at most one checkpoint interval plus one heartbeat period (section 0.3), and 0 after a graceful stop.
 - An infrastructure failure costs the guest budget nothing. Its cap of 10 (`packages/workflow/src/dsy_workflow/budgets.py:16`) counts only failures with no new checkpoint between them, so the compressed run's 30 kills do not exhaust it.
 - A deterministic guest failure on a checkpointed task pauses the job, as built, which is the epic's scripting-bug case.
-- The format check runs in the workflow after the resume compile and before the checkpointed task runs again. A manifest-only patch keeps the module and needs no check.
+- The format check runs in the worker, not the workflow: the task input names the build info of the module, and the worker verifies the checkpoint and compares its format with the formats that build info reads before it starts the guest. The refused resume still places and starts one attempt, which ends as `checkpoint_format_unreadable` before any guest runs, and the job pauses again with the checkpoint kept. A manifest-only patch keeps the module and needs no check.
 - #18 proves its goal with its own cluster tests that use plain `kubectl`. #15 later moves the kill helper into its injector library and adds the engine outage, rollout and random-kill variants.
 - No checkpoint-cost spike: `paced_sim` checkpoints are kilobytes, lane K records upload times, and #16 characterizes them.
 - One independent read-only review stands in for the four spec review agents that `docs/delivery/method.md:50` names, because no agent definitions exist in this repository.
@@ -327,10 +327,12 @@ All figures are estimates.
 
 ## 9. Closure
 
-Filled at close.
-- Commit: <sha> on `main`, CI run <url>.
-- Exit test: <the nine steps, the run record>.
-- What was learned and what moved, including the answer to Q3 and any figure of section 0.3 that a measurement changed.
-- Architecture note: `docs/architecture/07-pause-and-resume.drawio` refined, `scripts/export-diagrams.sh --check` clean.
+Status: the epic stays open. Steps 1 to 6, 8 and 9 of the exit test passed; step 7 and one acceptance criterion of E.3 did not, and each has an owner below.
+- Commit: `c615c6af` on `main`, the clean clone the exit test ran on; the CI run of this closure PR is the green run on `main` that follows its merge.
+- Exit test: run on 11 December on the shared `ci` cluster with observability on, by a worker who did not write the lanes. The nine steps and their output are in [exit-test.md](22-checkpoint-resume-evidence/exit-test.md). Steps 2 to 6 passed live (`worker_kill` 730 s, `fail_at_97` 621 s, `corrupt_head` 793 s, `format_refused` 648 s, `compressed_30d` 2,811 s, 29 kills of which 3 hard, 121 attempts, 1,865 history events of 10,000, the digest equal to the straight run's). The first `compressed_30d` run, on the same tree, took 2,627 s; the 60-minute line holds with room, and section 8's 52 minute estimate was high by about 5 to 25 minutes of cluster time.
+- Step 7 not met as written: `just e2e -k c1` stops at the smoke gate because the node-reader DaemonSet's requests put the obs node 1m and 4 Mi over its budget (DISY-30). Past the gate C1 passed in 2 of 3 runs; the failed run read a paused status with no checkpoint row (DISY-31).
+- E.3's criterion on the largest lost progress of any kill and on the unspent infrastructure cap is not asserted by `compressed_30d`: it checks wall time, the kill count, the digest and the history count. The paused-at-kill lost progress is asserted only by `worker_kill`, and only for a hard kill.
+- What was learned and what moved: the format check is the worker's, not the workflow's (the refused resume starts one attempt that ends `checkpoint_format_unreadable` before any guest runs and keeps the checkpoint); a one-segment job holds no indexed checkpoint before a corrupt head, so `corrupt_head` runs in 2 minute segments; Q3 was built as its proposed default: the longest `run_timeout_s` of a checkpointed simulate task, between 1 and 13 days. Under rootless Docker every kind node and the user's programs share one inotify instance count, which the default of 128 cannot hold (1024 works).
+- Architecture note: `docs/architecture/07-pause-and-resume.drawio` refined with segments, the two kept checkpoints, the fallback chain and the worker's format check; `scripts/export-diagrams.sh --check` is clean.
 
 Closure addenda, one dated line each, added after close when a `revisit` child issue is filed against this epic:
