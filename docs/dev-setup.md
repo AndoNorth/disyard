@@ -18,6 +18,8 @@ Everything else is pinned by `flake.lock`.
 | Repo on the WSL ext4 filesystem, not under `/mnt/c` | file watching and Nix evaluation over 9p are slow and unreliable | `repo-on-ext4` |
 | `fs.inotify.max_user_instances` of at least 512 | many kind nodes and watchers exhaust the default | `inotify-instances` |
 
+Rootless Docker works for the image builds: `deploy/wheel-cache.sh` detects it and runs its container as root, which is the invoking user on the host.
+
 The Nix installation, flakes setting and Docker installation are the steps that stay unverified until a machine other than the author's host runs the doctor.
 
 ## Entering the shell
