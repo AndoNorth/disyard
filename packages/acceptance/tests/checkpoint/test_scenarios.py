@@ -4,7 +4,7 @@ import json
 from types import SimpleNamespace
 
 from dsy_acceptance.checkpoint.corrupt_head import after_corrupt, head_of
-from dsy_acceptance.checkpoint.format_refused import refused
+from dsy_acceptance.checkpoint.format_refused import ran_no_guest, refused
 from dsy_acceptance.checkpoint.history import Attempt
 from dsy_acceptance.checkpoint.patch_resume import pause_reason
 
@@ -90,3 +90,16 @@ def test_in_segments_the_fallback_resumes_from_the_segment_end_before_the_head()
 def test_a_resume_that_read_the_head_without_fault_has_no_fallback():
     attempts = [attempt(1, "timed_out:TIMEOUT_TYPE_HEARTBEAT"), attempt(2, "completed", HEAD)]
     assert after_corrupt(attempts, HEAD) is None
+
+
+def test_a_refused_resume_runs_one_attempt_that_ends_at_the_format_check():
+    # The attempt the refused resume of the first live format_refused run added.
+    kept = (
+        "s3://dsy-checkpoints/e2e/3c15a39f-9845-5312-a002-cc2ba5e107e0/"
+        "f74aaf46-710e-59b4-94f3-3c384ca93a54/0/sim/r0a1/3/checkpoint.json"
+    )
+    refused_attempt = attempt(2, "failed:checkpoint_format_unreadable", kept)
+    assert ran_no_guest([refused_attempt])
+    assert not ran_no_guest([])
+    assert not ran_no_guest([refused_attempt, attempt(3, "completed", kept)])
+    assert not ran_no_guest([attempt(2, "completed", kept)])
