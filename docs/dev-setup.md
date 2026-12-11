@@ -104,7 +104,7 @@ A local or smoke run that wants the observability stack brings the cluster up wi
 
 ### Node reader
 
-`just up` also applies the `node-reader` DaemonSet of `deploy/node-reader/`, in its own namespace `dsy-node-reader`. It mounts each node's `/sys/fs/cgroup` read-only, and the characterization harness reads `memory.events` and `cpu.stat` of the pod cgroups with `kubectl exec` into the reader on the node, never `docker exec` into a node container, so the same read works on a cluster with no node containers. The Temporal-only harness reads its own Docker container and keeps `docker exec`. `scripts/cluster/node-reader.sh check` prints one counter per node through its reader and fails for a node with no working reader.
+`just up` also applies the `node-reader` DaemonSet of `deploy/node-reader/`, in its own namespace `dsy-node-reader`. It mounts each node's `/sys/fs/cgroup` read-only, and the characterization harness reads `memory.events` and `cpu.stat` of the pod cgroups with `kubectl exec` into the reader on the node, never `docker exec` into a node container, so the same read works on a cluster with no node containers. The Temporal-only harness reads its own Docker containers from the host's `/sys/fs/cgroup`, found through each container's main process, because a process `docker exec` starts joins the container's cgroup and a starved cgroup can kill it before it prints. `scripts/cluster/node-reader.sh check` prints one counter per node through its reader and fails for a node with no working reader.
 
 ## Python with uv
 
