@@ -27,7 +27,7 @@ The vector outputs are kept with the run; the first lines of the invalid ones:
 ```
 contracts/checkpoint/vectors/line/invalid/bad-line/not-json.json --as line: exit 1 | reason: bad-line: the JSON of a CHECKPOINT line has whitespace
 contracts/checkpoint/vectors/line/invalid/bad-line/spaced-json.json --as line: exit 1 | reason: bad-line: the JSON of a CHECKPOINT line has whitespace
-contracts/checkpoint/vectors/line/invalid/bad-line/unsorted-keys.json --as line: exit 1 | reason: bad-line: the keys ['sequence', 'progress', 'path', 'sha256', 
+contracts/checkpoint/vectors/line/invalid/bad-line/unsorted-keys.json --as line: exit 1 | reason: bad-line: the keys ['sequence', 'progress', 'path', 'sha256',
 contracts/checkpoint/vectors/line/invalid/path-not-relative/absolute-path.json --as line: exit 1 | reason: path-not-relative: '/ckpt/state.bin' is not a clean p
 contracts/checkpoint/vectors/line/invalid/path-not-relative/parent-segment.json --as line: exit 1 | reason: path-not-relative: '../state.bin' is not a clean pat
 contracts/checkpoint/vectors/line/invalid/path-not-relative/stop-marker.json --as line: exit 1 | reason: path-not-relative: '.stop' names a temp file or the sto
