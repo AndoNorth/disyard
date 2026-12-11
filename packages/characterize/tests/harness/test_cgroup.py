@@ -2,11 +2,27 @@
 
 Intent: the harness and the runner read the `max` counter because no metric carries it (spec
 section 1.2, issue H.2). The T2 line reads it from a real cluster node through its reader pod.
+The harness reads a local container's counters from the host, because a process `docker exec`
+starts in a cgroup held at its limit can be killed before it prints (exit 137, no output), which
+failed a CI run of the starved Temporal test; a read that still fails names its exit code and
+output.
 """
+
+import secrets
+import subprocess
 
 import pytest
 from dsy_characterize.harness import cgroup, nodereader
-from dsy_characterize.harness.cgroup import CgroupError, node_event_files, parse_events, read_events
+from dsy_characterize.harness.cgroup import (
+    CgroupError,
+    container_dir,
+    exec_in,
+    node_event_files,
+    parse_events,
+    read_container,
+    read_events,
+)
+from dsy_itest import image_ref
 
 # The file as `docker exec ... cat /sys/fs/cgroup/memory.events` printed it for the Temporal
 # container of a recorded run.
@@ -28,6 +44,46 @@ def test_parses_a_recorded_file_into_integers():
 def test_refuses_text_with_no_max_counter(text):
     with pytest.raises(CgroupError):
         parse_events(text)
+
+
+LIMIT_MIB = 64
+
+
+@pytest.fixture
+def container():
+    name = f"dsy-cgroup-test-{secrets.token_hex(3)}"
+    subprocess.run(
+        ["docker", "run", "-d", "--name", name, "--memory", f"{LIMIT_MIB}m",
+         image_ref("postgres"), "sleep", "infinity"],
+        capture_output=True, check=True,
+    )  # fmt: skip
+    try:
+        yield name
+    finally:
+        subprocess.run(["docker", "rm", "-f", name], capture_output=True, check=False)
+
+
+@pytest.mark.integration
+def test_reads_the_counters_of_a_paused_container_from_the_host(container):
+    # A paused container's cgroup is frozen, so a reader that runs inside it cannot answer.
+    subprocess.run(["docker", "pause", container], capture_output=True, check=True)
+
+    events, stat = read_container(container)
+
+    assert (container_dir(container) / "memory.max").read_text() == f"{LIMIT_MIB * 2**20}\n"
+    assert events["max"] >= 0
+    assert stat["anon"] > 0
+
+
+@pytest.mark.integration
+def test_a_failed_exec_names_its_exit_code_and_output(container):
+    # The shell prints 42 and dies by SIGKILL, as a process the OOM killer takes; neither value
+    # appears in the command text, so the message can only have them from the result.
+    with pytest.raises(CgroupError) as e:
+        exec_in(container, "sh", "-c", "echo $((6 * 7)); kill -9 $$")
+
+    assert "exit 137" in str(e.value)
+    assert "'42'" in str(e.value)
 
 
 POD_DIR = "/sys/fs/cgroup/kubelet.slice/kubelet-kubepods.slice/kubelet-kubepods-burstable.slice"

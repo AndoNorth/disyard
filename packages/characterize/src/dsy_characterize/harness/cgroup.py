@@ -1,7 +1,7 @@
 """Reads `memory.events` of a cgroup, of a Docker container or of a pod on a cluster node.
 
-A Docker container, the Temporal-only harness, is read with `docker exec`. A cluster node is read
-with `kubectl exec` into its node-reader pod, which sees the node's cgroup tree read-only.
+The Temporal-only harness reads its Docker containers from the host's cgroup tree. A cluster node
+is read with `kubectl exec` into its node-reader pod, which sees the node's cgroup tree read-only.
 
 No metric carries the counter, and it is the only signal of a Temporal that is starved of memory
 and wedges instead of being OOM killed. The `max` counter rises each time the cgroup reaches its
@@ -9,6 +9,7 @@ limit and has to reclaim, so a rising `max` with no `oom_kill` is a stall in the
 """
 
 import subprocess
+from pathlib import Path
 
 from . import nodereader
 
@@ -60,20 +61,56 @@ def node_event_files(node: str) -> list[str]:
     return sorted(found.split())
 
 
-def exec_in(container: str, *command: str) -> str:
+def container_dir(container: str) -> Path:
+    """The host directory of the cgroup of a local Docker container, found through its main
+    process. Reading the files there runs nothing inside the container: a process that
+    `docker exec` starts joins the container's cgroup, and in a cgroup held at its limit the
+    kernel can kill that process before it prints."""
+    pid = exec_docker("inspect", "-f", "{{.State.Pid}}", container).strip()
+    if pid in ("", "0"):
+        raise CgroupError(f"container {container} is not running")
+    try:
+        lines = (Path("/proc") / pid / "cgroup").read_text().splitlines()
+    except OSError as e:
+        raise CgroupError(f"cgroup of container {container} (pid {pid}): {e}") from e
+    # A cgroup v2 host lists one line, `0::<path>`, relative to the reader's cgroup namespace.
+    unified = [line.removeprefix("0::") for line in lines if line.startswith("0::")]
+    if len(unified) != 1 or ".." in unified[0]:
+        raise CgroupError(f"no cgroup v2 path under the host root for {container}: {lines!r}")
+    return Path(CGROUP_ROOT) / unified[0].lstrip("/")
+
+
+def read_container(container: str) -> tuple[dict[str, int], dict[str, int]]:
+    """The `memory.events` and `memory.stat` counters of a local Docker container, read from the
+    host."""
+    directory = container_dir(container)
+    try:
+        events = (directory / "memory.events").read_text()
+        stat = (directory / "memory.stat").read_text()
+    except OSError as e:
+        raise CgroupError(f"cgroup of container {container} at {directory}: {e}") from e
+    return parse_events(events), parse_stat(stat)
+
+
+def exec_docker(*args: str) -> str:
     try:
         done = subprocess.run(
-            ["docker", "exec", container, *command],
-            capture_output=True,
-            text=True,
-            timeout=TIMEOUT_S,
-            check=False,
+            ["docker", *args], capture_output=True, text=True, timeout=TIMEOUT_S, check=False
         )
     except subprocess.TimeoutExpired as e:
-        raise CgroupError(f"docker exec {container} timed out after {TIMEOUT_S} s") from e
+        raise CgroupError(f"docker {' '.join(args)} timed out after {TIMEOUT_S} s") from e
     if done.returncode != 0:
-        raise CgroupError(f"docker exec {container} {' '.join(command)}: {done.stderr.strip()}")
+        # An exec killed inside its container exits 137 and prints nothing, so the exit code and
+        # both streams are all a caller can tell it by.
+        raise CgroupError(
+            f"docker {' '.join(args)}: exit {done.returncode}, "
+            f"stderr {done.stderr.strip()[-500:]!r}, stdout {done.stdout.strip()[-500:]!r}"
+        )
     return done.stdout
+
+
+def exec_in(container: str, *command: str) -> str:
+    return exec_docker("exec", container, *command)
 
 
 def exec_on_node(node: str, *command: str) -> str:

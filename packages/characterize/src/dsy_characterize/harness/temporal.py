@@ -92,8 +92,8 @@ class Stack:
     def read(self, t: float, completed: int, in_flight: int) -> Reading:
         """One sample of both containers. A container that is gone reads as OOM killed or not
         by its last state, so a dead Temporal still ends the run with a signal."""
-        events, stat = self._cgroup(self.temporal)
-        pg_events, pg_stat = self._cgroup(self.postgres)
+        events, stat = cgroup.read_container(self.temporal)
+        pg_events, pg_stat = cgroup.read_container(self.postgres)
         disk = _docker(
             "exec",
             self.postgres,
@@ -119,16 +119,6 @@ class Stack:
             postgres_anon_mib=pg_stat["anon"] / 2**20,
             postgres_disk_mib=size_bytes / 2**20,
         )
-
-    def _cgroup(self, container: str) -> tuple[dict[str, int], dict[str, int]]:
-        out = cgroup.exec_in(
-            container,
-            "sh",
-            "-c",
-            f"cat {cgroup.CONTAINER_FILE}; echo ---; cat {cgroup.CGROUP_ROOT}/memory.stat",
-        )
-        events, _, stat = out.partition("---\n")
-        return cgroup.parse_events(events), cgroup.parse_stat(stat)
 
     def _oom_killed(self, container: str) -> bool:
         return _docker("inspect", "-f", "{{.State.OOMKilled}}", container).strip() == "true"
