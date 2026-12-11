@@ -15,6 +15,7 @@ Start with [dev setup](../dev-setup.md) when the machine is new, then come here.
 | An alert is firing | [Alert response](alerts.md), one entry per rule |
 | What a failure looks like and how to recover, run on a cluster | [Failure drills](drills/README.md) |
 | Take Temporal or a database down on purpose, and confirm recovery | [Engine maintenance](engine-maintenance.md) |
+| Run the soak (shakedown, rehearsal, weekend run) and read its result | [Soak runbook](soak.md) |
 
 ## First hour
 

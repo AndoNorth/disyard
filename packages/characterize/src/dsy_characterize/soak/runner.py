@@ -1,0 +1,523 @@
+"""The soak runner: one wall-clock run of the platform under the soak load and the disruption
+timetable, ending in a result with the 15 criteria.
+
+`run_soak` holds the loop and touches the world only through `Ports`, so the same loop runs
+against `FakeCluster` and recorded evidence at T0 and against the cluster from `just soak`. The
+scripts/soak.sh wrapper holds the cluster lock for the run's whole length.
+
+Exit codes: 0 the run completed and every criterion passed, 1 a criterion failed, 2 usage,
+4 refused, 5 aborted as infrastructure.
+"""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
+from pathlib import Path
+from typing import Protocol
+
+from dsy_faults.cluster import Cluster
+from dsy_faults.scenario import Entry
+
+from ..harness import limit as limit_detector
+from ..harness import preflight
+from ..report.layout import RunFolder, data_dir
+from . import export, timetable
+from .abort import SoakAbort, check_slots
+
+ROOT = Path(__file__).resolve().parents[5]
+LOCK_FILE = Path("/tmp/dsy-cluster.lock")
+BASELINES = ROOT / "docs/characterization/baselines.md"
+PRESET = "soak"
+TICK_S = 60
+COMPLETED, FAILED, USAGE, REFUSED, ABORTED = 0, 1, 2, 4, 5
+
+# The scratch bucket is read at these hours of a full run (spec section 0.2).
+EXPIRY_HOURS = (27, 50)
+
+
+@dataclass(frozen=True)
+class Mode:
+    name: str
+    length_s: int
+    rehearsal: bool
+
+
+MODES = {
+    "shakedown": Mode("shakedown", 30 * 60, True),
+    "rehearsal": Mode("rehearsal", 6 * 3600, True),
+    "run": Mode("run", timetable.FULL_RUN_S, False),
+}
+
+# The `dsy-load` presets that make up the load. Each starts at its fraction of the run, and a preset
+# of the max-load window starts when the window opens. `long-60h` runs in the full run only: a
+# shorter run has no room for a 60 h job.
+ALWAYS = ("soak-steady", "soak-flood", "soak-bundles", "soak-long-30m")
+FULL_RUN_ONLY = ("soak-long-60h",)
+IN_MAX_LOAD_WINDOW = ("soak-maxload-short",)
+MID_RUN = ("soak-aggregate",)
+
+
+def load_plan(mode: Mode, window: tuple[int, int]) -> list[tuple[int, str]]:
+    """The seconds after the start at which each preset starts, in order."""
+    plan = [(0, name) for name in ALWAYS]
+    if not mode.rehearsal:
+        plan += [(0, name) for name in FULL_RUN_ONLY]
+    plan += [(window[0], name) for name in IN_MAX_LOAD_WINDOW]
+    plan += [(mode.length_s // 2, name) for name in MID_RUN]
+    return sorted(plan, key=lambda item: item[0])
+
+
+class Load(Protocol):
+    def stop(self) -> None: ...
+
+    def failed(self) -> str | None:
+        """What went wrong if the load tool exited non-zero, else None."""
+
+
+class Expiry(Protocol):
+    """The scratch-bucket check of the store's lifecycle expiry."""
+
+    def begin(self) -> None: ...
+
+    def observe(self, hour: int) -> str: ...
+
+    def end(self) -> None: ...
+
+
+@dataclass
+class Ports:
+    cluster: Cluster
+    injectors: Mapping[str, timetable.Injector]
+    preflight: Callable[[], preflight.Result]
+    read_slots: Callable[[], dict[str, int]]
+    start_load: Callable[[str], Load]
+    monitor: Callable[[], Mapping[str, limit_detector.Sample]]
+    source: export.EvidenceSource
+    expiry: Expiry | None = None
+    abort_requested: Callable[[], bool] = lambda: False
+    now: Callable[[], float] = time.monotonic
+    sleep: Callable[[float], None] = time.sleep
+    entries: list[Entry] | None = None
+
+
+@dataclass
+class Outcome:
+    exit_code: int
+    result: dict | None = None
+    refusal: str | None = None
+    notes: list[str] = field(default_factory=list)
+
+
+def header_for(mode: Mode, git_sha: str, host_class: str, day: date) -> export.Header:
+    return export.Header(
+        run_id=f"{day.isoformat()}-{PRESET}-{git_sha[:8]}-{mode.name}",
+        day=day,
+        git_sha=git_sha,
+        preset=PRESET,
+        host_class=host_class,
+        rehearsal=mode.rehearsal,
+        duration_s=mode.length_s,
+    )
+
+
+class _Run:
+    """The state of one run that its ticking sleep updates."""
+
+    def __init__(self, mode: Mode, ports: Ports, tt: timetable.Timetable):
+        self.mode, self.ports, self.tt = mode, ports, tt
+        self.began = ports.now()
+        self.loads: list[tuple[int, str]] = list(load_plan(mode, tt.max_load_window or (0, 0)))
+        self.running: list[Load] = []
+        self.slots = ports.read_slots()
+        self.series: dict[str, list[limit_detector.Sample]] = {}
+        self.limits: dict[str, limit_detector.Limit] = {}
+        self.notes: list[str] = []
+        self.expiry_hours = list(EXPIRY_HOURS) if not mode.rehearsal and ports.expiry else []
+
+    def elapsed(self) -> float:
+        return self.ports.now() - self.began
+
+    def tick(self) -> None:
+        if self.ports.abort_requested():
+            raise SoakAbort(["the operator asked for an abort"])
+        check_slots(self.slots, self.ports.read_slots())
+        while self.loads and self.loads[0][0] <= self.elapsed():
+            _, name = self.loads.pop(0)
+            self.running.append(self.ports.start_load(name))
+            self.ports.cluster.annotate(f"load start: {name}")
+        for load in self.running:
+            failure = load.failed()
+            if failure and failure not in self.notes:
+                self.notes.append(failure)
+        while self.expiry_hours and self.elapsed() >= self.expiry_hours[0] * 3600:
+            hour = self.expiry_hours.pop(0)
+            self.notes.append(f"scratch bucket at hour {hour}: {self.ports.expiry.observe(hour)}")
+        for component, sample in self.ports.monitor().items():
+            samples = self.series.setdefault(component, [])
+            samples.append(sample)
+            found = limit_detector.first_limit(component, samples)
+            if found and component not in self.limits:
+                self.limits[component] = found
+                self.ports.cluster.annotate(f"limit: {found.component} {found.signal}")
+                self.notes.append(f"limit {found.component} {found.signal} at t={found.t:g} s")
+
+    def sleep(self, seconds: float) -> None:
+        """Sleeps in steps of `TICK_S`, ticking the monitor between them, so a disruption that
+        waits for its time does not stop the checks. A step that is running an injector is not
+        ticked, since the injector holds the thread until its pod is back."""
+        end = self.ports.now() + seconds
+        while True:
+            left = end - self.ports.now()
+            if left <= 0:
+                return
+            self.ports.sleep(min(TICK_S, left))
+            self.tick()
+
+    def stop_loads(self) -> None:
+        for load in self.running:
+            load.stop()
+        self.running = []
+
+
+def run_soak(
+    mode: Mode,
+    ports: Ports,
+    folder: RunFolder,
+    seed: int,
+    git_sha: str,
+    day: date | None = None,
+) -> Outcome:
+    pre = ports.preflight()
+    if pre.failures:
+        refusal = "; ".join(f"{f.id}: {f.detail}" for f in pre.failures)
+        return Outcome(REFUSED, refusal=f"preflight failed: {refusal}")
+    header = header_for(
+        mode, git_sha, preflight.host_class(pre.host), day or datetime.now(UTC).date()
+    )
+    tt = timetable.generate(seed, mode.length_s, mode.rehearsal, entries=ports.entries)
+    folder.write_json("timetable.json", tt.as_document())
+
+    run = _Run(mode, ports, tt)
+    abort: list[str] = []
+    verdicts: list[timetable.Verdict] = []
+    if ports.expiry and not mode.rehearsal:
+        ports.expiry.begin()
+    ports.cluster.annotate(f"soak {mode.name}: start")
+    try:
+        run.tick()
+        verdicts = timetable.run_timetable(
+            tt,
+            ports.cluster,
+            ports.injectors,
+            entries=ports.entries,
+            start=run.began,
+            now=ports.now,
+            sleep=run.sleep,
+        )
+        run.sleep(max(0.0, mode.length_s - run.elapsed()))
+    except SoakAbort as stop:
+        abort = stop.evidence
+        ports.cluster.annotate(f"soak {mode.name}: abort, {'; '.join(abort)}")
+    finally:
+        run.stop_loads()
+        if ports.expiry and not mode.rehearsal:
+            ports.expiry.end()
+    ports.cluster.annotate(f"soak {mode.name}: end")
+
+    folder.write_json(
+        "disruptions.json",
+        [{"scenario": v.scenario, "at_s": v.at_s, "verdict": v.verdict} for v in verdicts],
+    )
+    evidence = ports.source.collect()
+    outcomes, gaps = export.compute(evidence)
+    # A criterion that could not be read belongs to an abort even when the loop ran to its end.
+    abort_evidence = [*abort, *gaps]
+    warned = [f for f in pre.findings if f.status in ("warn", "required_action")]
+    explained = bool(abort_evidence) or bool(warned)
+    document = export.result_document(header, outcomes, abort_evidence, explained)
+    folder.write_json("soak-result.json", document)
+    notes = [*run.notes, *(f"preflight {f.id}: {f.detail}" for f in warned)]
+    (folder.path / "soak-result.md").write_text(export.render(document, tt.as_document(), notes))
+    if abort_evidence:
+        code = ABORTED
+    elif "fail" in export.verdicts(document).values():
+        code = FAILED
+    else:
+        code = COMPLETED
+    return Outcome(code, document, notes=notes)
+
+
+def _parent(entry: Path) -> int:
+    """The parent pid from /proc/<pid>/stat, whose second field is the command in parentheses."""
+    return int((entry / "stat").read_text().rsplit(")", 1)[1].split()[1])
+
+
+def lock_holders(lock_file: Path | None = None, proc: Path = Path("/proc")) -> list[str]:
+    """`pid command` of each process other than this one that has the lock file open and whose
+    parent does not: a holder's children inherit its descriptor and are not the holder."""
+    lock_file = lock_file or Path(os.environ.get("DSY_CLUSTER_LOCK_FILE", LOCK_FILE))
+    holding: dict[int, tuple[int, str]] = {}
+    for entry in proc.iterdir():
+        if not entry.name.isdigit() or int(entry.name) == os.getpid():
+            continue
+        try:
+            if any(os.path.realpath(fd) == str(lock_file) for fd in (entry / "fd").iterdir()):
+                command = (entry / "cmdline").read_bytes().replace(b"\0", b" ").decode().strip()
+                holding[int(entry.name)] = (_parent(entry), command)
+        except (OSError, ValueError, IndexError):
+            continue
+    return [
+        f"{pid} {command}"
+        for pid, (ppid, command) in sorted(holding.items())
+        if ppid not in holding
+    ]
+
+
+ROW = re.compile(r"^\|\s*(?P<preset>[a-z][a-z0-9-]*)\s*\|\s*(?P<host>[a-z0-9][a-z0-9._-]*)\s*\|")
+
+
+def has_accepted_baseline(preset: str, host_class: str, path: Path = BASELINES) -> bool:
+    """Whether `baselines.md` has a row whose first two cells are the preset and host class."""
+    if not path.exists():
+        return False
+    return any(
+        (m := ROW.match(line)) and (m["preset"], m["host"]) == (preset, host_class)
+        for line in path.read_text().splitlines()
+    )
+
+
+def git_sha() -> str:
+    return subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True
+    ).stdout.strip()
+
+
+def current_pointer() -> Path:
+    return data_dir() / "soak-current"
+
+
+@dataclass
+class ProcessLoad:
+    process: subprocess.Popen
+    name: str
+
+    def stop(self) -> None:
+        if self.process.poll() is None:
+            self.process.terminate()
+            try:
+                self.process.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                self.process.kill()
+
+    def failed(self) -> str | None:
+        code = self.process.poll()
+        return None if code in (None, 0) else f"load {self.name} exited {code}"
+
+
+def start_dsy_load(name: str, runs: Path) -> Load:
+    """Starts `dsy-load run` for a soak preset. The run id carries the soak's name so the ledger of
+    a preset can be found from the run folder."""
+    preset = Path(ROOT / "packages/loadgen/src/dsy_loadgen/presets" / f"{name}.yaml")
+    log = (runs / f"{name}.log").open("ab")
+    process = subprocess.Popen(
+        ["dsy-load", "run", str(preset), "--run-id", f"{runs.name}-{name}"],
+        stdout=log,
+        stderr=subprocess.STDOUT,
+        cwd=ROOT,
+    )
+    return ProcessLoad(process, name)
+
+
+WORKER_LABEL = "app.kubernetes.io/name"
+
+
+def read_replicas(runner=subprocess.run) -> dict[str, int]:
+    """The replica count of each worker deployment, by name, from the cluster."""
+    done = runner(
+        ["kubectl", "--context", "kind-dsy", "get", "deployments", "-A", "-o", "json"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    if done.returncode != 0:
+        raise SoakAbort([f"the slot counts could not be read: {done.stderr.strip()}"])
+    return {
+        item["metadata"]["name"]: item["spec"]["replicas"]
+        for item in json.loads(done.stdout)["items"]
+        if item["metadata"].get("labels", {}).get(WORKER_LABEL, "").endswith("-worker")
+    }
+
+
+class ScratchBucket:
+    """The expiry check of spec section 0.2: a bucket with a one-day `Days` rule and one object.
+
+    The lifecycle job runs hourly and can be a day late, so an object still there at hour 27 is
+    not a failure and one still there at hour 50 is reported as not observed.
+    """
+
+    BUCKET = "dsy-soakcheck"
+    KEY = "expiry-probe"
+
+    def __init__(self, s3):
+        self.s3 = s3
+
+    def begin(self) -> None:
+        self.s3.create_bucket(Bucket=self.BUCKET)
+        self.s3.put_bucket_lifecycle_configuration(
+            Bucket=self.BUCKET,
+            LifecycleConfiguration={
+                "Rules": [
+                    {
+                        "ID": "soak-expiry",
+                        "Status": "Enabled",
+                        "Filter": {"Prefix": ""},
+                        "Expiration": {"Days": 1},
+                    }
+                ]
+            },
+        )
+        self.s3.put_object(Bucket=self.BUCKET, Key=self.KEY, Body=b"expiry")
+
+    def observe(self, hour: int) -> str:
+        listed = self.s3.list_objects_v2(Bucket=self.BUCKET, Prefix=self.KEY)
+        present = listed.get("KeyCount", 0) > 0
+        if not present:
+            return "the object has expired"
+        return "present, not yet due" if hour < EXPIRY_HOURS[-1] else "not observed: still present"
+
+    def end(self) -> None:
+        for item in self.s3.list_objects_v2(Bucket=self.BUCKET).get("Contents", []):
+            self.s3.delete_object(Bucket=self.BUCKET, Key=item["Key"])
+        self.s3.delete_bucket(Bucket=self.BUCKET)
+
+
+def scratch_bucket(env: Mapping[str, str] = os.environ) -> ScratchBucket | None:
+    """The check against the store the cluster runs, or None when the admin credentials of
+    `just up` are not named in the environment."""
+    endpoint, credentials = env.get("DSY_SOAKCHECK_ENDPOINT"), env.get("DSY_SOAKCHECK_CREDENTIALS")
+    if not endpoint or not credentials:
+        return None
+    from dsy_storecheck.s3 import client, load_credentials
+
+    return ScratchBucket(client(endpoint, load_credentials(Path(credentials))["admin"]))
+
+
+def live_ports(folder: RunFolder) -> Ports:
+    from dsy_faults.kube import KubeCluster
+
+    cluster = KubeCluster()
+    return Ports(
+        cluster=cluster,
+        injectors=timetable.cluster_injectors(cluster.pods),
+        preflight=lambda: preflight.evaluate(
+            preflight.read_probe(PRESET, PREFLIGHT_JOBS, MODES["run"].length_s, EXPORT_INTERVAL_S)
+        ),
+        read_slots=read_replicas,
+        start_load=lambda name: start_dsy_load(name, folder.path),
+        monitor=lambda: {},
+        source=export.FileSource(folder.path),
+        expiry=scratch_bucket(),
+        abort_requested=lambda: (folder.path / "abort.requested").exists(),
+    )
+
+
+PREFLIGHT_JOBS = 100_000
+EXPORT_INTERVAL_S = 6 * 3600
+
+
+def request_abort() -> int:
+    pointer = current_pointer()
+    if not pointer.exists():
+        print("refused: no soak run is recorded as current", file=sys.stderr)
+        return REFUSED
+    folder = Path(pointer.read_text().strip())
+    (folder / "abort.requested").write_text("requested\n")
+    print(f"abort requested for {folder.name}")
+    return COMPLETED
+
+
+def recompute(folder: Path) -> int:
+    """Rewrites the result and its write-up of a run folder from its `evidence.json`, with no
+    cluster."""
+    previous = json.loads((folder / "soak-result.json").read_text())
+    outcomes, gaps = export.compute(export.FileSource(folder).collect())
+    header = previous["header"]
+    document = export.result_document(
+        export.Header(
+            header["run_id"],
+            date.fromisoformat(header["date"]),
+            header["git_sha"],
+            header["preset"],
+            header["host_class"],
+            header["rehearsal"],
+            header["duration_s"],
+        ),
+        outcomes,
+        gaps,
+        explained=bool(gaps),
+    )
+    (folder / "soak-result.json").write_text(json.dumps(document, indent=2) + "\n")
+    tt = json.loads((folder / "timetable.json").read_text())
+    (folder / "soak-result.md").write_text(export.render(document, tt, []))
+    return ABORTED if gaps else (FAILED if "fail" in export.verdicts(document).values() else 0)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="soak")
+    parser.add_argument(
+        "command", choices=[*MODES, "export", "abort", "holders"], help="what to do"
+    )
+    parser.add_argument("folder", nargs="?", type=Path, help="export: the run folder")
+    parser.add_argument("--seed", type=int, default=16, help="the timetable's seed")
+    try:
+        args = parser.parse_args(argv)
+    except SystemExit as stop:
+        return USAGE if stop.code else 0
+    if args.command == "holders":
+        if os.environ.get("DSY_CLUSTER_LOCK_HELD"):
+            return 0
+        holders = lock_holders()
+        if holders:
+            print(f"refused: the cluster lock is held by {'; '.join(holders)}", file=sys.stderr)
+            return REFUSED
+        return 0
+    if args.command == "abort":
+        return request_abort()
+    if args.command == "export":
+        if args.folder is None:
+            print("usage: soak.sh export <run folder>", file=sys.stderr)
+            return USAGE
+        return recompute(args.folder)
+
+    mode = MODES[args.command]
+    host = preflight.host_class(preflight.read_host())
+    if mode.name == "run" and not has_accepted_baseline(PRESET, host):
+        print(
+            f"refused: no accepted baseline for preset {PRESET} and host class {host} "
+            f"in {BASELINES.relative_to(ROOT)}",
+            file=sys.stderr,
+        )
+        return REFUSED
+    sha = git_sha()
+    day = datetime.now(UTC).date()
+    folder = RunFolder(data_dir(), header_for(mode, sha, host, day).run_id).create()
+    current_pointer().write_text(f"{folder.path}\n")
+    outcome = run_soak(mode, live_ports(folder), folder, args.seed, sha, day)
+    if outcome.refusal:
+        print(f"refused: {outcome.refusal}", file=sys.stderr)
+    else:
+        verdicts = export.verdicts(outcome.result)
+        print(json.dumps(verdicts, sort_keys=True))
+        print(f"result: {folder.path / 'soak-result.json'}")
+    return outcome.exit_code
+
+
+if __name__ == "__main__":
+    sys.exit(main())
