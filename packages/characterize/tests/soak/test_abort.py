@@ -12,6 +12,7 @@ import socket
 import threading
 from dataclasses import replace
 from datetime import date
+from pathlib import Path
 
 import pytest
 from dsy_characterize.harness import preflight
@@ -208,6 +209,14 @@ class SocketServer:
             conn.close()
 
 
+@pytest.fixture
+def docker_sock(tmp_path, monkeypatch):
+    """A socket path inside tmp_path, relative so it stays under the Unix socket path limit of
+    about 108 bytes however long the temporary directory is."""
+    monkeypatch.chdir(tmp_path)
+    return Path("docker.sock")
+
+
 @pytest.mark.parametrize(
     ("reply", "answers"),
     [
@@ -216,16 +225,16 @@ class SocketServer:
         (None, False),
     ],
 )
-def test_the_daemon_answers_only_with_a_200_to_its_ping(tmp_path, reply, answers):
-    server = SocketServer(tmp_path / "docker.sock", reply)
+def test_the_daemon_answers_only_with_a_200_to_its_ping(docker_sock, reply, answers):
+    server = SocketServer(docker_sock, reply)
     try:
-        assert abort.Daemon(tmp_path / "docker.sock").answers(timeout_s=0.5) is answers
+        assert abort.Daemon(docker_sock).answers(timeout_s=0.5) is answers
     finally:
         server.close()
 
 
-def test_a_daemon_with_no_socket_does_not_answer(tmp_path):
-    assert abort.Daemon(tmp_path / "docker.sock").answers(timeout_s=0.5) is False
+def test_a_daemon_with_no_socket_does_not_answer(docker_sock):
+    assert abort.Daemon(docker_sock).answers(timeout_s=0.5) is False
 
 
 def test_the_host_reader_reads_memory_and_a_volume_as_df_does(tmp_path):
