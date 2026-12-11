@@ -3,9 +3,16 @@
 import json
 from types import SimpleNamespace
 
-from dsy_acceptance.checkpoint.corrupt_head import head_of
+from dsy_acceptance.checkpoint.corrupt_head import after_corrupt, head_of
 from dsy_acceptance.checkpoint.format_refused import refused
+from dsy_acceptance.checkpoint.history import Attempt
 from dsy_acceptance.checkpoint.patch_resume import pause_reason
+
+# The head of the first live corrupt head run, whose job ran in one segment.
+HEAD = (
+    "s3://dsy-checkpoints/e2e/a5b49325-785b-5301-abde-0762b666008f/"
+    "292aadba-9e43-5285-ad6b-240d2a769f33/0/sim/r0a1/5/checkpoint.json"
+)
 
 
 def paused(reason: str | None) -> SimpleNamespace:
@@ -40,3 +47,46 @@ def test_a_paused_job_shows_a_format_refusal_only_with_the_typed_reason():
     assert not refused({"status": "paused", "detail": {"last_refusal": None}})
     assert not refused({"status": "paused"})
     assert not refused({**refusal, "status": "running"})
+
+
+def attempt(number: int, ended: str, resumed_from: str | None = None) -> Attempt:
+    resumed = None if resumed_from is None else {"uri": resumed_from}
+    return Attempt(number, 0, "simulate-worker-x", ended, resumed, None, None)
+
+
+def test_the_fallback_is_the_attempt_after_the_one_that_found_the_head_corrupt():
+    # The attempts of the first live run: the resume from the head is not the fallback, and with
+    # no checkpoint before the head the fallback ran from the start.
+    attempts = [
+        attempt(1, "timed_out:TIMEOUT_TYPE_HEARTBEAT"),
+        attempt(2, "failed:CHECKPOINT_CORRUPT", HEAD),
+        attempt(3, "completed"),
+    ]
+    fallback = after_corrupt(attempts, HEAD)
+    assert (fallback.number, fallback.resumed_from) == (3, None)
+
+
+def test_in_segments_the_fallback_resumes_from_the_segment_end_before_the_head():
+    # The attempts of the live run in 2 minute segments: each segment end is an attempt that
+    # resumed from a checkpoint, so only the one after the corrupt head is the fallback.
+    job = "e2e/9eedd054-4832-5755-b3aa-71e2943b0dbd/7de71ba6-5c2d-57ab-9885-fd0fb774b3cf/0/sim"
+    first, second, head = (
+        f"s3://dsy-checkpoints/{job}/{name}/checkpoint.json"
+        for name in ("r0a1/3", "r0a2/3", "r0a3/1")
+    )
+    attempts = [
+        attempt(1, "failed:stopped"),
+        attempt(2, "failed:stopped", first),
+        attempt(3, "timed_out:TIMEOUT_TYPE_HEARTBEAT", second),
+        attempt(4, "failed:CHECKPOINT_CORRUPT", head),
+        attempt(5, "failed:stopped", second),
+        attempt(6, "failed:stopped", f"s3://dsy-checkpoints/{job}/r0a5/3/checkpoint.json"),
+        attempt(7, "completed", f"s3://dsy-checkpoints/{job}/r0a6/3/checkpoint.json"),
+    ]
+    fallback = after_corrupt(attempts, head)
+    assert (fallback.number, fallback.resumed_from) == (5, {"uri": second})
+
+
+def test_a_resume_that_read_the_head_without_fault_has_no_fallback():
+    attempts = [attempt(1, "timed_out:TIMEOUT_TYPE_HEARTBEAT"), attempt(2, "completed", HEAD)]
+    assert after_corrupt(attempts, HEAD) is None
