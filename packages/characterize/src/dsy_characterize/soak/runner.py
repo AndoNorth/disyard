@@ -17,12 +17,13 @@ import re
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Mapping
-from contextlib import ExitStack
+from collections.abc import Callable, Iterator, Mapping
+from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import ExitStack, contextmanager
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 from dsy_faults.cluster import Cluster
 from dsy_faults.scenario import Entry
@@ -38,6 +39,7 @@ from .abort import SoakAbort, check_slots, live_monitor
 
 ROOT = Path(__file__).resolve().parents[5]
 LOCK_FILE = Path("/tmp/dsy-cluster.lock")
+KUBE_CONTEXT = "kind-dsy"
 BASELINES = ROOT / "docs/characterization/baselines.md"
 PRESET = "soak"
 TICK_S = 60
@@ -115,6 +117,7 @@ class Ports:
     now: Callable[[], float] = time.monotonic
     sleep: Callable[[float], None] = time.sleep
     entries: list[Entry] | None = None
+    wall: Callable[[], float] = time.time
 
 
 @dataclass
@@ -140,9 +143,23 @@ def header_for(mode: Mode, git_sha: str, host_class: str, day: date) -> export.H
 class _Run:
     """The state of one run that its ticking sleep updates."""
 
-    def __init__(self, mode: Mode, ports: Ports, tt: timetable.Timetable):
+    def __init__(
+        self,
+        mode: Mode,
+        ports: Ports,
+        tt: timetable.Timetable,
+        folder: RunFolder,
+        git_sha: str,
+        exports: list[int],
+    ):
         self.mode, self.ports, self.tt = mode, ports, tt
+        self.folder, self.git_sha, self.exports = folder, git_sha, exports
         self.began = ports.now()
+        self.started_at = ports.wall()
+        self.started: list[str] = []
+        self.sampled: dict[str, list[tuple[float, dict]]] = {}
+        self.exporter = ThreadPoolExecutor(max_workers=1, thread_name_prefix="soak-export")
+        self.exported: list[tuple[float, Future]] = []
         self.loads: list[tuple[int, str]] = list(load_plan(mode, tt.max_load_window or (0, 0)))
         self.running: list[Load] = []
         self.slots = ports.read_slots()
@@ -164,6 +181,7 @@ class _Run:
         while self.loads and self.loads[0][0] <= self.elapsed():
             _, name = self.loads.pop(0)
             self.running.append(self.ports.start_load(name, self.fault_in_s(name)))
+            self.started.append(name)
             self.ports.cluster.annotate(f"load start: {name}")
         for load in self.running:
             failure = load.failed()
@@ -175,11 +193,54 @@ class _Run:
         for component, sample in self.ports.monitor().items():
             samples = self.series.setdefault(component, [])
             samples.append(sample)
+            self.sampled.setdefault(component, []).append((self.elapsed(), asdict(sample)))
             found = limit_detector.first_limit(component, samples)
             if found and component not in self.limits:
                 self.limits[component] = found
                 self.ports.cluster.annotate(f"limit: {found.component} {found.signal}")
                 self.notes.append(f"limit {found.component} {found.signal} at t={found.t:g} s")
+        while self.exports and self.elapsed() >= self.exports[0]:
+            self.exports.pop(0)
+            self.export()
+
+    def record(self, final: bool = False) -> export.RunRecord:
+        upto = self.elapsed()
+        return export.RunRecord(
+            run_name=self.folder.path.name,
+            started=self.started_at,
+            upto_s=upto,
+            length_s=self.mode.length_s,
+            rehearsal=self.mode.rehearsal,
+            git_sha=self.git_sha,
+            timetable=self.tt.as_document(),
+            ran=[
+                {"at_s": e.at_s, "scenario": e.scenario, "seed": e.seed, "ends_at_s": e.ends_at_s}
+                for e in self.tt.entries
+                if e.at_s <= upto and e.scenario in self.ports.injectors
+            ],
+            ledgers=[export.ledger_id(self.folder.path.name, name) for name in self.started],
+            slots=dict(self.slots),
+            samples={c: list(s) for c, s in self.sampled.items()},
+            pause=self.pause_record,
+            notes=list(self.notes),
+            final=final,
+        )
+
+    def export(self) -> None:
+        """Starts a scheduled export beside the loop, so a slow read of the cluster never delays a
+        disruption. The exports run one at a time, in order."""
+        record = self.record()
+        self.exported.append(
+            (record.upto_s, self.exporter.submit(self.ports.source.collect, record))
+        )
+
+    def finish_exports(self) -> None:
+        """Waits for the scheduled exports. One that failed is a note and not an abort: the next
+        export reads the run again from its start."""
+        self.exporter.shutdown(wait=True)
+        for upto, future in self.exported:
+            if (error := future.exception()) is not None:
+                self.notes.append(f"export at {upto:g} s failed: {error}")
 
     def fault_in_s(self, name: str) -> float | None:
         """For the 60 h preset of a run that pauses its job, the seconds from now to the planned
@@ -250,11 +311,16 @@ def run_soak(
     if pre.failures:
         refusal = "; ".join(f"{f.id}: {f.detail}" for f in pre.failures)
         return Outcome(REFUSED, refusal=f"preflight failed: {refusal}")
+    try:
+        exports = export.schedule(mode.length_s)
+    except export.ExportError as error:
+        return Outcome(REFUSED, refusal=str(error))
     header = header_for(mode, git_sha, host_class(pre.host), day or datetime.now(UTC).date())
     tt = timetable.generate(seed, mode.length_s, mode.rehearsal, entries=ports.entries)
     folder.write_json("timetable.json", tt.as_document())
 
-    run = _Run(mode, ports, tt)
+    # The last export of the schedule is the final one, made once the loop has ended.
+    run = _Run(mode, ports, tt, folder, git_sha, exports[:-1])
     if ports.jobs and ports.long_job_id and not mode.rehearsal:
         try:
             run.pause = pause.plan(seed, tt)
@@ -293,11 +359,19 @@ def run_soak(
         "disruptions.json",
         [{"scenario": v.scenario, "at_s": v.at_s, "verdict": v.verdict} for v in verdicts],
     )
-    evidence = ports.source.collect()
+    run.finish_exports()
+    try:
+        collection = ports.source.collect(run.record(final=True))
+    except Exception as error:
+        failed = f"the final export failed: {type(error).__name__}: {error}"
+        collection = export.Collection({}, {name: failed for name in export.CRITERIA})
+    evidence = collection.evidence
     if run.pause_record is not None:
         folder.write_json("pause.json", run.pause_record)
-        evidence.setdefault("C14", {})["pause"] = run.pause_record
-    outcomes, gaps = export.compute(evidence)
+        # A C14 the export could not read keeps its reason, rather than a pause with no caps.
+        if "C14" in evidence:
+            evidence["C14"]["pause"] = run.pause_record
+    outcomes, gaps = export.compute(evidence, collection.gaps)
     # A criterion that could not be read belongs to an abort even when the loop ran to its end.
     abort_evidence = [*abort, *([run.pause_error] if run.pause_error else []), *gaps]
     warned = [f for f in pre.findings if f.status in ("warn", "required_action")]
@@ -395,7 +469,7 @@ def start_dsy_load(
         command = [sys.executable, "-m", fault.__name__, "--fail-at", str(epoch_s)]
     log = (runs / f"{name}.log").open("ab")
     process = subprocess.Popen(
-        [*command, str(preset), "--run-id", f"{runs.name}-{name}"],
+        [*command, str(preset), "--run-id", export.ledger_id(runs.name, name)],
         stdout=log,
         stderr=subprocess.STDOUT,
         cwd=ROOT,
@@ -409,7 +483,7 @@ WORKER_LABEL = "app.kubernetes.io/name"
 def read_replicas(runner=subprocess.run) -> dict[str, int]:
     """The replica count of each worker deployment, by name, from the cluster."""
     done = runner(
-        ["kubectl", "--context", "kind-dsy", "get", "deployments", "-A", "-o", "json"],
+        ["kubectl", "--context", KUBE_CONTEXT, "get", "deployments", "-A", "-o", "json"],
         capture_output=True,
         text=True,
         timeout=30,
@@ -460,6 +534,11 @@ class ScratchBucket:
             return "the object has expired"
         return "present, not yet due" if hour < EXPIRY_HOURS[-1] else "not observed: still present"
 
+    def state(self) -> dict:
+        """The objects the bucket holds now."""
+        listed = self.s3.list_objects_v2(Bucket=self.BUCKET)
+        return {"bucket": self.BUCKET, "objects": [i["Key"] for i in listed.get("Contents", [])]}
+
     def end(self) -> None:
         for item in self.s3.list_objects_v2(Bucket=self.BUCKET).get("Contents", []):
             self.s3.delete_object(Bucket=self.BUCKET, Key=item["Key"])
@@ -479,7 +558,6 @@ def scratch_bucket(env: Mapping[str, str] = os.environ) -> ScratchBucket | None:
 
 PATCH_TEMPLATE_ENV = "DSY_SOAK_PATCH_TEMPLATE"
 CLASS_PRESETS = (LONG_PRESET, "soak-long-30m")
-PROMETHEUS_CONTEXT = "kind-dsy"
 
 
 class PatchRefused(Exception):
@@ -533,9 +611,9 @@ def live_jobs(folder: RunFolder, resume: ResumePatch, stack: ExitStack, epoch: f
     from ..report.runner import dispatch_endpoint
     from .jobs import CONTROL_ENDPOINT, ControlJobs, find_long_job
 
-    address = stack.enter_context(forwarded(PROMETHEUS_CONTEXT, "dsy-obs", "svc/prometheus", 9090))
+    address = stack.enter_context(forwarded(KUBE_CONTEXT, "dsy-obs", "svc/prometheus", 9090))
     control = f"http://{CONTROL_ENDPOINT}"
-    ledgers = [f"{folder.path.name}-{name}" for name in CLASS_PRESETS]
+    ledgers = [export.ledger_id(folder.path.name, name) for name in CLASS_PRESETS]
     jobs = ControlJobs(
         lambda: find_long_job(ledgers[0]),
         resume.template,
@@ -549,6 +627,125 @@ def live_jobs(folder: RunFolder, resume: ResumePatch, stack: ExitStack, epoch: f
     return jobs, lambda: jobs.job.job_id
 
 
+def app_sql(query: str, runner=subprocess.run):
+    """The one JSON value a query of the application database selects, run by `psql` in the
+    database's pod in a read-only session, so no database port is forwarded for a run of days."""
+    done = runner(
+        ["kubectl", "--context", KUBE_CONTEXT, "-n", "dsy-infra", "exec", "appdb-0", "--",
+         "env", "PGOPTIONS=-c default_transaction_read_only=on",
+         "psql", "-U", "postgres", "-d", "postgres", "-At", "-v", "ON_ERROR_STOP=1", "-c", query],
+        capture_output=True,
+        text=True,
+        timeout=600,
+    )  # fmt: skip
+    if done.returncode != 0:
+        raise OSError(f"psql exited {done.returncode}: {done.stderr.strip()}")
+    return json.loads(done.stdout)
+
+
+def reconcile_copy(run_id: str, root: Path, control: str, runner=subprocess.run) -> dict:
+    """`dsy-load reconcile` of the copy of a ledger kept under `root`, reading jobs from the control
+    listener at `control`. Reconcile writes what it sees to the ledger it reads, so it reads the
+    copy and the ledger of a running load keeps one writer."""
+    done = runner(
+        [sys.executable, "-m", "dsy_loadgen", "reconcile", run_id, "--control-endpoint", control],
+        env={**os.environ, "DSY_LOAD_STATE": str(root)},
+        capture_output=True,
+        text=True,
+        timeout=3600,
+        cwd=ROOT,
+    )
+    if done.returncode not in (0, 1):
+        raise OSError(
+            f"dsy-load reconcile {run_id} exited {done.returncode}: {done.stderr.strip()}"
+        )
+    return json.loads((root / run_id / "reconcile.json").read_text())
+
+
+async def _workflows(address: str, query: str) -> list[dict]:
+    from dsy_workflow.testing import connect
+
+    client = await connect(address, attempts=1)
+    return [
+        {
+            "workflow_id": w.id,
+            "run_id": w.run_id,
+            "type": w.workflow_type,
+            "status": w.status.name if w.status else None,
+            "start_time": w.start_time.isoformat(),
+            "close_time": w.close_time.isoformat() if w.close_time else None,
+            "history_length": w.history_length,
+        }
+        async for w in client.list_workflows(query)
+    ]
+
+
+async def _history(address: str, job_id: str) -> list[dict]:
+    import dsy_keys
+    from dsy_workflow.testing import connect
+    from google.protobuf.json_format import MessageToDict
+
+    client = await connect(address, attempts=1)
+    handle = client.get_workflow_handle(dsy_keys.workflow_id(job_id))
+    return [MessageToDict(event) async for event in handle.fetch_history_events()]
+
+
+@contextmanager
+def live_readers(expiry: ScratchBucket | None = None) -> Iterator[export.Readers]:
+    """The readers of one export over the cluster. Each forward opens on the first read that needs
+    it and closes with the export, so a Temporal outage of the timetable costs only the reads of
+    Temporal."""
+    import asyncio
+
+    from dsy_faults.alerts import forwarded
+    from dsy_loadgen.commands.reconcile import STORE_ENDPOINT
+    from dsy_loadgen.ledger import state_dir
+    from dsy_loadgen.verify import store_reader
+    from dsy_obs.query import prom
+
+    from ..report.collect import live_fetch
+    from ..report.runner import dispatch_endpoint
+    from .jobs import CONTROL_ENDPOINT
+
+    with ExitStack() as stack:
+        opened: dict[str, Any] = {}
+
+        def once(key: str, open_: Callable[[], Any]) -> Any:
+            if key not in opened:
+                opened[key] = open_()
+            return opened[key]
+
+        def prometheus() -> str:
+            return once(
+                "prometheus",
+                lambda: stack.enter_context(
+                    forwarded(KUBE_CONTEXT, "dsy-obs", "svc/prometheus", 9090)
+                ),
+            )
+
+        def temporal() -> str:
+            return once(
+                "temporal",
+                lambda: stack.enter_context(
+                    forwarded(KUBE_CONTEXT, "dsy-infra", "svc/temporal-frontend", 7233)
+                ).removeprefix("http://"),
+            )
+
+        reads = Reads(f"http://{dispatch_endpoint()}", f"http://{CONTROL_ENDPOINT}")
+        yield export.Readers(
+            series=lambda expr, start, end, step: live_fetch(prometheus())(expr, start, end, step),
+            instant=lambda expr: prom(prometheus(), expr),
+            sql=app_sql,
+            reconcile=lambda run_id, root: reconcile_copy(run_id, root, CONTROL_ENDPOINT),
+            ledgers=state_dir(),
+            job=reads.job,
+            read_object=lambda uri: once("store", lambda: store_reader(STORE_ENDPOINT))(uri),
+            workflows=lambda query: asyncio.run(_workflows(temporal(), query)),
+            history=lambda job_id: asyncio.run(_history(temporal(), job_id)),
+            scratch=expiry.state if expiry else lambda: None,
+        )
+
+
 def live_ports(
     folder: RunFolder, stack: ExitStack, mode: Mode, resume: ResumePatch | None
 ) -> Ports:
@@ -556,6 +753,7 @@ def live_ports(
 
     cluster = KubeCluster()
     jobs = long_job_id = None
+    expiry = scratch_bucket()
     if not mode.rehearsal and resume is not None:
         jobs, long_job_id = live_jobs(folder, resume, stack, time.time())
     return Ports(
@@ -567,8 +765,8 @@ def live_ports(
         read_slots=read_replicas,
         start_load=lambda name, fault_in_s: start_dsy_load(name, folder.path, fault_in_s),
         monitor=live_monitor(folder, PRESET),
-        source=export.FileSource(folder.path),
-        expiry=scratch_bucket(),
+        source=export.LiveSource(folder.path, lambda: live_readers(expiry)),
+        expiry=expiry,
         abort_requested=lambda: (folder.path / "abort.requested").exists(),
         jobs=jobs,
         long_job_id=long_job_id,
@@ -576,7 +774,7 @@ def live_ports(
 
 
 PREFLIGHT_JOBS = 100_000
-EXPORT_INTERVAL_S = 6 * 3600
+EXPORT_INTERVAL_S = export.INTERVAL_S
 
 
 def request_abort() -> int:
@@ -591,14 +789,15 @@ def request_abort() -> int:
 
 
 def recompute(folder: Path) -> int:
-    """Rewrites the result and its write-up of a run folder from its `evidence.json`, with no
-    cluster."""
+    """Rewrites the result and its write-up of a run folder from its `evidence.json` and the gaps
+    its `manifest.json` names, with no cluster."""
     previous = json.loads((folder / "soak-result.json").read_text())
-    evidence = export.FileSource(folder).collect()
+    collection = export.FileSource(folder).collect()
+    evidence = collection.evidence
     recorded = folder / "pause.json"
-    if recorded.exists():
-        evidence.setdefault("C14", {}).setdefault("pause", json.loads(recorded.read_text()))
-    outcomes, gaps = export.compute(evidence)
+    if recorded.exists() and "C14" in evidence:
+        evidence["C14"].setdefault("pause", json.loads(recorded.read_text()))
+    outcomes, gaps = export.compute(evidence, collection.gaps)
     header = previous["header"]
     document = export.result_document(
         export.Header(
@@ -620,12 +819,54 @@ def recompute(folder: Path) -> int:
     return ABORTED if gaps else (FAILED if "fail" in export.verdicts(document).values() else 0)
 
 
+def export_last_hour(ledgers: list[str]) -> int:
+    """`soak export` with no folder: an export of the cluster's last hour, reading the ledgers of
+    the named `dsy-load` runs, into a new run folder with a result computed from it, which
+    `soak export <folder>` recomputes from the export alone."""
+    sha, day = git_sha(), datetime.now(UTC).date()
+    mode = Mode("export", 3600, True)
+    header = header_for(mode, sha, host_class(preflight.read_host()), day)
+    folder = RunFolder(data_dir(), f"{header.run_id}-{int(time.time())}").create()
+    document = timetable.Timetable(mode.length_s, True, None, ()).as_document()
+    folder.write_json("timetable.json", document)
+    try:
+        slots = read_replicas()
+    except SoakAbort:
+        slots = {}
+    record = export.RunRecord(
+        run_name=folder.path.name,
+        started=time.time() - mode.length_s,
+        upto_s=mode.length_s,
+        length_s=mode.length_s,
+        rehearsal=True,
+        git_sha=sha,
+        timetable=document,
+        ledgers=ledgers,
+        slots=slots,
+        final=True,
+    )
+    collection = export.LiveSource(folder.path, live_readers).collect(record)
+    outcomes, gaps = export.compute(collection.evidence, collection.gaps)
+    result = export.result_document(header, outcomes, gaps, explained=bool(gaps))
+    folder.write_json("soak-result.json", result)
+    (folder.path / "soak-result.md").write_text(export.render(result, document, []))
+    print(json.dumps(export.verdicts(result), sort_keys=True))
+    print(f"export: {folder.path}")
+    return ABORTED if gaps else (FAILED if "fail" in export.verdicts(result).values() else 0)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="soak")
     parser.add_argument(
         "command", choices=[*MODES, "export", "abort", "holders"], help="what to do"
     )
     parser.add_argument("folder", nargs="?", type=Path, help="export: the run folder")
+    parser.add_argument(
+        "--ledger",
+        action="append",
+        default=[],
+        help="export with no folder: a dsy-load run id whose ledger the export reads",
+    )
     parser.add_argument("--seed", type=int, default=16, help="the timetable's seed")
     try:
         args = parser.parse_args(argv)
@@ -642,10 +883,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "abort":
         return request_abort()
     if args.command == "export":
-        if args.folder is None:
-            print("usage: soak.sh export <run folder>", file=sys.stderr)
-            return USAGE
-        return recompute(args.folder)
+        return recompute(args.folder) if args.folder else export_last_hour(args.ledger)
 
     mode = MODES[args.command]
     host = host_class(preflight.read_host())

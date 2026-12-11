@@ -10,7 +10,8 @@ the load, timetable and abort rules are described in the [epic breakdown](../del
 | `nix develop -c just soak shakedown` | 30 minutes, one disruption, `rehearsal: true` |
 | `nix develop -c just soak rehearsal` | 6 hours, three disruptions, `rehearsal: true` |
 | `nix develop -c just soak run` | 72 hours, the weekend run |
-| `nix develop -c just soak export <run folder>` | recomputes a run's result from its `evidence.json`, with no cluster |
+| `nix develop -c just soak export --ledger <run id>` | exports the cluster's last hour into a new run folder and computes a result from it; repeat `--ledger` for each `dsy-load` run to reconcile |
+| `nix develop -c just soak export <run folder>` | recomputes a run's result from its export alone, with no cluster |
 | `nix develop -c just soak abort` | asks the run in progress to stop; it is recorded as an infrastructure abort |
 
 Add `--seed N` to a run to change the timetable. The same seed and length give the same timetable.
@@ -26,7 +27,8 @@ Add `--seed N` to a run to change the timetable. The same seed and length give t
 5. A slot count that differs from the one read at the start aborts the run, and so does a host that can no longer carry it ([infrastructure aborts](#infrastructure-aborts)). An abort stops the load, keeps the cluster up and still writes a result.
 6. Reads the scratch bucket `dsy-soakcheck` at hours 27 and 50 of a full run, when `DSY_SOAKCHECK_ENDPOINT` and `DSY_SOAKCHECK_CREDENTIALS` name the object store and a credentials file with an `admin` role.
 7. Pauses the 60 h job of a full run once, at the time `pause.plan` picks from the seed, clear of every disruption and of the max-load window. A seeded fault pauses it, the slot is released, and after the hold the run resumes it with the patch template through the control API, as described in [the seeded fault](#the-seeded-fault) and [the patch template](#the-patch-template). The pause is marked on Grafana. Its record is `pause.json` in the run folder and is C14's `pause` evidence; a job that does not pause or run again in time aborts the run with the cause. The slot is read from the class gauges `dsy_admission_live_jobs` and `dsy_admission_paused_jobs`, which count the long class as a whole, and the jobs that went ahead from `dsy_admission_admitted_total` and the ledgers of the long presets.
-8. Computes the 15 criteria from the evidence and writes the result.
+8. Exports the evidence every 6 hours and once more at the end, as described under [Evidence](#evidence). A cluster whose Temporal retention is not longer than 6 hours refuses the run (exit 4), since a closed workflow could expire between two exports.
+9. Computes the 15 criteria from the final export and writes the result.
 
 ## The seeded fault
 
@@ -64,7 +66,8 @@ A component is named by its `app.kubernetes.io/name` label, with its `app.kubern
 
 ## Where the output is
 
-A folder under `$DSY_CHARACTERIZE_DATA` (default `~/.local/share/disyard/characterize`) named by the run id holds `timetable.json`, `disruptions.json`, `pause-plan.json` and `pause.json` (full runs), `soak-result.json` and `soak-result.md` (from [the template](../characterization/templates/soak-results.md)).
+A folder under `$DSY_CHARACTERIZE_DATA` (default `~/.local/share/disyard/characterize`) named by the run id holds `timetable.json`, `disruptions.json`, `pause-plan.json` and `pause.json` (full runs), `exports/`, `evidence.json` and `manifest.json` of the final export, `soak-result.json` and `soak-result.md` (from [the template](../characterization/templates/soak-results.md)).
+The folder is refused inside the working copy, so an export never lands in the repository.
 Check a result with `contracts/baseline/check.sh <file> --as soak`.
 The monitor's readings are in `monitor/`: `host.jsonl` holds every host reading, written before it is judged, and `components.jsonl` the components' counters and OOM kills with the errors of each read, which `abort.component_evidence` turns into C5's `memory_events_max` and `oom_killed`.
 
@@ -72,7 +75,20 @@ Exit codes: 0 every criterion passed, 1 a criterion failed, 2 usage, 4 refused, 
 
 ## Evidence
 
-The criteria read the `evidence.json` of the run folder, one slice per criterion id. Until a scheduled export writes that file, a criterion with no slice is recorded as an abort with an infrastructure cause naming it, so a run without evidence exits 5 and says which criteria were not read.
+Each export is a folder `exports/<seconds>s/` of the run folder, named by the seconds since the start. It holds:
+
+- `evidence.json`, one slice per criterion id, which the criteria read.
+- `series/` and `instant/`, every Prometheus answer a slice was computed from, with its query.
+- `sql/`, every answer of the application database, with its query.
+- `ledgers/<run id>/`, a copy of each `dsy-load` ledger with the `reconcile.json` of `dsy-load reconcile`, which runs on the copy so the ledger of a running load is only read.
+- `verify.json`, a seeded sample of up to 20 jobs of each load that writes a digest list, their summary against the digests their seeds give on this host.
+- `temporal/workflows.json`, the workflows closed since an hour before the previous export and those still open, and `temporal/history/<job id>.json` for the long jobs and the jobs C1 and C2 name.
+- `monitor.json`, the `memory.events` samples, and `snapshot.json`, the git sha, the hash of `deploy/versions.yaml`, the slot counts, the caps and quotas of the soak profile and the objects of the scratch bucket.
+- `manifest.json`, each item with its size and the time range it covers in seconds since the start, `gaps` with the reason for each criterion it could not read, and `missing` for each other item it could not write.
+
+The final export also writes its `evidence.json` and `manifest.json` to the run folder, and `just soak export <run folder>` recomputes the result from those alone.
+A criterion with no slice is recorded as an abort with an infrastructure cause naming it and the reason, so a run with a gap exits 5 and says which criteria were not read and why.
+An export that fails mid-run is a note in the result; the next export reads the run again from its start.
 
 ## A failed criterion
 

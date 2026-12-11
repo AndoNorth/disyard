@@ -18,7 +18,7 @@ import pytest
 from dsy_characterize.harness import preflight
 from dsy_characterize.model import Host
 from dsy_characterize.report.layout import RunFolder
-from dsy_characterize.soak import abort, runner
+from dsy_characterize.soak import abort, export, runner
 from dsy_characterize.soak import timetable as tt
 from dsy_characterize.soak.abort import HostReading, SoakAbort, check_slots, slot_drift
 from dsy_characterize.soak.criteria.c01_c08 import c5
@@ -443,8 +443,8 @@ class Source:
     def __init__(self, evidence):
         self.evidence = evidence
 
-    def collect(self):
-        return self.evidence
+    def collect(self, record=None):
+        return export.Collection(self.evidence)
 
 
 class Load:
