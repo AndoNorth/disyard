@@ -15,7 +15,7 @@ The modules are in profile `ci` only, because the compile module needs the packa
 
 ## The pod
 
-One Deployment `<pool>-worker` with one replica and the `Recreate` strategy, because a pool node holds one slot and a surge pod does not fit.
+One Deployment `<pool>-worker` with one replica per node the preset gives the pool (`deploy/presets/<preset>.yaml`) and the `Recreate` strategy, because a pool node holds one slot and a surge pod does not fit.
 Requests equal limits equal the pool's slot in `deploy/presets/slots/<preset>.yaml` of the running preset, the Tilt profile `scripts/tilt/run.sh` starts, so a `soak` simulate pod fits its smaller node.
 The service reads the memory limit as `DSY_SLOT_MEMORY_MIB` from the downward API.
 The pod runs as user 65532 with a read-only root filesystem, no service account token and the runtime's default seccomp profile.
