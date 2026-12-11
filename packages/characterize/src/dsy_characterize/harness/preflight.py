@@ -324,8 +324,9 @@ def read_open_jobs() -> int | None:
             f"http://127.0.0.1:{port}/api/v1/namespaces/dsy/workflow-count?query={query}",
             timeout=10,
         ) as r:
-            return int(json.load(r)["count"])
-    except (OSError, ValueError, KeyError):
+            # Temporal's JSON omits a zero count, so an idle cluster answers {}.
+            return int(json.load(r).get("count", 0))
+    except (OSError, ValueError):
         return None
 
 

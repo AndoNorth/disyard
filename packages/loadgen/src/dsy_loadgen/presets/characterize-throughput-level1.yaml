@@ -1,0 +1,22 @@
+# Throughput at level 1: jobs of 10 s of cpu_burn work, offered at a ladder of rates around the
+# capacity of one simulate slot (about 0.1 jobs/s). Each step offers its rate for about four minutes.
+schema: urn:dsy:schema:load:1.0
+name: characterize-throughput-level1
+seed: 16
+platform: soak
+tenants:
+  - {name: acme, shape: ten-seconds, job_class: short}
+shapes:
+  - name: ten-seconds
+    level: 1
+    workload: cpu_burn
+    chains: 1
+    aggregate: digest_list
+    nominal_duration_s: 10
+arrival: {kind: steady, rate_per_s: 0.05, entries_per_call: 1, process: fixed}
+jobs: 12
+verify: 0
+points:
+  - {name: r0-05, rate_per_s: 0.05, jobs: 12}
+  - {name: r0-1, rate_per_s: 0.1, jobs: 24}
+  - {name: r0-2, rate_per_s: 0.2, jobs: 48}

@@ -1,0 +1,19 @@
+# Latency at three loads of level 0 echo jobs: the idle floor (one job every ten seconds), the
+# saturation point (an offered rate far above the capacity of one simulate slot) and half of the
+# capacity that step measured. The point replaces the rate and job count of `half` with the
+# measured figures, so the values below only keep the file valid.
+schema: urn:dsy:schema:load:1.0
+name: characterize-latency
+seed: 16
+platform: soak
+tenants:
+  - {name: acme, shape: echo, job_class: short}
+shapes:
+  - {name: echo, level: 0, chains: 1, aggregate: digest_list}
+arrival: {kind: steady, rate_per_s: 0.1, entries_per_call: 1, process: fixed}
+jobs: 15
+verify: 0
+points:
+  - {name: idle, rate_per_s: 0.1, jobs: 15}
+  - {name: saturation, rate_per_s: 4, jobs: 150}
+  - {name: half, rate_per_s: 0.45, jobs: 81}

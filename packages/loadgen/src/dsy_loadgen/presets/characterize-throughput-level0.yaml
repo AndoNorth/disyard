@@ -1,0 +1,21 @@
+# Throughput at level 0: echo jobs offered at a ladder of rates, one step per point. The rates run
+# from a quarter of the 0.89 jobs/s that `burst-2k` drained on one simulate slot to about four times
+# it, so the ladder crosses the saturation point at one and at two slots. A step holds the offered
+# rate for about a minute, so its job count is the rate times 60 s, at least 30.
+schema: urn:dsy:schema:load:1.0
+name: characterize-throughput-level0
+seed: 16
+platform: soak
+tenants:
+  - {name: acme, shape: echo, job_class: short}
+shapes:
+  - {name: echo, level: 0, chains: 1, aggregate: digest_list}
+arrival: {kind: steady, rate_per_s: 0.25, entries_per_call: 1, process: fixed}
+jobs: 30
+verify: 0
+points:
+  - {name: r0-25, rate_per_s: 0.25, jobs: 30}
+  - {name: r0-5, rate_per_s: 0.5, jobs: 30}
+  - {name: r1, rate_per_s: 1, jobs: 60}
+  - {name: r2, rate_per_s: 2, jobs: 120}
+  - {name: r4, rate_per_s: 4, jobs: 240}
