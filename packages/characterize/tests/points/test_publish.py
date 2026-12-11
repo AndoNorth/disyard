@@ -70,6 +70,13 @@ def test_the_throughput_report_passes_the_baseline_check_with_three_repeats(
     assert report.repeats.runs == 3 and "single_run" not in report.flags
     assert report.header.config.slots == {"compile": 1, "simulate_low": 1, "simulate_high": 2}
     assert "1.12 s per job by burst-2k" in text
+    # Baseline contract v2: the header carries the preset's node shape, its file hash and the load.
+    header = report.header
+    simulate = next(n for n in header.nodes if n.role == "simulate")
+    assert (simulate.count, simulate.cpus, simulate.memory_mib) == (2, 2, 768)
+    assert len(header.nodes) == 6 and len(header.preset_hash) == 64
+    assert (header.load.mode, header.load.profile) == ("fixed", "characterize-throughput")
+    assert header.load.hash == header.scenario.hash
 
 
 def test_the_latency_report_passes_the_baseline_check_and_says_what_is_not_a_series(

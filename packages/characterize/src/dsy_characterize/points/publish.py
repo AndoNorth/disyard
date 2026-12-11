@@ -22,7 +22,9 @@ from ..model import (
     Header,
     Host,
     Invariants,
+    Load,
     Measurement,
+    Node,
     QuietCheck,
     Repeats,
     Report,
@@ -65,6 +67,13 @@ def scenario_ref(point: str) -> ScenarioRef:
         digest.update(json.dumps(document, sort_keys=True).encode())
         seed = document["seed"]
     return ScenarioRef(hash=digest.hexdigest(), seeds=[seed])
+
+
+def preset_file(preset: str) -> tuple[str, list[Node]]:
+    """The SHA-256 of the preset file and its node shapes as the file gives them."""
+    path = ROOT / "deploy/presets" / f"{preset}.yaml"
+    nodes = yaml.safe_load(path.read_text())["nodes"]
+    return hashlib.sha256(path.read_bytes()).hexdigest(), [Node.model_validate(n) for n in nodes]
 
 
 def rows_for(raw: dict, measurements: list[Measurement]) -> list[Row]:
@@ -115,6 +124,8 @@ def build(summary_dir: Path, data: Path) -> tuple[Report, dict]:
         else {"compile": 1, "simulate": 1}
     )
     ram = host.ram_mib
+    preset_hash, nodes = preset_file(preset)
+    scenario = scenario_ref(point)
     findings = [f["detail"] for f in pre["findings"] if f["status"] in ("warn", "fail")]
     broken = invariants_for(raw)
     report = Report(
@@ -126,13 +137,17 @@ def build(summary_dir: Path, data: Path) -> tuple[Report, dict]:
             git_sha=sha,
             versions_hash=hashlib.sha256((ROOT / "deploy/versions.yaml").read_bytes()).hexdigest(),
             preset=preset,
+            preset_hash=preset_hash,
+            nodes=nodes,
+            # The ladder rates are absolute jobs per second, the same on every cluster size.
+            load=Load(mode="fixed", profile=f"characterize-{point}", hash=scenario.hash),
             host=host,
             host_class=f"{'wsl' if host.wsl else 'linux'}-{host.cores}c-{round(ram / 1024)}g",
             allocatable=Allocatable(cpu_millis=host.cores * 1000, memory_mib=ram),
             config=Config(
                 slots=slots, caps=caps, quotas=quotas, heartbeat_s=60, checkpoint_interval_s=600
             ),
-            scenario=scenario_ref(point),
+            scenario=scenario,
             cache_state=pre["cache_state"] or "cold",
             quiet_check=QuietCheck(
                 passed=bool(pre["quiet_check"]["passed"]),
