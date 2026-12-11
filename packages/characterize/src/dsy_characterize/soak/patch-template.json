@@ -1,0 +1,63 @@
+{
+  "schema": "urn:dsy:schema:job:1.0",
+  "parameters": {
+    "seed": "seed"
+  },
+  "tasks": {
+    "c0-build": {
+      "type": "compile",
+      "params": {
+        "source": {
+          "uri": "s3://dsy-sources/sha256/f1/f1943427e04801cf04a4d2be4f92a85fdca3971ba97e57bf77ac868e46d1ea54",
+          "sha256": "f1943427e04801cf04a4d2be4f92a85fdca3971ba97e57bf77ac868e46d1ea54",
+          "size": 81920,
+          "name": "bundle.tar",
+          "kind": "source"
+        },
+        "entry": "dsy_workloads.main"
+      }
+    },
+    "c0-sim": {
+      "type": "simulate",
+      "inputs": [
+        {
+          "task": "c0-build",
+          "output": "component"
+        }
+      ],
+      "cpu": 0.25,
+      "memory_mib": 384,
+      "run_timeout_s": 432000,
+      "retries": 1,
+      "checkpoint": true,
+      "params": {
+        "workload": "paced_sim",
+        "args": {
+          "sim_seconds": 2160000,
+          "pace": 10,
+          "duty_pct": 2,
+          "heartbeat_every": 10800
+        },
+        "seed": {
+          "param": "seed"
+        }
+      }
+    },
+    "agg": {
+      "type": "aggregate",
+      "inputs": [
+        {
+          "task": "c0-sim",
+          "output": "result"
+        }
+      ],
+      "cpu": 1,
+      "memory_mib": 512,
+      "run_timeout_s": 600,
+      "allow_partial": false,
+      "params": {
+        "aggregation": "digest_list"
+      }
+    }
+  }
+}

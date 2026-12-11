@@ -10,6 +10,7 @@ Exit codes: 0 the run completed and every criterion passed, 1 a criterion failed
 """
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -32,7 +33,7 @@ from ..harness import limit as limit_detector
 from ..harness import preflight
 from ..model import host_class
 from ..report.layout import RunFolder, data_dir
-from . import export, pause, timetable
+from . import export, patch, pause, timetable
 from .abort import SoakAbort, check_slots
 
 ROOT = Path(__file__).resolve().parents[5]
@@ -465,14 +466,49 @@ CLASS_PRESETS = (LONG_PRESET, "soak-long-30m")
 PROMETHEUS_CONTEXT = "kind-dsy"
 
 
-def patch_template(env: Mapping[str, str] = os.environ) -> dict | None:
-    """The job template that the pause resumes the long job with, a JSON file named in the
-    environment, or None when none is named."""
+class PatchRefused(Exception):
+    """The template for the pause's resume cannot be used."""
+
+
+@dataclass(frozen=True)
+class ResumePatch:
+    template: dict
+    # The patched bundle when the template names it, which the resume uploads before it sends the
+    # template.
+    bundle: bytes | None
+
+
+def resume_patch(env: Mapping[str, str] = os.environ) -> ResumePatch:
+    """The job template that the pause resumes the long job with: the JSON file named in the
+    environment, or else the committed patch template. A template naming the patched bundle carries
+    it for the upload; any other bundle a named template names must be in the store already.
+
+    Raises PatchRefused for a file that holds no JSON object, and for a committed template that
+    names a bundle the workload library no longer builds, so a run never starts with a resume the
+    API would refuse.
+    """
     named = env.get(PATCH_TEMPLATE_ENV)
-    return json.loads(Path(named).read_text()) if named else None
+    path = Path(named) if named else patch.TEMPLATE
+    try:
+        template = json.loads(path.read_text())
+    except (OSError, ValueError) as error:
+        raise PatchRefused(
+            f"the patch template {path} is not a JSON job template: {error}"
+        ) from error
+    if not isinstance(template, dict):
+        raise PatchRefused(f"the patch template {path} is not a JSON object")
+    data = patch.bundle_bytes()
+    if hashlib.sha256(data).hexdigest() in patch.sources(template):
+        return ResumePatch(template, data)
+    if named:
+        return ResumePatch(template, None)
+    raise PatchRefused(
+        f"the patch template {path} names a bundle that the workload library no longer builds; "
+        "write it again with `uv run --frozen python -m dsy_characterize.soak.patch`"
+    )
 
 
-def live_jobs(folder: RunFolder, template: dict, stack: ExitStack, epoch: float):
+def live_jobs(folder: RunFolder, resume: ResumePatch, stack: ExitStack, epoch: float):
     """The pause's `Jobs` over the control API, a loopback forward to Prometheus held by `stack`,
     and the ledgers `dsy-load` keeps for the long class."""
     from dsy_faults.alerts import forwarded
@@ -486,24 +522,26 @@ def live_jobs(folder: RunFolder, template: dict, stack: ExitStack, epoch: float)
     ledgers = [f"{folder.path.name}-{name}" for name in CLASS_PRESETS]
     jobs = ControlJobs(
         lambda: find_long_job(ledgers[0]),
-        template,
+        resume.template,
         Controller(control),
         Reads(f"http://{dispatch_endpoint()}", control),
         lambda expr: prom(address, expr),
         epoch,
         ledgers,
+        bundle=resume.bundle,
     )
     return jobs, lambda: jobs.job.job_id
 
 
-def live_ports(folder: RunFolder, stack: ExitStack, mode: Mode) -> Ports:
+def live_ports(
+    folder: RunFolder, stack: ExitStack, mode: Mode, resume: ResumePatch | None
+) -> Ports:
     from dsy_faults.kube import KubeCluster
 
     cluster = KubeCluster()
     jobs = long_job_id = None
-    template = patch_template()
-    if not mode.rehearsal and template is not None:
-        jobs, long_job_id = live_jobs(folder, template, stack, time.time())
+    if not mode.rehearsal and resume is not None:
+        jobs, long_job_id = live_jobs(folder, resume, stack, time.time())
     return Ports(
         cluster=cluster,
         injectors=timetable.cluster_injectors(cluster.pods),
@@ -602,19 +640,20 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return REFUSED
-    if mode.name == "run" and patch_template() is None:
-        print(
-            f"refused: {PATCH_TEMPLATE_ENV} names no job template for the deliberate pause, so "
-            "C14 could not be measured",
-            file=sys.stderr,
-        )
-        return REFUSED
+    resume = None
+    if mode.name == "run":
+        try:
+            resume = resume_patch()
+        except PatchRefused as error:
+            print(f"refused: {error}", file=sys.stderr)
+            return REFUSED
     sha = git_sha()
     day = datetime.now(UTC).date()
     folder = RunFolder(data_dir(), header_for(mode, sha, host, day).run_id).create()
     current_pointer().write_text(f"{folder.path}\n")
     with ExitStack() as stack:
-        outcome = run_soak(mode, live_ports(folder, stack, mode), folder, args.seed, sha, day)
+        ports = live_ports(folder, stack, mode, resume)
+        outcome = run_soak(mode, ports, folder, args.seed, sha, day)
     if outcome.refusal:
         print(f"refused: {outcome.refusal}", file=sys.stderr)
     else:

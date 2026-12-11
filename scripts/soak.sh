@@ -5,8 +5,8 @@
 #   soak.sh abort                                asks the run in progress to stop, recorded as an infrastructure abort
 # The raw data of a run lands in a folder under $DSY_CHARACTERIZE_DATA (default ~/.local/share/disyard/characterize).
 # Exit 0 the run completed and every criterion passed, 1 a criterion failed, 2 usage, 4 refused (the cluster lock is held
-# and the holder is named, the preflight failed, or `run` has no accepted baseline for the preset and host class),
-# 5 aborted as infrastructure.
+# and the holder is named, the preflight failed, or `run` has no accepted baseline for the preset and host class or no
+# usable patch template for the pause), 5 aborted as infrastructure.
 # A caller that holds the cluster lock for several runs sets DSY_CLUSTER_LOCK_HELD, which this script then does not take.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."

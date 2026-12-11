@@ -1,16 +1,22 @@
 """Intent: the pause adapter (Jobs over the control API, the class gauges and the load ledgers)
 answers the three questions `run_pause` asks, against fakes of those surfaces: what state the long
 job is in and whether it holds a slot, what the patched resume answered, and which jobs of its class
-went ahead of it."""
+went ahead of it. A resume with the committed patch template first uploads the bundle the template
+names, since the API refuses a template whose source it does not hold."""
 
+import json
 from collections import Counter
 
 import pytest
 from dsy_characterize.soak import jobs as jb
+from dsy_characterize.soak import patch
 from dsy_characterize.soak import pause as ps
-from dsy_loadgen.control import Outcome
+from dsy_loadgen.control import Controller, Outcome
+from dsy_loadgen.http import stream
 from dsy_loadgen.ledger import LedgerWriter, RunDir
 from dsy_loadgen.models import CallLine, EntryLine, RequestLine
+from dsy_loadgen.reconcile import Reads
+from dsy_loadgen.testing import FakeApi
 
 LONG_ID = "11111111-1111-4111-8111-111111111111"
 LATER_ID = "22222222-2222-4222-8222-222222222222"
@@ -197,3 +203,59 @@ def test_an_admission_the_ledgers_cannot_name_still_counts_against_the_pause(tmp
     assert jobs.admitted_ahead("long", 100, 400) == [
         "2 job(s) of class long, not named by a ledger"
     ]
+
+
+@pytest.fixture
+def paused_long_job(tmp_path):
+    """The fake API holding the 60 h job of the long tenant, paused after its workflow started, and
+    the ledger that names it."""
+    with FakeApi(tenants=("long",)) as api:
+        template = json.loads(patch.TEMPLATE.read_text())
+        header = {"batch_key": "soak-long-60h-0", "template": template}
+        entry = {"index": 0, "seed": 1, "parameters": {}}
+        lines = [json.dumps(line).encode() + b"\n" for line in (header, entry)]
+        answers = stream(f"{api.dispatch_url}/v1/tenants/long/batches", lines)
+        job_id = answers[0]["job_id"]
+        api.give_workflow("long", job_id)
+        api.set_status("long", job_id, "paused")
+        write_ledger(tmp_path, "soak-long-60h", "long", [job_id])
+        yield api, job_id
+
+
+def live_adapter(tmp_path, api, template, bundle):
+    return jb.ControlJobs(
+        lambda: jb.find_long_job("soak-long-60h", tmp_path),
+        template,
+        Controller(api.control_url),
+        Reads(api.dispatch_url, api.control_url),
+        Prometheus(),
+        EPOCH,
+        ["soak-long-60h"],
+        tmp_path,
+        bundle=bundle,
+    )
+
+
+def test_the_resume_puts_the_patched_bundle_in_the_tenants_store_and_sends_the_template(
+    tmp_path, paused_long_job
+):
+    api, job_id = paused_long_job
+    template, data = json.loads(patch.TEMPLATE.read_text()), patch.bundle_bytes()
+    jobs = live_adapter(tmp_path, api, template, data)
+
+    assert jobs.resume_patched(job_id) == jb.RESUMED
+    assert api.store.get(template["tasks"]["c0-build"]["params"]["source"]["uri"]) == data
+    assert api.patches_of("long", job_id) == [template]
+
+
+def test_an_upload_the_api_refuses_stops_the_resume_before_the_template_is_sent(
+    tmp_path, paused_long_job
+):
+    api, job_id = paused_long_job
+    api.fail("upload", "STORE_UNAVAILABLE")
+    template = json.loads(patch.TEMPLATE.read_text())
+    jobs = live_adapter(tmp_path, api, template, patch.bundle_bytes())
+
+    with pytest.raises(ps.PauseError, match="upload of the patched bundle answered 503"):
+        jobs.resume_patched(job_id)
+    assert api.patches_of("long", job_id) == []
