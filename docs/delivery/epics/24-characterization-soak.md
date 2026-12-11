@@ -36,7 +36,7 @@ The characterization lanes (0, H, R, P, N) need only #14 and #13 and start when 
 **host (settled). The desktop.**
 Every row of the node-size table and the soak run on the desktop that holds the cluster, a WSL VM with 19.5 GiB of memory and 8 CPUs [plan], which is the size preset `soak` was fitted for (`memory_mib` 15,104 and `obs_memory_mib` 17,664 in `deploy/presets/soak.yaml` [read]).
 The host class is part of a baseline's identity: a baseline compares only with a baseline of the same preset and host class (section 0.2).
-The soak preset's node CPU limits sum to 20 CPUs against the 8 host CPUs [read], so every soak run carries the environment flag `cpu_oversubscribed` and its CPU figures describe this host only.
+The soak preset's node CPU limits sum to 6 CPUs with observability on against the 8 host CPUs, so a soak run no longer carries the environment flag `cpu_oversubscribed` on this host.
 
 **standard_load (settled). Hybrid.**
 The node-size table has about 6 Temporal-only rows from a harness, plus one whole-platform row on preset `soak`.

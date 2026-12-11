@@ -1,4 +1,4 @@
-# The developer WSL VM with 16 GiB, total about 12 GiB, with the infra node the same size as in ci.
+# The developer WSL VM with 16 GiB, total about 12 GiB, with the infra node the same size as in ci and 6 CPUs in all.
 # Node sizes are hard container limits, and a node never exceeds its size.
 # Figures follow docs/delivery/spikes/S2/footprint.md: a pool node fits one pod slot of deploy/presets/slots plus the
 # daemons of the node, and the infra node fits its quota. Worker pool sizes are provisional estimates until real
@@ -6,31 +6,31 @@
 name: dev
 fitted: true
 memory_mib: 12288
-cpus: 13
+cpus: 6
 nodes:
   - role: control-plane
     count: 1
-    cpus: 2
+    cpus: 1
     memory_mib: 1280
   - role: infra
     count: 1
-    cpus: 4
+    cpus: 2
     memory_mib: 6144
   - role: obs
     count: 1
-    cpus: 1
+    cpus: 0.5
     memory_mib: 1024
   - role: compile
     count: 1
-    cpus: 2
+    cpus: 1
     memory_mib: 1536
   - role: simulate
     count: 1
-    cpus: 2
+    cpus: 0.5
     memory_mib: 768
   - role: aggregate
     count: 1
-    cpus: 2
+    cpus: 1
     memory_mib: 1536
 host:
   ports: deploy/host/ports.yaml

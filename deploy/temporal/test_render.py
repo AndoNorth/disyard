@@ -26,6 +26,8 @@ S10_LIMITS = {
     "matching": ("128Mi", "200m"),
     "worker": ("128Mi", "150m"),
 }
+# The CPU requests, lowered so the 2 CPU infra node holds them; the limits stay at S10_LIMITS.
+CPU_REQUESTS = {"frontend": "100m", "history": "250m", "matching": "100m", "worker": "50m"}
 SCHEMA_LIMITS = ("128Mi", "50m")
 KEYS = {"history.hostLevelCacheMaxSize": 1000, "history.eventsCacheMaxSizeBytes": 32768}
 CHECKSUM = "checksum/dynamic-config"
@@ -123,7 +125,9 @@ def test_limits_match_s10(rendered):
     for s, d in deployments(objects).items():
         assert d["spec"]["replicas"] == 1
         (container,) = d["spec"]["template"]["spec"]["containers"]
-        assert container["resources"] == sized(*S10_LIMITS[s])
+        expected = sized(*S10_LIMITS[s])
+        expected["requests"]["cpu"] = CPU_REQUESTS[s]
+        assert container["resources"] == expected
     job = schema_job(objects)["spec"]["template"]["spec"]
     for c in job["initContainers"] + job["containers"]:
         assert c["resources"] == sized(*SCHEMA_LIMITS)

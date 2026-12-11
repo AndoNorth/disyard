@@ -7,7 +7,7 @@ artifact:
 resources:
   objectstore:
     requests:
-      cpu: 250m
+      cpu: 150m
       memory: 704Mi
     limits:
       cpu: 440m

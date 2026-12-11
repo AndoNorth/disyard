@@ -36,9 +36,9 @@ The placement epic (#9) sets it from the figures that the Kubernetes workers epi
 
 | Pool | `cpu_milli` | `memory_mib` | `schedule_to_start_s` | `heartbeat_s` | `start_to_close_margin_s` |
 | --- | --- | --- | --- | --- | --- |
-| `compile` | 1000 | 1024 | 1800 | 60 | 120 |
+| `compile` | 800 | 1024 | 1800 | 60 | 120 |
 | `simulate` | 250 | 512 | 1800 | 60 | 120 |
-| `aggregate` | 1000 | 1024 | 1800 | 60 | 120 |
+| `aggregate` | 300 | 1024 | 1800 | 60 | 120 |
 
 The slots equal `deploy/presets/slots/ci.yaml`, and `packages/workflow/tests/test_pools.py` holds them equal.
 A placer takes the queue of a pool from `pools` of `naming.yaml`, so the queue names live in one file.

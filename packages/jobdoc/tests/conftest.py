@@ -36,7 +36,7 @@ GOOD = {
         "agg": {
             "type": "aggregate",
             "inputs": [{"task": "sim", "output": "result"}],
-            "cpu": 1,
+            "cpu": 0.3,
             "memory_mib": 512,
             "run_timeout_s": 600,
             "params": {"aggregation": "summary_stats", "args": {"blocks": ["pi"]}},

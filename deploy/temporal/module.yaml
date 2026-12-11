@@ -7,28 +7,28 @@ artifact:
 resources:
   temporal-frontend:
     requests:
-      cpu: 200m
+      cpu: 100m
       memory: 192Mi
     limits:
       cpu: 200m
       memory: 192Mi
   temporal-history:
     requests:
-      cpu: 450m
+      cpu: 250m
       memory: 576Mi
     limits:
       cpu: 450m
       memory: 576Mi
   temporal-matching:
     requests:
-      cpu: 200m
+      cpu: 100m
       memory: 128Mi
     limits:
       cpu: 200m
       memory: 128Mi
   temporal-worker:
     requests:
-      cpu: 150m
+      cpu: 50m
       memory: 128Mi
     limits:
       cpu: 150m

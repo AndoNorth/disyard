@@ -27,7 +27,7 @@ def test_unequal_requests_are_refused(tree_copy):
     target = tree_copy / "deploy/presets/slots/ci.yaml"
     target.write_text(
         target.read_text().replace(
-            'requests: {cpu: "1", memory: 1Gi}', 'requests: {cpu: "1", memory: 512Mi}', 1
+            "requests: {cpu: 800m, memory: 1Gi}", "requests: {cpu: 800m, memory: 512Mi}", 1
         )
     )
     run = slots("ci", tree_copy)

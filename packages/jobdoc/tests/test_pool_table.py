@@ -27,10 +27,19 @@ def test_the_fixture_has_the_shape_of_the_live_ci_file(root, fixture_dir):
     assert fixed["pools"].keys() == live["pools"].keys()
 
 
+# A pool node keeps its CPUs less 100m reserved and 100m of daemons, which fixes each slot.
+SLOT_CPU_MILLI = {
+    "ci": {"compile": 800, "simulate": 250, "aggregate": 300},
+    "dev": {"compile": 800, "simulate": 250, "aggregate": 800},
+    "soak": {"compile": 300, "simulate": 250, "aggregate": 300},
+}
+
+
 @pytest.mark.parametrize("preset", ["ci", "dev", "soak"])
 def test_live_slots_files_are_complete(root, preset):
     pools = load_profile(preset, root).pools
-    assert {pools.slot(t).cpu_milli for t in ("compile", "simulate", "aggregate")} == {1000, 250}
+    got = {t: pools.slot(t).cpu_milli for t in ("compile", "simulate", "aggregate")}
+    assert got == SLOT_CPU_MILLI[preset]
 
 
 def test_missing_pool_is_refused(tmp_path, fixture_dir, root):

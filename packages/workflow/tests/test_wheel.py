@@ -24,7 +24,7 @@ assert "guest_memory_cap" in exit_classes()
 for name in ("failures.yaml", "status.yaml"):
     assert (CONTRACT / name).read_text(), name
 placer_contract(StaticPlacer())
-request = PlacementRequest(task_type="compile", cpu_milli=1000, memory_mib=1024, run_timeout_s=600)
+request = PlacementRequest(task_type="compile", cpu_milli=800, memory_mib=1024, run_timeout_s=600)
 assert StaticPlacer().place(request).queue == "dsy-compile"
 assert set(FakeControl().activities()) >= {"emit", "load_plan"}
 """

@@ -19,9 +19,9 @@ volume_limit_mb = claim_mib * 8 // (10 * 7 * len(buckets))
 
 # The pod budget of module.yaml split across its containers, as (memory MiB, CPU millicores) of the request and limit.
 split = {
-    "store": {"memory": 384, "cpu_request": 150, "cpu_limit": 300},
-    "admin": {"memory": 160, "cpu_request": 50, "cpu_limit": 70},
-    "worker": {"memory": 160, "cpu_request": 50, "cpu_limit": 70},
+    "store": {"memory": 384, "cpu_request": 70, "cpu_limit": 300},
+    "admin": {"memory": 160, "cpu_request": 40, "cpu_limit": 70},
+    "worker": {"memory": 160, "cpu_request": 40, "cpu_limit": 70},
 }
 
 def total(key):
