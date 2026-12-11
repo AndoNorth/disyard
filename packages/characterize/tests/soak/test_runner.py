@@ -2,8 +2,10 @@
 the run, monitors it, stops the load at the end or at an abort, and writes a result that passes
 `check.sh --as soak`; a rehearsal says so, an abort carries its cause, `run` refuses without a
 baseline and accepts a `baselines.md` row copied from a report of the same host, the result carries
-that report's host class, and `soak.sh` refuses while another process holds the cluster lock. The
-loop runs against `FakeCluster` and recorded evidence on a virtual clock."""
+that report's host class, and `soak.sh` refuses while another process holds the cluster lock. A
+full run resumes its paused 60 h job with the committed patch template unless the environment
+names another, and refuses a template it cannot use. The loop runs against `FakeCluster` and
+recorded evidence on a virtual clock."""
 
 import json
 import os
@@ -18,10 +20,13 @@ from dsy_characterize.harness import limit as limit_detector
 from dsy_characterize.harness import preflight
 from dsy_characterize.model import Host
 from dsy_characterize.report.layout import RunFolder
-from dsy_characterize.soak import export, runner
+from dsy_characterize.soak import export, patch, runner
 from dsy_characterize.soak import pause as ps
 from dsy_characterize.soak import timetable as tt
+from dsy_characterize.soak.scenario import load as load_preset
 from dsy_faults.fake import FakeCluster
+from dsy_loadgen.client import Sources, build_template
+from dsy_workloads import bundle as workload_bundle
 
 ROOT = Path(__file__).resolve().parents[4]
 HOUR = 3600
@@ -322,26 +327,84 @@ def test_a_baseline_row_for_the_preset_and_host_class_is_what_accepts_a_run(tmp_
     assert runner.has_accepted_baseline("soak", "wsl-8c-20g", table)
 
 
-def test_a_row_copied_from_a_report_lets_run_past_the_baseline_check_on_the_host_it_measured(
-    tmp_path, monkeypatch, capsys
-):
-    """The row of `baselines.md` is copied from a report's header, so `run` must look up the host
-    class the reports write."""
+@pytest.fixture
+def measured_host(tmp_path, monkeypatch):
+    """A `baselines.md` row copied from a report's header, on the host that report measured."""
     header = MEASURED["header"]
     table = tmp_path / "baselines.md"
     table.write_text(
         "| preset | host class | report |\n| --- | --- | --- |\n"
         f"| soak | {header['host_class']} | {MEASURED_PATH.name} |\n"
     )
-    monkeypatch.setattr(runner, "ROOT", tmp_path)
     monkeypatch.setattr(runner, "BASELINES", table)
     monkeypatch.setattr(preflight, "read_host", lambda: Host.model_validate(header["host"]))
-    # With no pause template named, the check after the baseline refuses before any cluster call.
-    monkeypatch.delenv(runner.PATCH_TEMPLATE_ENV, raising=False)
+
+
+def test_a_row_copied_from_a_report_lets_run_past_the_baseline_check_on_the_host_it_measured(
+    tmp_path, monkeypatch, capsys, measured_host
+):
+    """The row of `baselines.md` is copied from a report's header, so `run` must look up the host
+    class the reports write."""
+    monkeypatch.setattr(runner, "ROOT", tmp_path)
+    # A pause template that cannot be read refuses the run after the baseline check, before any
+    # cluster call.
+    monkeypatch.setenv(runner.PATCH_TEMPLATE_ENV, str(tmp_path / "missing.json"))
     assert runner.main(["run"]) == runner.REFUSED
     refusal = capsys.readouterr().err
     assert "no accepted baseline" not in refusal
-    assert f"refused: {runner.PATCH_TEMPLATE_ENV} names no job template" in refusal
+    missing = tmp_path / "missing.json"
+    assert f"refused: the patch template {missing} is not a JSON job template" in refusal
+
+
+def committed_template() -> dict:
+    return json.loads(patch.TEMPLATE.read_text())
+
+
+def test_run_hands_the_committed_template_and_its_bundle_to_the_pause_when_none_is_named(
+    tmp_path, monkeypatch, measured_host
+):
+    monkeypatch.setenv("DSY_CHARACTERIZE_DATA", str(tmp_path / "data"))
+    monkeypatch.delenv(runner.PATCH_TEMPLATE_ENV, raising=False)
+    handed = []
+
+    class Reached(Exception):
+        """The first cluster call of the run."""
+
+    def first_cluster_call(folder, stack, mode, resume):
+        handed.append(resume)
+        raise Reached
+
+    monkeypatch.setattr(runner, "live_ports", first_cluster_call)
+    with pytest.raises(Reached):
+        runner.main(["run"])
+    [resume] = handed
+    assert resume.template == committed_template()
+    assert patch.sources(resume.template) == {patch.reference(resume.bundle)["sha256"]}
+
+
+def test_a_named_template_replaces_the_committed_one_and_brings_no_bundle_it_does_not_name(
+    tmp_path,
+):
+    """An operator may resume with the job's own template, whose bundle the load already
+    uploaded."""
+    [shape] = load_preset(patch.LONG_PRESET).shapes
+    own = build_template(shape, Sources().get(shape.bundle.name, 0)[1], False)
+    named = tmp_path / "own.json"
+    named.write_text(json.dumps(own))
+    resume = runner.resume_patch({runner.PATCH_TEMPLATE_ENV: str(named)})
+    assert resume.template == own
+    assert resume.bundle is None
+
+
+def test_a_committed_template_of_an_older_library_refuses_the_run(tmp_path, monkeypatch):
+    files = workload_bundle.files(patch.VARIANT, workload_bundle.CHECKPOINT_FORMATS)
+    files["dsy_workloads/paced_sim.py"] += b"\n# an edit after the template was written\n"
+    older = workload_bundle.pack(tmp_path / "older", files).read_bytes()
+    stale = tmp_path / "patch-template.json"
+    stale.write_text(json.dumps(patch.build(older)))
+    monkeypatch.setattr(patch, "TEMPLATE", stale)
+    with pytest.raises(runner.PatchRefused, match="no longer builds; write it again with"):
+        runner.resume_patch({})
 
 
 def test_the_soak_result_carries_the_host_class_of_a_report_measured_on_the_same_host(world):

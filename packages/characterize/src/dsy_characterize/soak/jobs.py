@@ -1,13 +1,17 @@
 """The `Jobs` port of the deliberate pause over the platform's own surfaces: the control API for
-the job's state and its patched resume, the live-jobs gauge for the slots it holds, and the
-`dsy-load` ledgers of the long class for the jobs admitted while it waited."""
+the job's state and its patched resume, the dispatch API for the bundle the patch names, the
+live-jobs gauge for the slots it holds, and the `dsy-load` ledgers of the long class for the jobs
+admitted while it waited."""
 
+import hashlib
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import quote
 
 from dsy_loadgen.control import Controller, Job, ledger_jobs
+from dsy_loadgen.http import HttpError, request
 from dsy_loadgen.ledger import RunDir, read
 from dsy_loadgen.reconcile import Reads
 
@@ -45,6 +49,22 @@ def find_long_job(run_id: str, root: Path | None = None) -> LongJob:
     return LongJob(found[0].job_id, found[0].tenant)
 
 
+def upload_source(dispatch: str, tenant: str, data: bytes) -> dict:
+    """Puts the source bundle `data` into the tenant's store through the dispatch API at `dispatch`,
+    created or already present, and returns the reference the API answers."""
+    sha256 = hashlib.sha256(data).hexdigest()
+    url = f"{dispatch}/v1/tenants/{quote(tenant)}/objects/source/{sha256}"
+    try:
+        status, answer = request(url, "PUT", data)
+    except HttpError as error:
+        raise PauseError(f"the upload of the patched bundle failed: {error}") from error
+    if status not in (200, 201):
+        raise PauseError(
+            f"the upload of the patched bundle answered {status}: {answer.get('code', answer)}"
+        )
+    return answer["reference"]
+
+
 def _timestamp(text: str) -> float:
     return datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp()
 
@@ -54,7 +74,9 @@ class ControlJobs:
 
     `find_job` names the paused job. `epoch` is the wall time of second 0 of the pause's clock.
     `class_ledgers` are the run ids of every load run whose jobs are of the paused job's class,
-    the paused job's own among them.
+    the paused job's own among them. `bundle` is the source bundle the template names, which the
+    resume uploads before it sends the template, since the API refuses a template whose source it
+    does not hold; None when the store already holds every source the template names.
     """
 
     def __init__(
@@ -67,9 +89,10 @@ class ControlJobs:
         epoch: float,
         class_ledgers: Iterable[str],
         ledger_root: Path | None = None,
+        bundle: bytes | None = None,
     ):
         self._find_job, self._job = find_job, None
-        self.template = template
+        self.template, self.bundle = template, bundle
         self.controller, self.reads, self.instant = controller, reads, instant
         self.epoch, self.class_ledgers, self.ledger_root = epoch, list(class_ledgers), ledger_root
 
@@ -109,6 +132,8 @@ class ControlJobs:
         return JobView(RUNNING if status["status"] in SLOT_STATES else status["status"], int(live))
 
     def resume_patched(self, job_id: str) -> str:
+        if self.bundle is not None:
+            upload_source(self.reads.dispatch, self.job.tenant, self.bundle)
         outcome = self.controller.resume_patched(self.job.tenant, [job_id], self.template)
         taken = outcome.counts["applied"] + outcome.counts["requested"]
         if taken == 1:
