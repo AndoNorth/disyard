@@ -60,19 +60,21 @@ def wait(check: Callable[[], Any], timeout_s: float, what: str, every_s: float =
     return value
 
 
-def submit(surfaces: Surfaces) -> Job:
-    source = surfaces.api.upload_source(source_bundle(BUNDLE))
+def submit(surfaces: Surfaces, data: bytes | None = None, interval_s: int = INTERVAL_S) -> Job:
+    """Submits the paced job over `data`, checkpointing every `interval_s` real seconds."""
+    source = surfaces.api.upload_source(data if data is not None else source_bundle(BUNDLE))
     key = api.batch_key("ckpt")
-    job_id = surfaces.api.submit_one(paced_job(source), key)
+    job_id = surfaces.api.submit_one(paced_job(source, interval_s=interval_s), key)
     row = postgres.job(surfaces.conn, job_id)
     job = Job(job_id, key, row, row.tenant if row else TENANT)
     surfaces.jobs.append(job)
     return job
 
 
-def running_beat(surfaces: Surfaces, job: Job) -> tuple[str, float] | None:
-    """The pod of the simulate attempt Temporal shows started and the progress of the last
-    heartbeat it holds for it, or None while no beat carries a progress."""
+def pending_beat(surfaces: Surfaces, job: Job) -> tuple[str, dict] | None:
+    """The pod of the simulate attempt Temporal shows started and the details of the last
+    heartbeat it holds for it, None while there is none. A killed attempt keeps its pending
+    activity until the heartbeat timeout, so this is what the workflow resumes from."""
     try:
         described = surfaces.loop.run_until_complete(
             temporal.describe(surfaces.workflows, job.job_id)
@@ -81,12 +83,18 @@ def running_beat(surfaces: Surfaces, job: Job) -> tuple[str, float] | None:
         return None
     for pending in described.raw_description.pending_activities:
         pod = pending.last_worker_identity.partition("@")[2]
-        if not pod.startswith("simulate-worker") or not pending.heartbeat_details.payloads:
-            continue
-        progress = heartbeat_progress(json.loads(pending.heartbeat_details.payloads[0].data))
-        if progress is not None:
-            return pod, progress
+        if pod.startswith("simulate-worker") and pending.heartbeat_details.payloads:
+            return pod, json.loads(pending.heartbeat_details.payloads[0].data)
     return None
+
+
+def running_beat(surfaces: Surfaces, job: Job) -> tuple[str, float] | None:
+    """The pod of the simulate attempt and the progress of its last heartbeat, or None while no
+    beat carries a progress."""
+    beat = pending_beat(surfaces, job)
+    if beat is None or (progress := heartbeat_progress(beat[1])) is None:
+        return None
+    return beat[0], progress
 
 
 def checkpoint_progress_of(surfaces: Surfaces, reference: dict) -> float:

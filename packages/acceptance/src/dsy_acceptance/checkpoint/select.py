@@ -7,6 +7,8 @@ TESTS = "packages/acceptance/tests/checkpoint"
 SCENARIOS = {
     "worker_kill": f"{TESTS}/test_worker_kill.py::test_worker_kill",
     "worker_kill_graceful": f"{TESTS}/test_worker_kill.py::test_worker_kill_graceful",
+    "fail_at_97": f"{TESTS}/test_patch_resume.py::test_fail_at_97",
+    "corrupt_head": f"{TESTS}/test_corrupt_head.py::test_corrupt_head",
 }
 
 
