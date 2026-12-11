@@ -2,12 +2,19 @@
   "schema": "urn:dsy:schema:baseline:report:1.0",
   "kind": "baseline",
   "header": {
-    "run_id": "2026-12-08-soak-nodesize-default-3g-33f536fe",
+    "run_id": "2026-12-08-harness-nodesize-capped-1g-33f536fe",
     "date": "2026-12-08",
-    "point": "nodesize-default-3g",
+    "point": "nodesize-capped-1g",
     "git_sha": "33f536fe4578bffccd7a9e38f042eb4e2da594d1",
     "versions_hash": "e0d2947313f028133c6033acda7610866e587733b28a9b48f77792f335452b00",
-    "preset": "soak",
+    "preset": "harness",
+    "preset_hash": null,
+    "nodes": [],
+    "load": {
+      "mode": "fixed",
+      "profile": "in-flight-100",
+      "hash": "0ee0f61cdcd199002fdd819e9e9a00b4f4469309448fa7e8a91f2d7bb61c7592"
+    },
     "host": {
       "cpu_model": "AMD Ryzen 5 7500F 6-Core Processor",
       "cores": 8,
@@ -35,7 +42,7 @@
       "checkpoint_interval_s": 30.0
     },
     "scenario": {
-      "hash": "20819cda52a34ad26958abc3caad2b3f2cc4e97f6516a3428ffe6a170d5e5d0a",
+      "hash": "d41b55122fb144030b93dbeb02bf7403823b66502a30e041288540fe72b86b2b",
       "seeds": [
         1
       ]
@@ -53,15 +60,15 @@
     {
       "name": "end_to_end_s",
       "unit": "s",
-      "n": 52237,
+      "n": 99950,
       "warmup_discarded": 50,
-      "min": 0.5905043249949813,
-      "p50": 3.6769201759889256,
-      "p90": 6.659540468972409,
-      "p99": 10.81594682400464,
-      "max": 45.16354937199503,
-      "mean": 4.073197008360051,
-      "stdev": 2.0821868041465126,
+      "min": 0.5865011849964503,
+      "p50": 3.6567822390061338,
+      "p90": 6.287893522006925,
+      "p99": 8.298780618002638,
+      "max": 34.96304669001256,
+      "mean": 3.8526836647115505,
+      "stdev": 1.6965145390577845,
       "query": "ledger:end_to_end"
     }
   ],
@@ -78,15 +85,12 @@
   "comparison": null,
   "rows": [
     {
-      "variant": "temporal 3 GiB, default cache keys",
-      "result": "stalled",
-      "jobs_per_s": 24.4,
-      "peak_memory_mib": 3061.3,
-      "peak_disk_mib": 1792.9,
-      "first_limit": {
-        "component": "temporal",
-        "signal": "memory_stall"
-      }
+      "variant": "temporal 1 GiB, both cache keys capped",
+      "result": "completed",
+      "jobs_per_s": 25.95,
+      "peak_memory_mib": 656.8,
+      "peak_disk_mib": 3438.8,
+      "first_limit": null
     }
   ],
   "invariants": {

@@ -10,4 +10,4 @@
 - spike S3b ran no such row
 - Flags: single_run, shared_daemon
 
-Report: `2026-12-08-soak-nodesize-capped-1g-pg-512m-33f536fe.json`.
+Report: `2026-12-08-harness-nodesize-capped-1g-pg-512m-33f536fe.json`.

@@ -16,6 +16,7 @@ from ..model import (
     Header,
     Host,
     Invariants,
+    Load,
     Measurement,
     QuietCheck,
     Repeats,
@@ -84,7 +85,7 @@ def latency_measurement(latencies_s: list[float]) -> list[Measurement]:
     ]
 
 
-def to_report(result: RowResult, preset: str = "soak", other_containers: int = 0) -> Report:
+def to_report(result: RowResult, preset: str = "harness", other_containers: int = 0) -> Report:
     """The report of one row. The product's heartbeat and checkpoint settings do not exist in the
     harness, so those two fields carry the activity timeout, the only timer a job has."""
     cores = os.cpu_count() or 1
@@ -134,6 +135,13 @@ def to_report(result: RowResult, preset: str = "soak", other_containers: int = 0
             git_sha=_git_sha(),
             versions_hash=hashlib.sha256((ROOT / "deploy/versions.yaml").read_bytes()).hexdigest(),
             preset=preset,
+            preset_hash=None,
+            nodes=[],
+            load=Load(
+                mode="fixed",
+                profile=f"in-flight-{IN_FLIGHT}",
+                hash=hashlib.sha256(scenario.encode()).hexdigest(),
+            ),
             host=Host(
                 cpu_model=_cpu_model(),
                 cores=cores,

@@ -17,16 +17,23 @@
           "title": "Kind",
           "type": "string"
         },
+        "load": {
+          "$ref": "#/$defs/Load"
+        },
+        "nodes": {
+          "items": {
+            "$ref": "#/$defs/Node"
+          },
+          "title": "Nodes",
+          "type": "array"
+        },
         "point": {
           "minLength": 1,
           "title": "Point",
           "type": "string"
         },
         "preset": {
-          "enum": [
-            "ci",
-            "soak"
-          ],
+          "pattern": "^[a-z][a-z0-9-]*$",
           "title": "Preset",
           "type": "string"
         },
@@ -46,6 +53,8 @@
         "kind",
         "preset",
         "host_class",
+        "nodes",
+        "load",
         "rehearsal"
       ],
       "title": "Against",
@@ -227,18 +236,37 @@
           "title": "Host Class",
           "type": "string"
         },
+        "load": {
+          "$ref": "#/$defs/Load"
+        },
+        "nodes": {
+          "items": {
+            "$ref": "#/$defs/Node"
+          },
+          "title": "Nodes",
+          "type": "array"
+        },
         "point": {
           "pattern": "^[a-z][a-z0-9-]*$",
           "title": "Point",
           "type": "string"
         },
         "preset": {
-          "enum": [
-            "ci",
-            "soak"
-          ],
+          "pattern": "^[a-z][a-z0-9-]*$",
           "title": "Preset",
           "type": "string"
+        },
+        "preset_hash": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Preset Hash"
         },
         "quiet_check": {
           "$ref": "#/$defs/QuietCheck"
@@ -268,6 +296,9 @@
         "git_sha",
         "versions_hash",
         "preset",
+        "preset_hash",
+        "nodes",
+        "load",
         "host",
         "host_class",
         "allocatable",
@@ -340,6 +371,37 @@
         "caps_hold"
       ],
       "title": "Invariants",
+      "type": "object"
+    },
+    "Load": {
+      "additionalProperties": false,
+      "description": "What was offered: `fixed` rates or batch sizes that are the same on every cluster size,\nor `relative` ones scaled to the size of the cluster.",
+      "properties": {
+        "hash": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Hash",
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "fixed",
+            "relative"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "profile": {
+          "minLength": 1,
+          "title": "Profile",
+          "type": "string"
+        }
+      },
+      "required": [
+        "mode",
+        "profile",
+        "hash"
+      ],
+      "title": "Load",
       "type": "object"
     },
     "Measurement": {
@@ -415,6 +477,47 @@
         "query"
       ],
       "title": "Measurement",
+      "type": "object"
+    },
+    "Node": {
+      "additionalProperties": false,
+      "description": "The node shape of one role in the preset the run used; the limits are per node.",
+      "properties": {
+        "count": {
+          "minimum": 1,
+          "title": "Count",
+          "type": "integer"
+        },
+        "cpus": {
+          "exclusiveMinimum": 0,
+          "title": "Cpus",
+          "type": "number"
+        },
+        "memory_mib": {
+          "minimum": 1,
+          "title": "Memory Mib",
+          "type": "integer"
+        },
+        "role": {
+          "enum": [
+            "control-plane",
+            "infra",
+            "obs",
+            "compile",
+            "simulate",
+            "aggregate"
+          ],
+          "title": "Role",
+          "type": "string"
+        }
+      },
+      "required": [
+        "role",
+        "count",
+        "cpus",
+        "memory_mib"
+      ],
+      "title": "Node",
       "type": "object"
     },
     "QuietCheck": {

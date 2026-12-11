@@ -237,10 +237,7 @@
           "type": "string"
         },
         "preset": {
-          "enum": [
-            "ci",
-            "soak"
-          ],
+          "pattern": "^[a-z][a-z0-9-]*$",
           "title": "Preset",
           "type": "string"
         },

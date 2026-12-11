@@ -1,7 +1,7 @@
-# Node-size row: temporal 2 GiB and 2 CPU, both cache keys capped
+# Node-size row: temporal 4 GiB, default cache keys
 
 - Result: **not_run**, optional row, not run: host time went to the six required rows
 - spike S3b ran no such row
 - Flags: single_run
 
-Report: `2026-12-08-soak-nodesize-capped-2g-2cpu-33f536fe.json`.
+Report: `2026-12-08-harness-nodesize-default-4g-33f536fe.json`.

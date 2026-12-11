@@ -2,12 +2,19 @@
   "schema": "urn:dsy:schema:baseline:report:1.0",
   "kind": "baseline",
   "header": {
-    "run_id": "2026-12-08-soak-nodesize-capped-2g-2cpu-33f536fe",
+    "run_id": "2026-12-08-harness-nodesize-default-2g-33f536fe",
     "date": "2026-12-08",
-    "point": "nodesize-capped-2g-2cpu",
+    "point": "nodesize-default-2g",
     "git_sha": "33f536fe4578bffccd7a9e38f042eb4e2da594d1",
     "versions_hash": "e0d2947313f028133c6033acda7610866e587733b28a9b48f77792f335452b00",
-    "preset": "soak",
+    "preset": "harness",
+    "preset_hash": null,
+    "nodes": [],
+    "load": {
+      "mode": "fixed",
+      "profile": "in-flight-100",
+      "hash": "0ee0f61cdcd199002fdd819e9e9a00b4f4469309448fa7e8a91f2d7bb61c7592"
+    },
     "host": {
       "cpu_model": "AMD Ryzen 5 7500F 6-Core Processor",
       "cores": 8,
@@ -35,19 +42,36 @@
       "checkpoint_interval_s": 30.0
     },
     "scenario": {
-      "hash": "373ab3c8cf9ab0e90cec789fa2e84bfb005f7843f31ac381581623cbed5d6139",
+      "hash": "51d052525286c8db3622ef505422b2e5a16f1cce01efe4a6f15fc104c180b95a",
       "seeds": [
         1
       ]
     },
     "cache_state": "cold",
     "quiet_check": {
-      "passed": true,
-      "findings": []
+      "passed": false,
+      "findings": [
+        "5 containers of other work ran on the daemon"
+      ]
     },
     "rehearsal": false
   },
-  "measurements": [],
+  "measurements": [
+    {
+      "name": "end_to_end_s",
+      "unit": "s",
+      "n": 34095,
+      "warmup_discarded": 50,
+      "min": 0.6279730649839621,
+      "p50": 3.70322143699741,
+      "p90": 6.621152806997998,
+      "p99": 11.375310625997372,
+      "max": 45.21558902601828,
+      "mean": 4.066463546426655,
+      "stdev": 2.2494317027907424,
+      "query": "ledger:end_to_end"
+    }
+  ],
   "repeats": {
     "runs": 1,
     "median_run": 1,
@@ -55,18 +79,21 @@
     "noisy": false
   },
   "flags": [
-    "single_run"
+    "single_run",
+    "shared_daemon"
   ],
   "comparison": null,
   "rows": [
     {
-      "variant": "temporal 2 GiB and 2 CPU, both cache keys capped",
-      "result": "not_run",
-      "jobs_per_s": null,
-      "peak_memory_mib": null,
-      "peak_disk_mib": null,
-      "first_limit": null,
-      "reason": "optional row, not run: host time went to the six required rows"
+      "variant": "temporal 2 GiB, default cache keys",
+      "result": "stalled",
+      "jobs_per_s": 24.38,
+      "peak_memory_mib": 2040.7,
+      "peak_disk_mib": 1208.4,
+      "first_limit": {
+        "component": "temporal",
+        "signal": "memory_stall"
+      }
     }
   ],
   "invariants": {

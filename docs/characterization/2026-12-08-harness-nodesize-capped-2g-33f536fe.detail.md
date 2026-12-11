@@ -10,4 +10,4 @@
 - spike S3b (another host, another run): 100,000 of 100,000 jobs, 32.4 jobs/s
 - Flags: single_run, shared_daemon
 
-Report: `2026-12-08-soak-nodesize-capped-2g-33f536fe.json`.
+Report: `2026-12-08-harness-nodesize-capped-2g-33f536fe.json`.

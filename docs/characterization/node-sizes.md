@@ -6,14 +6,14 @@ The whole-platform rows and the host statement are added by the later node-size 
 
 | Variant | Result | Jobs per second | Peak Temporal memory (MiB) | Peak Postgres disk (MiB) | First limit | Report | Spike S3b, other host |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| temporal 2 GiB, default cache keys | stalled | 24.38 | 2,041 | 1,208 | temporal memory_stall | [2026-12-08-soak-nodesize-default-2g-33f536fe](2026-12-08-soak-nodesize-default-2g-33f536fe.md) | wedged at 24,125 |
-| temporal 3 GiB, default cache keys | stalled | 24.4 | 3,061 | 1,793 | temporal memory_stall | [2026-12-08-soak-nodesize-default-3g-33f536fe](2026-12-08-soak-nodesize-default-3g-33f536fe.md) | wedged at 39,412 |
-| temporal 2 GiB, history cache cap only | stalled | 23.0 | 2,040 | 3,413 | temporal memory_stall | [2026-12-08-soak-nodesize-history-cap-2g-33f536fe](2026-12-08-soak-nodesize-history-cap-2g-33f536fe.md) | wedged at 70,957 |
-| temporal 2 GiB, both cache keys capped | completed | 26.16 | 660 | 3,463 | none | [2026-12-08-soak-nodesize-capped-2g-33f536fe](2026-12-08-soak-nodesize-capped-2g-33f536fe.md) | 100,000 done, 32.4 jobs/s, 678 MiB |
-| temporal 1 GiB, both cache keys capped | completed | 25.95 | 657 | 3,439 | none | [2026-12-08-soak-nodesize-capped-1g-33f536fe](2026-12-08-soak-nodesize-capped-1g-33f536fe.md) | 99,998 done, 34.1 jobs/s, 686 MiB |
-| temporal 1 GiB, both cache keys capped, postgres 512 MiB | completed | 25.19 | 665 | 3,412 | none | [2026-12-08-soak-nodesize-capped-1g-pg-512m-33f536fe](2026-12-08-soak-nodesize-capped-1g-pg-512m-33f536fe.md) | none |
-| temporal 2 GiB and 2 CPU, both cache keys capped | not_run: optional row, not run: host time went to the six required rows | n/a | n/a | n/a | none | [2026-12-08-soak-nodesize-capped-2g-2cpu-33f536fe](2026-12-08-soak-nodesize-capped-2g-2cpu-33f536fe.md) | none |
-| temporal 4 GiB, default cache keys | not_run: optional row, not run: host time went to the six required rows | n/a | n/a | n/a | none | [2026-12-08-soak-nodesize-default-4g-33f536fe](2026-12-08-soak-nodesize-default-4g-33f536fe.md) | none |
+| temporal 2 GiB, default cache keys | stalled | 24.38 | 2,041 | 1,208 | temporal memory_stall | [2026-12-08-harness-nodesize-default-2g-33f536fe](2026-12-08-harness-nodesize-default-2g-33f536fe.md) | wedged at 24,125 |
+| temporal 3 GiB, default cache keys | stalled | 24.4 | 3,061 | 1,793 | temporal memory_stall | [2026-12-08-harness-nodesize-default-3g-33f536fe](2026-12-08-harness-nodesize-default-3g-33f536fe.md) | wedged at 39,412 |
+| temporal 2 GiB, history cache cap only | stalled | 23.0 | 2,040 | 3,413 | temporal memory_stall | [2026-12-08-harness-nodesize-history-cap-2g-33f536fe](2026-12-08-harness-nodesize-history-cap-2g-33f536fe.md) | wedged at 70,957 |
+| temporal 2 GiB, both cache keys capped | completed | 26.16 | 660 | 3,463 | none | [2026-12-08-harness-nodesize-capped-2g-33f536fe](2026-12-08-harness-nodesize-capped-2g-33f536fe.md) | 100,000 done, 32.4 jobs/s, 678 MiB |
+| temporal 1 GiB, both cache keys capped | completed | 25.95 | 657 | 3,439 | none | [2026-12-08-harness-nodesize-capped-1g-33f536fe](2026-12-08-harness-nodesize-capped-1g-33f536fe.md) | 99,998 done, 34.1 jobs/s, 686 MiB |
+| temporal 1 GiB, both cache keys capped, postgres 512 MiB | completed | 25.19 | 665 | 3,412 | none | [2026-12-08-harness-nodesize-capped-1g-pg-512m-33f536fe](2026-12-08-harness-nodesize-capped-1g-pg-512m-33f536fe.md) | none |
+| temporal 2 GiB and 2 CPU, both cache keys capped | not_run: optional row, not run: host time went to the six required rows | n/a | n/a | n/a | none | [2026-12-08-harness-nodesize-capped-2g-2cpu-33f536fe](2026-12-08-harness-nodesize-capped-2g-2cpu-33f536fe.md) | none |
+| temporal 4 GiB, default cache keys | not_run: optional row, not run: host time went to the six required rows | n/a | n/a | n/a | none | [2026-12-08-harness-nodesize-default-4g-33f536fe](2026-12-08-harness-nodesize-default-4g-33f536fe.md) | none |
 
 Peak memory is anonymous memory of the container's cgroup. Postgres has 1 GiB of memory except in the last required row, where it has 512 MiB.
 Spike S3b's figures are printed for the reader: a different host, so no row is checked against them ([spike](../delivery/spikes/temporal.md)).

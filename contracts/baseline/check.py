@@ -30,6 +30,7 @@ NOISE_PCT = 10
 HOUR_S = 3600
 REHEARSAL_EDGE = 0.10
 CRITERIA = [f"C{i}" for i in range(1, 16)]
+ROLES = ["control-plane", "infra", "obs", "compile", "simulate", "aggregate"]
 PERCENTILES = ["min", "p50", "p90", "p99", "max"]
 
 
@@ -70,6 +71,14 @@ def report_before_schema(doc: dict) -> None:
                 "first-limit-without-component",
                 f"row {row.get('variant')!r} names a first_limit with no component",
             )
+
+
+def node_shape(nodes: list[dict]) -> list[tuple]:
+    return sorted((n["role"], n["count"], n["cpus"], n["memory_mib"]) for n in nodes)
+
+
+def load_name(load: dict) -> str:
+    return f"{load['profile']} ({load['mode']}, {load['hash'][:8]})"
 
 
 def report_rules(doc: dict) -> None:
@@ -122,6 +131,19 @@ def report_rules(doc: dict) -> None:
     if single and repeats["spread_pct"] != 0:
         raise Invalid("repeats-mismatch", "a single run has no spread, spread_pct must be 0")
 
+    roles = [n["role"] for n in header["nodes"]]
+    if header["preset"] == "harness":
+        if header["preset_hash"] is not None or roles:
+            raise Invalid(
+                "schema-violation",
+                "preset harness has no preset file: preset_hash must be null and nodes empty",
+            )
+    elif header["preset_hash"] is None or sorted(roles) != sorted(ROLES):
+        raise Invalid(
+            "schema-violation",
+            "a preset run needs preset_hash and one nodes entry for each of the six roles",
+        )
+
     comparison = doc["comparison"]
     if comparison:
         against = comparison["against"]
@@ -130,6 +152,18 @@ def report_rules(doc: dict) -> None:
                 "comparison-mismatch",
                 f"compared with {against['preset']} on {against['host_class']}, "
                 f"this report is {header['preset']} on {header['host_class']}",
+            )
+        if node_shape(against["nodes"]) != node_shape(header["nodes"]):
+            raise Invalid(
+                "comparison-mismatch",
+                "the node shape of the previous report differs from this report's: "
+                "a number never crosses cluster sizes",
+            )
+        if against["load"] != header["load"]:
+            raise Invalid(
+                "comparison-mismatch",
+                f"load {load_name(against['load'])} of the previous report differs from "
+                f"{load_name(header['load'])}",
             )
         if against["point"] != header["point"]:
             raise Invalid(

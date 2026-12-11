@@ -2,12 +2,19 @@
   "schema": "urn:dsy:schema:baseline:report:1.0",
   "kind": "baseline",
   "header": {
-    "run_id": "2026-12-08-soak-nodesize-default-4g-33f536fe",
+    "run_id": "2026-12-08-harness-nodesize-capped-2g-2cpu-33f536fe",
     "date": "2026-12-08",
-    "point": "nodesize-default-4g",
+    "point": "nodesize-capped-2g-2cpu",
     "git_sha": "33f536fe4578bffccd7a9e38f042eb4e2da594d1",
     "versions_hash": "e0d2947313f028133c6033acda7610866e587733b28a9b48f77792f335452b00",
-    "preset": "soak",
+    "preset": "harness",
+    "preset_hash": null,
+    "nodes": [],
+    "load": {
+      "mode": "fixed",
+      "profile": "in-flight-100",
+      "hash": "0ee0f61cdcd199002fdd819e9e9a00b4f4469309448fa7e8a91f2d7bb61c7592"
+    },
     "host": {
       "cpu_model": "AMD Ryzen 5 7500F 6-Core Processor",
       "cores": 8,
@@ -35,7 +42,7 @@
       "checkpoint_interval_s": 30.0
     },
     "scenario": {
-      "hash": "16c23f7b7ce6f37527e4365e2712aff93b42cbb66650b12b3061d2922badd40c",
+      "hash": "373ab3c8cf9ab0e90cec789fa2e84bfb005f7843f31ac381581623cbed5d6139",
       "seeds": [
         1
       ]
@@ -60,7 +67,7 @@
   "comparison": null,
   "rows": [
     {
-      "variant": "temporal 4 GiB, default cache keys",
+      "variant": "temporal 2 GiB and 2 CPU, both cache keys capped",
       "result": "not_run",
       "jobs_per_s": null,
       "peak_memory_mib": null,
