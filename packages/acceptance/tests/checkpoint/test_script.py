@@ -25,9 +25,9 @@ def run(*args: str, env: dict | None = None) -> subprocess.CompletedProcess:
 
 
 def test_an_unknown_scenario_is_a_usage_error_that_lists_the_ids():
-    result = run("-k", "compressed_30d")
+    result = run("-k", "no_such_scenario")
     assert result.returncode == 2
-    assert f"unknown scenario 'compressed_30d', one of: {', '.join(SCENARIOS)}" in result.stderr
+    assert f"unknown scenario 'no_such_scenario', one of: {', '.join(SCENARIOS)}" in result.stderr
 
 
 def test_a_k_without_an_id_is_a_usage_error():
