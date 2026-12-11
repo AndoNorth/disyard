@@ -23,6 +23,7 @@ from ..model import (
     Report,
     Row,
     ScenarioRef,
+    host_class,
 )
 from . import jobs
 from .driver import IN_FLIGHT, RowResult
@@ -90,7 +91,14 @@ def to_report(result: RowResult, preset: str = "harness", other_containers: int 
     harness, so those two fields carry the activity timeout, the only timer a job has."""
     cores = os.cpu_count() or 1
     ram = _ram_mib()
-    wsl = "microsoft" in platform.release().lower()
+    kernel = platform.release()
+    host = Host(
+        cpu_model=_cpu_model(),
+        cores=cores,
+        ram_mib=ram,
+        kernel=kernel,
+        wsl="microsoft" in kernel.lower(),
+    )
     lost = result.started - result.completed - result.failed - result.in_flight_at_end
     scenario = json.dumps(
         {
@@ -142,14 +150,8 @@ def to_report(result: RowResult, preset: str = "harness", other_containers: int 
                 profile=f"in-flight-{IN_FLIGHT}",
                 hash=hashlib.sha256(scenario.encode()).hexdigest(),
             ),
-            host=Host(
-                cpu_model=_cpu_model(),
-                cores=cores,
-                ram_mib=ram,
-                kernel=platform.release(),
-                wsl=wsl,
-            ),
-            host_class=f"{'wsl' if wsl else 'linux'}-{cores}c-{round(ram / 1024)}g",
+            host=host,
+            host_class=host_class(host),
             allocatable=Allocatable(cpu_millis=cores * 1000, memory_mib=ram),
             config=Config(
                 slots={"workflow": 1, "activity": 1},

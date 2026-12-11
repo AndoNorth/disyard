@@ -53,6 +53,12 @@ class Host(Strict):
     wsl: bool
 
 
+def host_class(host: Host) -> str:
+    """The `host_class` of a host, such as `wsl-8c-20g`, with RAM in whole GiB. Reports, soak
+    results and the rows of `baselines.md` are matched on it, so every writer calls this one."""
+    return f"{'wsl' if host.wsl else 'linux'}-{host.cores}c-{round(host.ram_mib / 1024)}g"
+
+
 class Allocatable(Strict):
     cpu_millis: Annotated[int, Field(ge=1)]
     memory_mib: Annotated[int, Field(ge=1)]

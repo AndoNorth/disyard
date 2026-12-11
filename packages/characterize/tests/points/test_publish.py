@@ -89,5 +89,18 @@ def test_the_latency_report_passes_the_baseline_check_and_says_what_is_not_a_ser
     assert "Schedule-to-start per task is not a series" in text
 
 
+def test_a_point_report_names_its_host_class_as_the_rows_of_baselines_md_do(
+    tmp_path, check_baseline
+):
+    """A `baselines.md` row is copied from a report's header and the soak runner looks it up, so
+    the report writes the one host class format: platform, cores, then RAM in whole GiB."""
+    report, text, _ = publish_point(
+        tmp_path, "latency", sweep_latency, measure_latency, check_baseline
+    )
+    # PREFLIGHT's 19,968 MiB is 19.5 GiB, which rounds to 20.
+    assert report.header.host_class == "wsl-8c-20g"
+    assert "on host class `wsl-8c-20g`" in text
+
+
 def sweep_throughput_quiet(ctx, live, fetch):
     return sweep_throughput(ctx, live, fetch, announce=lambda line: None)

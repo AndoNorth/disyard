@@ -30,6 +30,7 @@ from dsy_loadgen.reconcile import Reads
 
 from ..harness import limit as limit_detector
 from ..harness import preflight
+from ..model import host_class
 from ..report.layout import RunFolder, data_dir
 from . import export, pause, timetable
 from .abort import SoakAbort, check_slots
@@ -238,9 +239,7 @@ def run_soak(
     if pre.failures:
         refusal = "; ".join(f"{f.id}: {f.detail}" for f in pre.failures)
         return Outcome(REFUSED, refusal=f"preflight failed: {refusal}")
-    header = header_for(
-        mode, git_sha, preflight.host_class(pre.host), day or datetime.now(UTC).date()
-    )
+    header = header_for(mode, git_sha, host_class(pre.host), day or datetime.now(UTC).date())
     tt = timetable.generate(seed, mode.length_s, mode.rehearsal, entries=ports.entries)
     folder.write_json("timetable.json", tt.as_document())
 
@@ -595,8 +594,8 @@ def main(argv: list[str] | None = None) -> int:
         return recompute(args.folder)
 
     mode = MODES[args.command]
-    host = preflight.host_class(preflight.read_host())
-    if mode.name == "run" and not has_accepted_baseline(PRESET, host):
+    host = host_class(preflight.read_host())
+    if mode.name == "run" and not has_accepted_baseline(PRESET, host, BASELINES):
         print(
             f"refused: no accepted baseline for preset {PRESET} and host class {host} "
             f"in {BASELINES.relative_to(ROOT)}",

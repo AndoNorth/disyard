@@ -20,6 +20,7 @@ Add `--seed N` to a run to change the timetable. The same seed and length give t
 1. Takes the cluster lock for its whole length. A second run, and every other command that takes the lock, refuses while it is held; `just soak` names the holder and exits 4.
 2. Runs the preflight of the harness. A failed finding refuses the run (exit 4). A warning stays in the result's notes and explains a failed criterion.
 3. `run` also needs a row for the preset and host class in `docs/characterization/baselines.md`, whose first two cells are the preset and the host class. Without one it exits 4 and names the missing baseline.
+   Copy the host class cell from the `host_class` of the baseline report's header, such as `wsl-8c-23g`; the preflight prints the same value on its `host class:` line.
    It also exits 4 when `DSY_SOAK_PATCH_TEMPLATE` names no job template file for the pause of step 7.
 4. Reads the replica count of each worker deployment, starts the `dsy-load` presets of the soak, and executes the timetable. Every minute it checks the slot counts, reads the limit signals and looks for an abort request. Each disruption is marked on Grafana.
 5. A slot count that differs from the one read at the start aborts the run. An abort stops the load, keeps the cluster up and still writes a result.
