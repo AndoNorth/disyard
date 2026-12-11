@@ -6,6 +6,8 @@
 # dsy, the observability stack off, or the cluster lock was not taken in time.
 # A caller that holds the cluster lock for several runs sets DSY_CLUSTER_LOCK_HELD, which this script then does not take.
 #
+# e2e.sh -k <expr> runs only the scenarios whose tests match the pytest expression, after the whole smoke gate.
+#
 # e2e.sh --loop <n> runs n full passes (smoke gate, then scenarios, each with its own budget) on one hold of the cluster lock,
 # so the passes are consecutive on one deploy. It prints one "pass i/n ok|FAIL" line per pass and a count line,
 # and stops at the first failure with that pass's exit code. The loop is for the exit-test window only:
@@ -17,17 +19,25 @@ preset=${DSY_PRESET:-ci}
 budget_s=600
 
 loop=
-case ${1:-} in
-    --loop)
-        loop=${2:-}
-        case $loop in
-            '' | *[!0-9]* | 0*) echo "usage: e2e.sh [--loop <n>], n a positive integer, not '$loop'" >&2; exit 2 ;;
-        esac
-        [ $# -eq 2 ] || { echo "usage: e2e.sh [--loop <n>]" >&2; exit 2; }
-        ;;
-    '') ;;
-    *) echo "usage: e2e.sh [--loop <n>]" >&2; exit 2 ;;
-esac
+select=
+usage() { echo "usage: e2e.sh [--loop <n>] [-k <expr>]${1:+, $1}" >&2; exit 2; }
+while [ $# -gt 0 ]; do
+    case $1 in
+        --loop)
+            loop=${2:-}
+            case $loop in
+                '' | *[!0-9]* | 0*) usage "n a positive integer, not '$loop'" ;;
+            esac
+            shift 2
+            ;;
+        -k)
+            select=${2:-}
+            [ -n "$select" ] || usage "-k takes a pytest expression"
+            shift 2
+            ;;
+        *) usage ;;
+    esac
+done
 
 # Only ci deploys the pool workers the jobs run on, and with the stack on, the query step.
 [ "$preset" = ci ] || { echo "usage: e2e needs preset ci, the only preset that deploys the pool workers, not $preset" >&2; exit 2; }
@@ -55,7 +65,7 @@ run_pass() {
 
     # On the budget the suite gets SIGINT to restore shared state and print its last lines, and is killed 10 s later.
     rc=0
-    timeout -s INT -k 10 "$budget_s" uv run --frozen pytest packages/acceptance/tests/e2e -q -p no:cacheprovider || rc=$?
+    timeout -s INT -k 10 "$budget_s" uv run --frozen pytest packages/acceptance/tests/e2e -q -p no:cacheprovider ${select:+-k "$select"} || rc=$?
     case $rc in
         0 | 1) exit "$rc" ;;
         124) exit 1 ;;

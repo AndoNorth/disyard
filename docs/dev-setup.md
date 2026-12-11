@@ -67,7 +67,7 @@ No logic lives in the justfile, and each real recipe calls `scripts/<name>.sh`.
 | `cluster-verify` | real | - | read-only checks that the cluster `dsy` matches `DSY_PRESET` (default `ci`): preset, pod slots, module budget, nodes, node limits, quotas, module readiness, live requests, pressure and loopback ports, one `ok` or `FAIL` line each |
 | `smoke` | real | - | the smoke gate: attaches to the running `ci` cluster, checks every layer and runs one job to its known answer within 300 s, see [the validation matrix](runbooks/validation-matrix.md#the-smoke-rows) |
 | `scan [deps \| images \| secrets]` | real | - | the security scans, see [Security scans](#security-scans) |
-| `e2e` | real | - | the end-to-end run: the smoke gate, then the level 4 scenarios, in a 600 s budget, see [the test ladder](acceptance-ladder.md) |
+| `e2e [-k expr]` | real | - | the end-to-end run: the smoke gate, then the level 4 scenarios, or only those whose tests match the pytest expression, in a 600 s budget, see [the test ladder](acceptance-ladder.md) |
 | `load-test` | real | - | the load tool `dsy-load` against the deployed API, see [the load test runbook](runbooks/load-test.md) |
 | `characterize [--repeats N] [point]` | real | characterization | one characterization point, or every point, against the running cluster; takes the cluster lock, writes the raw data outside the repository and exits 3 for a point not built yet, `--list` names the points |
 | `soak [args]` | stub | soak | the soak run, takes the cluster lock and exits 3 until it is built |
