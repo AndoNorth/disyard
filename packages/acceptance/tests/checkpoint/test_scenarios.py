@@ -4,6 +4,7 @@ import json
 from types import SimpleNamespace
 
 from dsy_acceptance.checkpoint.corrupt_head import head_of
+from dsy_acceptance.checkpoint.format_refused import refused
 from dsy_acceptance.checkpoint.patch_resume import pause_reason
 
 
@@ -31,3 +32,11 @@ def test_the_head_is_the_checkpoint_of_the_last_heartbeat():
     assert head_of({"progress": 0.5, "checkpoint": ref}) == ref
     assert head_of({"progress": 0.0}) is None
     assert head_of(None) is None
+
+
+def test_a_paused_job_shows_a_format_refusal_only_with_the_typed_reason():
+    refusal = {"status": "paused", "detail": {"last_refusal": "CHECKPOINT_FORMAT_UNREADABLE"}}
+    assert refused(refusal)
+    assert not refused({"status": "paused", "detail": {"last_refusal": None}})
+    assert not refused({"status": "paused"})
+    assert not refused({**refusal, "status": "running"})

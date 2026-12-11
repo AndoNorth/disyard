@@ -20,3 +20,9 @@ def test_the_simulate_task_checkpoints_every_interval_of_a_ten_minute_job():
     assert (task["checkpoint"], task["checkpoint_interval_s"]) == (True, 60)
     assert task["params"]["workload"] == "paced_sim"
     assert task["params"]["args"]["sim_seconds"] / task["params"]["args"]["pace"] == 600
+
+
+def test_a_bundle_declares_the_formats_it_is_given_in_place_of_the_librarys():
+    both = {"reads": [1, 2], "writes": [1]}
+    with tarfile.open(fileobj=io.BytesIO(source_bundle("v", formats=both)), mode="r") as tar:
+        assert json.loads(tar.extractfile(bundle.FORMATS_FILE).read()) == both

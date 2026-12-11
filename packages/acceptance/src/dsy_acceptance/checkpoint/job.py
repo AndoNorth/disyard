@@ -11,12 +11,16 @@ from ..clients import api
 from . import DUTY_PCT, HEARTBEAT_EVERY, INTERVAL_S, PACE, REAL_S, SIM_SECONDS
 
 
-def source_bundle(variant: str, edit: Callable[[dict[str, bytes]], None] | None = None) -> bytes:
+def source_bundle(
+    variant: str,
+    edit: Callable[[dict[str, bytes]], None] | None = None,
+    formats: dict[str, list[int]] | None = None,
+) -> bytes:
     """The workload library bundle of `variant` with the checkpoint formats the library declares,
-    after `edit` changed its files in place. Without the formats the compile records none in the
-    build info, and a resume is refused as checkpoint_format_unreadable because a module that
-    declares none reads none."""
-    files = bundle.files(variant, bundle.CHECKPOINT_FORMATS)
+    or `formats` when given, after `edit` changed its files in place. Without formats the compile
+    records none in the build info, and a resume is refused as checkpoint_format_unreadable because
+    a module that declares none reads none."""
+    files = bundle.files(variant, formats or bundle.CHECKPOINT_FORMATS)
     if edit is not None:
         edit(files)
     with tempfile.TemporaryDirectory(prefix="dsy-bundle-") as work:
