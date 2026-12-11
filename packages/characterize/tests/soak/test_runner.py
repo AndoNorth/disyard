@@ -1,8 +1,9 @@
 """Intent: the soak runner (spec 24, Q.1) runs the load and the timetable in order for the length of
 the run, monitors it, stops the load at the end or at an abort, and writes a result that passes
 `check.sh --as soak`; a rehearsal says so, an abort carries its cause, `run` refuses without a
-baseline, and `soak.sh` refuses while another process holds the cluster lock. The loop runs against
-`FakeCluster` and recorded evidence on a virtual clock."""
+baseline and accepts a `baselines.md` row copied from a report of the same host, the result carries
+that report's host class, and `soak.sh` refuses while another process holds the cluster lock. The
+loop runs against `FakeCluster` and recorded evidence on a virtual clock."""
 
 import json
 import os
@@ -25,6 +26,8 @@ from dsy_faults.fake import FakeCluster
 ROOT = Path(__file__).resolve().parents[4]
 HOUR = 3600
 HOST = Host(cpu_model="test cpu", cores=8, ram_mib=20480, kernel="6.6", wsl=True)
+MEASURED_PATH = ROOT / "docs/characterization/2026-12-08-harness-nodesize-default-2g-33f536fe.json"
+MEASURED = json.loads(MEASURED_PATH.read_text())
 COMPRESSED = runner.Mode("compressed", HOUR, True)
 SIMULATE_LABELS = {"app.kubernetes.io/name": "simulate-worker"}
 
@@ -309,14 +312,44 @@ def test_lock_holders_names_another_process_with_the_file_open_and_not_this_one(
 
 def test_a_baseline_row_for_the_preset_and_host_class_is_what_accepts_a_run(tmp_path):
     table = tmp_path / "baselines.md"
-    assert not runner.has_accepted_baseline("soak", "8c-20g-wsl", table)
+    assert not runner.has_accepted_baseline("soak", "wsl-8c-20g", table)
     table.write_text(
         "| preset | host class | report |\n| --- | --- | --- |\n"
-        "| ci | 8c-20g-wsl | a.json |\n| soak | 4c-8g | b.json |\n"
+        "| ci | wsl-8c-20g | a.json |\n| soak | linux-4c-8g | b.json |\n"
     )
-    assert not runner.has_accepted_baseline("soak", "8c-20g-wsl", table)
-    table.write_text(table.read_text() + "| soak | 8c-20g-wsl | c.json |\n")
-    assert runner.has_accepted_baseline("soak", "8c-20g-wsl", table)
+    assert not runner.has_accepted_baseline("soak", "wsl-8c-20g", table)
+    table.write_text(table.read_text() + "| soak | wsl-8c-20g | c.json |\n")
+    assert runner.has_accepted_baseline("soak", "wsl-8c-20g", table)
+
+
+def test_a_row_copied_from_a_report_lets_run_past_the_baseline_check_on_the_host_it_measured(
+    tmp_path, monkeypatch, capsys
+):
+    """The row of `baselines.md` is copied from a report's header, so `run` must look up the host
+    class the reports write."""
+    header = MEASURED["header"]
+    table = tmp_path / "baselines.md"
+    table.write_text(
+        "| preset | host class | report |\n| --- | --- | --- |\n"
+        f"| soak | {header['host_class']} | {MEASURED_PATH.name} |\n"
+    )
+    monkeypatch.setattr(runner, "ROOT", tmp_path)
+    monkeypatch.setattr(runner, "BASELINES", table)
+    monkeypatch.setattr(preflight, "read_host", lambda: Host.model_validate(header["host"]))
+    # With no pause template named, the check after the baseline refuses before any cluster call.
+    monkeypatch.delenv(runner.PATCH_TEMPLATE_ENV, raising=False)
+    assert runner.main(["run"]) == runner.REFUSED
+    refusal = capsys.readouterr().err
+    assert "no accepted baseline" not in refusal
+    assert f"refused: {runner.PATCH_TEMPLATE_ENV} names no job template" in refusal
+
+
+def test_the_soak_result_carries_the_host_class_of_a_report_measured_on_the_same_host(world):
+    host = Host.model_validate(MEASURED["header"]["host"])
+    world.ports.preflight = lambda: preflight.Result(host, "warm", [])
+    go(world)
+    document = json.loads((world.folder.path / "soak-result.json").read_text())
+    assert document["header"]["host_class"] == MEASURED["header"]["host_class"]
 
 
 class S3:

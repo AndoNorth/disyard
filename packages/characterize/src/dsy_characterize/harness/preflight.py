@@ -28,7 +28,7 @@ from typing import Literal
 
 import yaml
 
-from dsy_characterize.model import Host, QuietCheck
+from dsy_characterize.model import Host, QuietCheck, host_class
 
 ROOT = Path(__file__).resolve().parents[5]
 
@@ -104,10 +104,6 @@ class Result:
 
 def disk_budget_mib(jobs: int) -> float:
     return (STATE_MIB_PER_100K_JOBS + STORE_MIB_PER_100K_JOBS) * jobs / 100_000
-
-
-def host_class(host: Host) -> str:
-    return f"{host.cores}c-{round(host.ram_mib / 1024)}g{'-wsl' if host.wsl else ''}"
 
 
 def evaluate(p: Probe) -> Result:

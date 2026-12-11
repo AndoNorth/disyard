@@ -30,6 +30,7 @@ from ..model import (
     Report,
     Row,
     ScenarioRef,
+    host_class,
 )
 from .sweeps import LATENCY, LEVELS
 
@@ -142,7 +143,7 @@ def build(summary_dir: Path, data: Path) -> tuple[Report, dict]:
             # The ladder rates are absolute jobs per second, the same on every cluster size.
             load=Load(mode="fixed", profile=f"characterize-{point}", hash=scenario.hash),
             host=host,
-            host_class=f"{'wsl' if host.wsl else 'linux'}-{host.cores}c-{round(ram / 1024)}g",
+            host_class=host_class(host),
             allocatable=Allocatable(cpu_millis=host.cores * 1000, memory_mib=ram),
             config=Config(
                 slots=slots, caps=caps, quotas=quotas, heartbeat_s=60, checkpoint_interval_s=600

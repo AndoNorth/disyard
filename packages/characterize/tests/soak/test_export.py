@@ -13,7 +13,7 @@ HEADER = export.Header(
     day=date(2026, 12, 11),
     git_sha="a" * 40,
     preset="soak",
-    host_class="8c-20g-wsl",
+    host_class="wsl-8c-20g",
     rehearsal=True,
     duration_s=1800,
 )
