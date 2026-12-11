@@ -5,11 +5,12 @@ job still succeeds."""
 import time
 
 from dsy_clusterkit import WORKERS
+from dsy_workflow.failures import CORRUPT
 from dsy_workflow.harness.cluster import TERMINAL
 
 from ..failures.artifacts import store
 from ..failures.execution.surfaces import SIMULATE, live
-from . import KILL_AT, kubectl
+from . import KILL_AT, history, kubectl
 from .worker_kill import (
     JOB_S,
     REPLACEMENT_S,
@@ -23,6 +24,11 @@ from .worker_kill import (
 )
 
 FALLBACKS = 'sum(dsy_workflow_checkpoint_fallbacks_total{to="previous"})'
+# The workflow holds a checkpoint only from the end of an attempt or of a segment, so a job run in
+# one segment holds the head alone when its worker dies, and a corrupt head then falls back to the
+# start of the task. Segments of 2 minutes end near progress 0.2 and 0.4 of the 10 minute job, so
+# the killed attempt leaves at least one checkpoint before its head, whichever beat it died on.
+SEGMENT_S = 120
 # Prometheus scrapes on an interval, so a count that moved shows up a little later.
 SCRAPE_WAIT_S = 120.0
 
@@ -33,11 +39,20 @@ def head_of(details: dict | None) -> dict | None:
     return None if details is None else details.get("checkpoint")
 
 
+def after_corrupt(attempts: list[history.Attempt], head: str) -> history.Attempt | None:
+    """The attempt that followed the one that resumed from the `head` uri and found it corrupt,
+    None while there is none."""
+    for found, following in zip(attempts, attempts[1:], strict=False):
+        if (found.resumed_from or {}).get("uri") == head and found.ended == f"failed:{CORRUPT}":
+            return following
+    return None
+
+
 def run() -> Result:
     out = Result()
     with live() as surfaces:
         before = surfaces.prom_sum(FALLBACKS)
-        job = submit(surfaces)
+        job = submit(surfaces, segment_s=SEGMENT_S)
         out.see(f"job {job.job_id}")
         pod, seen = wait(
             lambda: (b := running_beat(surfaces, job)) and b[1] >= KILL_AT and b,
@@ -65,12 +80,16 @@ def run() -> Result:
             status = surfaces.status(job)["status"]
             out.see(f"job {status}")
             out.expect(status == "succeeded", "the job succeeded")
-            resumed = [a for a in history_of(surfaces, job) if a.resumed_from]
-            out.expect(bool(resumed), "an attempt resumed from a checkpoint")
-            if resumed:
-                used = resumed[0].resumed_from["uri"]
-                out.see(f"the resume used {used}")
-                out.expect(used != head["uri"], "the resume did not use the corrupt head")
+            fallback = after_corrupt(history_of(surfaces, job), head["uri"])
+            found = f"an attempt resumed from the head and ended {CORRUPT}"
+            out.expect(fallback is not None, found)
+            if fallback is not None:
+                used = (fallback.resumed_from or {}).get("uri")
+                out.see(f"attempt a{fallback.number} after it resumed from {used}")
+                out.expect(
+                    used is not None and used != head["uri"],
+                    "the attempt after it resumed from a checkpoint before the head",
+                )
             deadline = time.monotonic() + SCRAPE_WAIT_S
             while (after := surfaces.prom_sum(FALLBACKS)) - before < 1:
                 if time.monotonic() > deadline:

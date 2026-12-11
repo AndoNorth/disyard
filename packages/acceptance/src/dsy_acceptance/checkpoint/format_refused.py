@@ -1,12 +1,16 @@
 """The format refusal scenario: a paused job holds a checkpoint of format 1, a patch whose module
-reads only format 2 is refused and the job stays paused with nothing started, and a patch that
-reads both formats resumes it to success."""
+reads only format 2 is refused and the job stays paused with no guest started, and a patch that
+reads both formats resumes it to success.
+
+The worker makes the format check, so the refused resume places the task and runs one attempt,
+which ends at the check before the guest starts."""
 
 from dsy_workflow.harness.cluster import TERMINAL
+from dsy_workflow.taskpath import FORMAT_UNREADABLE
 
 from ..e2e.control import control_call, kept_checkpoint
 from ..failures.execution.surfaces import live
-from . import KILL_AT
+from . import KILL_AT, history
 from .job import paced_job, source_bundle
 from .patch_resume import pause_reason
 from .worker_kill import (
@@ -31,6 +35,12 @@ def refused(answer: dict) -> bool:
     the patched module cannot read the checkpoint format."""
     detail = answer.get("detail") or {}
     return answer["status"] == "paused" and detail.get("last_refusal") == REFUSAL
+
+
+def ran_no_guest(attempts: list[history.Attempt]) -> bool:
+    """Whether the attempts of a refused resume are the one its worker ended at the format check,
+    which comes before the guest starts."""
+    return [a.ended for a in attempts] == [f"failed:{FORMAT_UNREADABLE}"]
 
 
 def run() -> Result:
@@ -74,7 +84,10 @@ def run() -> Result:
         reason = pause_reason(surfaces.events(job))
         out.see(f"pause reason {reason}")
         out.expect(reason == REASON, f"the pause reason is {REASON}")
-        out.expect(len(history_of(surfaces, job)) == attempts, "the refused resume started nothing")
+        tried = history_of(surfaces, job)[attempts:]
+        out.see(f"the refused resume ran {', '.join(a.ended for a in tried) or 'no attempt'}")
+        out.expect(ran_no_guest(tried), "the refused resume started no guest")
+        out.expect(kept_checkpoint(answer) == kept, "the refused resume kept the paused checkpoint")
 
         readable = surfaces.api.upload_source(source_bundle(BUNDLE + "-both", formats=BOTH))
         act(job.job_id, "resume", paced_job(readable))

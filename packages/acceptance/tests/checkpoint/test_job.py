@@ -5,6 +5,8 @@ import io
 import json
 import tarfile
 
+from dsy_acceptance.checkpoint import KILL_AT
+from dsy_acceptance.checkpoint.corrupt_head import SEGMENT_S
 from dsy_acceptance.checkpoint.job import paced_job, source_bundle
 from dsy_workloads import bundle
 
@@ -26,3 +28,12 @@ def test_a_bundle_declares_the_formats_it_is_given_in_place_of_the_librarys():
     both = {"reads": [1, 2], "writes": [1]}
     with tarfile.open(fileobj=io.BytesIO(source_bundle("v", formats=both)), mode="r") as tar:
         assert json.loads(tar.extractfile(bundle.FORMATS_FILE).read()) == both
+
+
+def test_the_corrupt_head_job_ends_two_segments_before_its_kill():
+    # The workflow holds a checkpoint only from a segment or attempt end, so a kill with fewer
+    # behind it leaves the head alone and its corruption falls back to the start.
+    task = paced_job({"uri": "s3://dsy-sources/x"}, segment_s=SEGMENT_S)["tasks"]["sim"]
+    real_s = task["params"]["args"]["sim_seconds"] / task["params"]["args"]["pace"]
+    assert task["checkpoint_interval_s"] <= task["segment_s"]
+    assert 2 * task["segment_s"] < KILL_AT * real_s

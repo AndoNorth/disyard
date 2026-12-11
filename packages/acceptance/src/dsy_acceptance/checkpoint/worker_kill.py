@@ -60,11 +60,18 @@ def wait(check: Callable[[], Any], timeout_s: float, what: str, every_s: float =
     return value
 
 
-def submit(surfaces: Surfaces, data: bytes | None = None, interval_s: int = INTERVAL_S) -> Job:
-    """Submits the paced job over `data`, checkpointing every `interval_s` real seconds."""
+def submit(
+    surfaces: Surfaces,
+    data: bytes | None = None,
+    interval_s: int = INTERVAL_S,
+    segment_s: int | None = None,
+) -> Job:
+    """Submits the paced job over `data`, checkpointing every `interval_s` real seconds, in
+    segments of `segment_s` when given."""
     source = surfaces.api.upload_source(data if data is not None else source_bundle(BUNDLE))
     key = api.batch_key("ckpt")
-    job_id = surfaces.api.submit_one(paced_job(source, interval_s=interval_s), key)
+    document = paced_job(source, interval_s=interval_s, segment_s=segment_s)
+    job_id = surfaces.api.submit_one(document, key)
     row = postgres.job(surfaces.conn, job_id)
     job = Job(job_id, key, row, row.tenant if row else TENANT)
     surfaces.jobs.append(job)
