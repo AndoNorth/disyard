@@ -28,6 +28,7 @@ SIM = "sim"
 OBS = "dsy-obs"
 RESULTS_BUCKET = "dsy-results"
 READ_ROLE = "export"
+TEMPORAL_PORT = 7233
 
 
 @dataclass(frozen=True)
@@ -320,7 +321,7 @@ def live() -> Iterator[Surfaces]:
     with contextlib.ExitStack() as stack:
         database = stack.enter_context(forwarded(INFRA, "pod/appdb-0", 5432))
         objects = stack.enter_context(forwarded(INFRA, "svc/objectstore", 8333))
-        server = stack.enter_context(forwarded(INFRA, "svc/temporal-frontend", 7233))
+        server = stack.enter_context(forwarded(INFRA, "svc/temporal-frontend", TEMPORAL_PORT))
         metrics = stack.enter_context(forwarded(OBS, "svc/prometheus", 9090))
         conn = stack.enter_context(postgres.connect(database))
         workflows = loop.run_until_complete(temporal.connect(server))
