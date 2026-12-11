@@ -82,8 +82,13 @@ def workload_args(shape: Shape) -> dict:
 
 
 def bundle_bytes(variant: str | None) -> bytes:
-    """The workload library bundle of `variant` with the module of NO_RUN_ENTRY added."""
-    files = {**workload_bundle.files(variant), f"{NO_RUN_ENTRY}.py": NO_RUN_SOURCE}
+    """The workload library bundle of `variant` with the module of NO_RUN_ENTRY added. It declares
+    the checkpoint formats the library reads and writes, because a module that declares none
+    reads none, and the resume of a checkpointed task would be refused as unreadable."""
+    files = {
+        **workload_bundle.files(variant, workload_bundle.CHECKPOINT_FORMATS),
+        f"{NO_RUN_ENTRY}.py": NO_RUN_SOURCE,
+    }
     with tempfile.TemporaryDirectory() as out:
         return workload_bundle.pack(Path(out), files).read_bytes()
 
