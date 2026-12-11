@@ -10,6 +10,7 @@ SCENARIOS = {
     "fail_at_97": f"{TESTS}/test_patch_resume.py::test_fail_at_97",
     "corrupt_head": f"{TESTS}/test_corrupt_head.py::test_corrupt_head",
     "format_refused": f"{TESTS}/test_format_refused.py::test_format_refused",
+    "compressed_30d": f"{TESTS}/test_compressed.py::test_compressed_30d",
 }
 
 

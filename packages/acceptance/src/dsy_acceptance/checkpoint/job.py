@@ -27,21 +27,35 @@ def source_bundle(
         return bundle.pack(Path(work), files).read_bytes()
 
 
-def paced_job(source: dict, seed: int = 1, interval_s: int = INTERVAL_S) -> dict:
-    """The template of a 10 minute job that checkpoints every `interval_s` real seconds."""
-    simulate = {
-        "workload": "paced_sim",
-        "seed": seed,
-        "args": {
-            "sim_seconds": SIM_SECONDS,
-            "pace": PACE,
-            "duty_pct": DUTY_PCT,
-            "heartbeat_every": HEARTBEAT_EVERY,
-        },
+def paced_args(sim_seconds: int = SIM_SECONDS, pace: int = PACE) -> dict:
+    return {
+        "sim_seconds": sim_seconds,
+        "pace": pace,
+        "duty_pct": DUTY_PCT,
+        "heartbeat_every": HEARTBEAT_EVERY,
     }
+
+
+def paced_job(
+    source: dict,
+    seed: int = 1,
+    interval_s: int = INTERVAL_S,
+    sim_seconds: int = SIM_SECONDS,
+    pace: int = PACE,
+    segment_s: int | None = None,
+    run_timeout_s: int = 3 * REAL_S,
+    retries: int | None = None,
+) -> dict:
+    """The template of a job over `sim_seconds` of simulated time that checkpoints every
+    `interval_s` real seconds, by default the 10 minute job of the scenarios."""
+    simulate = {"workload": "paced_sim", "seed": seed, "args": paced_args(sim_seconds, pace)}
     document = api.template(source, simulate, checkpoint=True)
     task = document["tasks"]["sim"]
     task["checkpoint_interval_s"] = interval_s
-    # The run time of the segment: the job lasts REAL_S and a kill adds the work it repeats.
-    task["run_timeout_s"] = 3 * REAL_S
+    if segment_s is not None:
+        task["segment_s"] = segment_s
+    # The whole run across segments: the job's real time plus the work its kills repeat.
+    task["run_timeout_s"] = run_timeout_s
+    if retries is not None:
+        task["retries"] = retries
     return document
