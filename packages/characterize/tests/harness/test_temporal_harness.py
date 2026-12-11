@@ -2,7 +2,9 @@
 
 Intent: spec section 4, issue H.3. A row of 500 jobs completes with its peaks read and passes the
 report contract, a Temporal short of memory is named and the run aborted with the container still
-up (the wedge of spike S3b, where `OOMKilled` stays false), and no container outlives a run.
+up (the wedge of spike S3b, where `OOMKilled` stays false), and no container outlives a run. A
+container that dies mid-run is read from its last state, as `Stack.read` states, so an OOM killed
+Temporal ends its row named `oom_killed` with a report instead of an error from the cgroup read.
 """
 
 import asyncio
@@ -12,7 +14,7 @@ import subprocess
 import pytest
 from dsy_characterize.harness.driver import run_row
 from dsy_characterize.harness.result import to_report
-from dsy_characterize.harness.temporal import LABEL, Limits, stack
+from dsy_characterize.harness.temporal import LABEL, Limits, _docker, stack
 
 pytestmark = pytest.mark.integration
 
@@ -69,3 +71,44 @@ def test_a_starved_temporal_is_named_and_the_run_aborts_with_the_container_up():
         assert s.running(s.temporal)
         assert not any(sample.oom_killed for sample in result.temporal_samples)
     assert harness_containers() == []
+
+
+def test_a_temporal_oom_killed_mid_row_stops_it_named_oom_killed(tmp_path, check_baseline):
+    with stack(Limits()) as s:
+        squeezed = []
+
+        def squeeze(reading):
+            # A limit below what Temporal holds, with no swap, has the kernel OOM kill it within a
+            # second: a real kill that Docker records, minutes sooner than a starved row meets one.
+            if reading.temporal.completed and not squeezed:
+                squeezed.append(True)
+                _docker("update", "--memory", "64m", "--memory-swap", "64m", s.temporal)
+
+        result = asyncio.run(run_row(s, 20_000, on_sample=squeeze))
+
+        assert not s.running(s.temporal)
+    assert result.result == "stopped"
+    assert result.first_limit is not None
+    assert (result.first_limit.component, result.first_limit.signal) == ("temporal", "oom_killed")
+    report = tmp_path / "report.json"
+    report.write_text(json.dumps(to_report(result).to_json_data()))
+    checked = check_baseline(report, "report")
+    assert checked.returncode == 0, checked.stdout + checked.stderr
+    assert harness_containers() == []
+
+
+def test_containers_killed_without_an_oom_kill_keep_what_they_last_read():
+    with stack(Limits()) as s:
+        before = s.read(0.0, 0, 0)
+        _docker("kill", s.temporal, s.postgres)
+        _docker("wait", s.temporal, s.postgres)
+
+        after = s.read(1.0, 0, 0)
+
+    assert (after.temporal.oom_killed, after.postgres.oom_killed) == (False, False)
+    assert after.temporal.memory_max == before.temporal.memory_max
+    assert after.postgres.memory_max == before.postgres.memory_max
+    assert after.temporal_anon_mib == before.temporal_anon_mib > 0
+    assert after.postgres_anon_mib == before.postgres_anon_mib > 0
+    assert after.postgres.volumes_pct == before.postgres.volumes_pct
+    assert after.postgres_disk_mib == before.postgres_disk_mib > 0
