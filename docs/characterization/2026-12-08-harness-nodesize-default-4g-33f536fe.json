@@ -2,12 +2,19 @@
   "schema": "urn:dsy:schema:baseline:report:1.0",
   "kind": "baseline",
   "header": {
-    "run_id": "2026-12-08-soak-nodesize-capped-1g-pg-512m-33f536fe",
+    "run_id": "2026-12-08-harness-nodesize-default-4g-33f536fe",
     "date": "2026-12-08",
-    "point": "nodesize-capped-1g-pg-512m",
+    "point": "nodesize-default-4g",
     "git_sha": "33f536fe4578bffccd7a9e38f042eb4e2da594d1",
     "versions_hash": "e0d2947313f028133c6033acda7610866e587733b28a9b48f77792f335452b00",
-    "preset": "soak",
+    "preset": "harness",
+    "preset_hash": null,
+    "nodes": [],
+    "load": {
+      "mode": "fixed",
+      "profile": "in-flight-100",
+      "hash": "16c23f7b7ce6f37527e4365e2712aff93b42cbb66650b12b3061d2922badd40c"
+    },
     "host": {
       "cpu_model": "AMD Ryzen 5 7500F 6-Core Processor",
       "cores": 8,
@@ -35,36 +42,19 @@
       "checkpoint_interval_s": 30.0
     },
     "scenario": {
-      "hash": "5908a68b4422419d659e111466638a6442a55776a4bc59c2907ea2b67f3c93a5",
+      "hash": "16c23f7b7ce6f37527e4365e2712aff93b42cbb66650b12b3061d2922badd40c",
       "seeds": [
         1
       ]
     },
     "cache_state": "cold",
     "quiet_check": {
-      "passed": false,
-      "findings": [
-        "5 containers of other work ran on the daemon"
-      ]
+      "passed": true,
+      "findings": []
     },
     "rehearsal": false
   },
-  "measurements": [
-    {
-      "name": "end_to_end_s",
-      "unit": "s",
-      "n": 99950,
-      "warmup_discarded": 50,
-      "min": 0.5759765740076546,
-      "p50": 3.8067296690132935,
-      "p90": 6.318382769997697,
-      "p99": 8.481943976017646,
-      "max": 14.123661796998931,
-      "mean": 3.9684015903698313,
-      "stdev": 1.6832354618157777,
-      "query": "ledger:end_to_end"
-    }
-  ],
+  "measurements": [],
   "repeats": {
     "runs": 1,
     "median_run": 1,
@@ -72,18 +62,18 @@
     "noisy": false
   },
   "flags": [
-    "single_run",
-    "shared_daemon"
+    "single_run"
   ],
   "comparison": null,
   "rows": [
     {
-      "variant": "temporal 1 GiB, both cache keys capped, postgres 512 MiB",
-      "result": "completed",
-      "jobs_per_s": 25.19,
-      "peak_memory_mib": 664.8,
-      "peak_disk_mib": 3412.3,
-      "first_limit": null
+      "variant": "temporal 4 GiB, default cache keys",
+      "result": "not_run",
+      "jobs_per_s": null,
+      "peak_memory_mib": null,
+      "peak_disk_mib": null,
+      "first_limit": null,
+      "reason": "optional row, not run: host time went to the six required rows"
     }
   ],
   "invariants": {
