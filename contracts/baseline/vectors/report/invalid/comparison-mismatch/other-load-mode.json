@@ -7,7 +7,51 @@
     "point": "throughput",
     "git_sha": "80761b68a23250123bae0ec238e1f0d6ea08afbc",
     "versions_hash": "e0d2947313f028133c6033acda7610866e587733b28a9b48f77792f335452b00",
-    "preset": "dev",
+    "preset": "soak",
+    "preset_hash": "73c96e5dfc927d29c2aca61237d66894223fe2613d9c10771fc69c599f2168e8",
+    "nodes": [
+      {
+        "role": "control-plane",
+        "count": 1,
+        "cpus": 2,
+        "memory_mib": 1280
+      },
+      {
+        "role": "infra",
+        "count": 1,
+        "cpus": 6,
+        "memory_mib": 6144
+      },
+      {
+        "role": "obs",
+        "count": 1,
+        "cpus": 2,
+        "memory_mib": 1536
+      },
+      {
+        "role": "compile",
+        "count": 2,
+        "cpus": 2,
+        "memory_mib": 1536
+      },
+      {
+        "role": "simulate",
+        "count": 2,
+        "cpus": 2,
+        "memory_mib": 768
+      },
+      {
+        "role": "aggregate",
+        "count": 1,
+        "cpus": 2,
+        "memory_mib": 1536
+      }
+    ],
+    "load": {
+      "mode": "relative",
+      "profile": "soak-steady",
+      "hash": "61ceb8216ec8d2972ec8cf501837cfecd791fe07ee75567a25e8a1d05fde415e"
+    },
     "host": {
       "cpu_model": "x86-64 desktop, 8 logical CPUs",
       "cores": 8,
@@ -94,7 +138,65 @@
   "flags": [
     "cpu_oversubscribed"
   ],
-  "comparison": null,
+  "comparison": {
+    "against": {
+      "run_id": "2026-11-28-soak-1d5c2cc0-throughput",
+      "point": "throughput",
+      "kind": "baseline",
+      "preset": "soak",
+      "nodes": [
+        {
+          "role": "control-plane",
+          "count": 1,
+          "cpus": 2,
+          "memory_mib": 1280
+        },
+        {
+          "role": "infra",
+          "count": 1,
+          "cpus": 6,
+          "memory_mib": 6144
+        },
+        {
+          "role": "obs",
+          "count": 1,
+          "cpus": 2,
+          "memory_mib": 1536
+        },
+        {
+          "role": "compile",
+          "count": 2,
+          "cpus": 2,
+          "memory_mib": 1536
+        },
+        {
+          "role": "simulate",
+          "count": 2,
+          "cpus": 2,
+          "memory_mib": 768
+        },
+        {
+          "role": "aggregate",
+          "count": 1,
+          "cpus": 2,
+          "memory_mib": 1536
+        }
+      ],
+      "load": {
+        "mode": "fixed",
+        "profile": "soak-steady",
+        "hash": "61ceb8216ec8d2972ec8cf501837cfecd791fe07ee75567a25e8a1d05fde415e"
+      },
+      "host_class": "wsl-8c-19g",
+      "rehearsal": false
+    },
+    "deltas": [
+      {
+        "name": "end_to_end_s",
+        "delta_pct": 8.0
+      }
+    ]
+  },
   "rows": [],
   "invariants": {
     "no_job_lost": true,

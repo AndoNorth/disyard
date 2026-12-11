@@ -4,7 +4,7 @@ The Markdown is a pure function of the report JSON, so a committed `.md` that di
 render of its `.json` was edited by hand.
 """
 
-from ..model import Measurement, Report, Row
+from ..model import Measurement, Node, Report, Row
 
 
 def report_name(report: Report) -> str:
@@ -26,6 +26,13 @@ def signed(value: float) -> str:
     return f"{'+' if value > 0 else ''}{number(value)}%"
 
 
+def _nodes(nodes: list[Node]) -> str:
+    return (
+        "; ".join(f"{n.role} {n.count} x {number(n.cpus)} CPUs, {n.memory_mib} MiB" for n in nodes)
+        or "none"
+    )
+
+
 def render(report: Report) -> str:
     h = report.header
     flags = ", ".join(f"`{f}`" for f in report.flags) or "none"
@@ -41,7 +48,11 @@ def render(report: Report) -> str:
         f"| run | `{h.run_id}` |",
         f"| git sha | `{h.git_sha}` |",
         f"| versions hash | `{h.versions_hash}` |",
-        f"| preset | {h.preset} |",
+        f"| preset | {h.preset}"
+        + (f", file `{h.preset_hash}`" if h.preset_hash else ", no preset file")
+        + " |",
+        f"| nodes | {_nodes(h.nodes)} |",
+        f"| load | {h.load.profile}, {h.load.mode}, `{h.load.hash}` |",
         f"| host class | {h.host_class} |",
         f"| host | {h.host.cpu_model}, {h.host.cores} cores, {h.host.ram_mib} MiB, "
         f"kernel {h.host.kernel}, WSL {'yes' if h.host.wsl else 'no'} |",

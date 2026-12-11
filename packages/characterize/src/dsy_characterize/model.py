@@ -26,7 +26,9 @@ Day = Annotated[str, Field(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")]
 GitSha = Annotated[str, Field(pattern=r"^[0-9a-f]{40}$")]
 HostClass = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9._-]*$")]
 
-Preset = Literal["ci", "soak"]
+# The name pattern of contracts/preset, so any preset file of deploy/presets can be characterized.
+Preset = Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]*$")]
+Role = Literal["control-plane", "infra", "obs", "compile", "simulate", "aggregate"]
 Kind = Literal["baseline", "failure", "rehearsal"]
 Flag = Literal[
     "memory_pressure",
@@ -56,6 +58,24 @@ class Allocatable(Strict):
     memory_mib: Annotated[int, Field(ge=1)]
 
 
+class Node(Strict):
+    """The node shape of one role in the preset the run used; the limits are per node."""
+
+    role: Role
+    count: Annotated[int, Field(ge=1)]
+    cpus: Positive
+    memory_mib: Annotated[int, Field(ge=1)]
+
+
+class Load(Strict):
+    """What was offered: `fixed` rates or batch sizes that are the same on every cluster size,
+    or `relative` ones scaled to the size of the cluster."""
+
+    mode: Literal["fixed", "relative"]
+    profile: Text
+    hash: Sha256
+
+
 class Config(Strict):
     slots: Counts
     caps: Counts
@@ -81,6 +101,10 @@ class Header(Strict):
     git_sha: GitSha
     versions_hash: Sha256
     preset: Preset
+    # Null only for the preset `harness`, which has no preset file.
+    preset_hash: Sha256 | None
+    nodes: list[Node]
+    load: Load
     host: Host
     host_class: HostClass
     allocatable: Allocatable
@@ -119,6 +143,8 @@ class Against(Strict):
     kind: Kind
     preset: Preset
     host_class: Text
+    nodes: list[Node]
+    load: Load
     rehearsal: bool
 
 

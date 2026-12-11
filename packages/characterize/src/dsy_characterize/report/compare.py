@@ -1,13 +1,22 @@
-"""The comparison of a report with the previous baseline of the same preset, host class and point.
+"""The comparison of a report with the previous baseline of the same preset, node shape, load,
+host class and point.
 
 The delta is informational: nothing here fails a run for a slowdown.
 """
 
-from ..model import Against, Comparison, Delta, Report
+from ..model import Against, Comparison, Delta, Header, Load, Report
 
 
 class ComparisonRefused(Exception):
     """The previous report is not one this report may be compared with."""
+
+
+def node_shape(header: Header) -> list[tuple]:
+    return sorted((n.role, n.count, n.cpus, n.memory_mib) for n in header.nodes)
+
+
+def describe(load: Load) -> str:
+    return f"{load.profile} ({load.mode}, {load.hash[:8]})"
 
 
 def refusal(current: Report, previous: Report) -> str | None:
@@ -20,6 +29,15 @@ def refusal(current: Report, previous: Report) -> str | None:
         )
     if there.preset != here.preset:
         return f"preset {there.preset} of the previous report differs from {here.preset}"
+    if node_shape(there) != node_shape(here):
+        return (
+            "the node shape of the previous report differs from this report's: "
+            "a number never crosses cluster sizes"
+        )
+    if there.load != here.load:
+        return (
+            f"load {describe(there.load)} of the previous report differs from {describe(here.load)}"
+        )
     if there.point != here.point:
         return f"point {there.point} of the previous report differs from {here.point}"
     # A rehearsal's shortened timeouts make it a `rehearsal` kind, never a baseline.
@@ -48,6 +66,8 @@ def compare(current: Report, previous: Report) -> Comparison:
             kind=previous.kind,
             preset=there.preset,
             host_class=there.host_class,
+            nodes=there.nodes,
+            load=there.load,
             rehearsal=there.rehearsal,
         ),
         deltas=deltas,

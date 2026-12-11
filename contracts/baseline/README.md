@@ -1,7 +1,7 @@
 # Baseline contract
 
 Owner epic: #16 (system characterization and soak tests).
-Version: 1, in [VERSION](VERSION).
+Version: 2, in [VERSION](VERSION).
 The [Consumers](#consumers) section names who reads each part.
 
 A baseline here is a measured report of the platform on one preset and one host class: the numbers, the settings they were measured under, and whether the platform stayed correct while they were taken.
@@ -16,11 +16,11 @@ The vectors hold the shapes of the formats, not measurements: their numbers are 
 A report has:
 
 - `kind`: `baseline`, `failure` or `rehearsal`.
-- `header`: `run_id`, `date`, `point`, `git_sha`, `versions_hash` (SHA-256 of `deploy/versions.yaml`), `preset` (`ci` or `soak`), `host` (`cpu_model`, `cores`, `ram_mib`, `kernel`, `wsl`), `host_class`, `allocatable` (`cpu_millis`, `memory_mib` of the cluster), `config` (`slots`, `caps`, `quotas`, `heartbeat_s`, `checkpoint_interval_s`), `scenario` (`hash`, `seeds`), `cache_state` (`cold`, `warm` or `mixed`), `quiet_check` (`passed` and its `findings`) and `rehearsal`.
+- `header`: `run_id`, `date`, `point`, `git_sha`, `versions_hash` (SHA-256 of `deploy/versions.yaml`), `preset` (any name matching the pattern of [contracts/preset](../preset/README.md), `^[a-z][a-z0-9-]*$`, or `harness` for a Temporal-only row), `preset_hash` (SHA-256 of the preset file, null for `harness`), `nodes` (each `role`, `count`, `cpus` and `memory_mib` per node, as the preset file gives them, empty for `harness`), `load` (`mode`, `fixed` for rates and sizes that are the same on every cluster size or `relative` for ones scaled to the cluster, the `profile` name, and the `hash` of the load definition), `host` (`cpu_model`, `cores`, `ram_mib`, `kernel`, `wsl`), `host_class`, `allocatable` (`cpu_millis`, `memory_mib` of the cluster), `config` (`slots`, `caps`, `quotas`, `heartbeat_s`, `checkpoint_interval_s`), `scenario` (`hash`, `seeds`), `cache_state` (`cold`, `warm` or `mixed`), `quiet_check` (`passed` and its `findings`) and `rehearsal`.
 - `measurements`: each `name`, `unit`, `n`, `warmup_discarded`, `min`, `p50`, `p90`, `p99`, `max`, `mean`, `stdev` and `query`, the source a reader can run again.
 - `repeats`: `runs`, `median_run` (a 1-based index into the runs), `spread_pct` and `noisy`.
 - `flags`: a subset of `memory_pressure`, `shared_daemon`, `cpu_throttled`, `cpu_oversubscribed`, `single_run` and `slots_drifted`.
-- `comparison`: null, or `against` (the previous report's `run_id`, `point`, `kind`, `preset`, `host_class`, `rehearsal`) and a `delta_pct` per measurement, informational.
+- `comparison`: null, or `against` (the previous report's `run_id`, `point`, `kind`, `preset`, `host_class`, `nodes`, `load`, `rehearsal`) and a `delta_pct` per measurement, informational.
 - `rows`: the node-size table, each `variant`, `result` (`completed`, `stalled`, `stopped`, `aborted` or `not_run`), `jobs_per_s`, `peak_memory_mib`, `peak_disk_mib`, `first_limit` (`component` and `signal`) and, for a row that did not run, a `reason`.
 - `invariants`: `no_job_lost`, `no_job_doubled` and `caps_hold`.
 
@@ -42,7 +42,10 @@ A report with `kind: baseline` has every invariant true and `rehearsal` false.
 ### Rules the loader checks
 
 - A rehearsal (shortened timeouts) is refused as a baseline: a report with `rehearsal: true` is never `kind: baseline`, and a `rehearsal` kind needs the flag.
-- The comparison is made only against a `baseline` report of the same `point`, `preset` and `host_class`, never against a failure or a rehearsal report.
+- A run of the preset `harness` has a null `preset_hash` and no `nodes`; any other run has a `preset_hash` and one `nodes` entry for each role it names, at most one per role.
+- The comparison is made only against a `baseline` report of the same `point`, `preset`, `host_class`, node shape and load, never against a failure or a rehearsal report.
+  The node shape is the set of `role`, `count`, `cpus` and `memory_mib`, and the load is `mode`, `profile` and `hash`.
+  A number never crosses cluster sizes or loads.
   Every `delta_pct` names a measurement of the report.
 - Noise: `repeats.noisy` is true exactly when `spread_pct` is over 10.
   A point runs 3 times by default, and a run that is not repeated has `runs` 1, the `single_run` flag and a spread of 0.

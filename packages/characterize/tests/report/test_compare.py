@@ -1,6 +1,7 @@
 """Which previous report a comparison is refused for.
 
-Intent: a previous report of another host class is refused with a message
+Intent: a pair whose node shape or load differs is refused (the goal of the baseline-sizes-loads
+change), and a previous report of another host class is refused with a message
 naming both classes, and a rehearsal report is refused. The rules of the other refusals are those
 of contracts/baseline/README.md.
 """
@@ -35,6 +36,26 @@ def test_a_rehearsal_report_is_refused(baseline):
 def test_another_preset_or_point_is_refused(baseline, update, words):
     other = baseline.model_copy(update={"header": baseline.header.model_copy(update=update)})
     with pytest.raises(ComparisonRefused, match=words):
+        compare(baseline, other)
+
+
+def test_a_pair_of_another_node_shape_is_refused(baseline):
+    nodes = [n.model_copy(update={"count": n.count + 1}) if n.role == "simulate" else n
+             for n in baseline.header.nodes]  # fmt: skip
+    other = baseline.model_copy(
+        update={"header": baseline.header.model_copy(update={"nodes": nodes})}
+    )
+    with pytest.raises(ComparisonRefused, match="node shape"):
+        compare(baseline, other)
+
+
+@pytest.mark.parametrize("update", [{"mode": "fixed"}, {"profile": "rate-ladder"}])
+def test_a_pair_of_another_load_is_refused(baseline, update):
+    load = baseline.header.load.model_copy(update=update)
+    other = baseline.model_copy(
+        update={"header": baseline.header.model_copy(update={"load": load})}
+    )
+    with pytest.raises(ComparisonRefused, match="load"):
         compare(baseline, other)
 
 
