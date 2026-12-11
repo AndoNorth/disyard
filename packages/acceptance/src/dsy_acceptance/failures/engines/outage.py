@@ -11,6 +11,7 @@ import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Literal, Protocol
 
 from dsy_faults import Cluster, DeadlineExceeded, Observation, State
@@ -104,6 +105,9 @@ class JobEvidence:
     # The producer attempt and the uri of the simulate task's result in the status, if any.
     result_attempt: str | None
     result_uri: str | None
+    # The times those `task.started` events carry, in the same order: the moment the worker began
+    # each attempt, not the moment the event was written.
+    started_at: list[datetime] = field(default_factory=list)
 
 
 @dataclass
@@ -119,6 +123,9 @@ class Outage:
     missed: str | None = None
     # Seconds from the engine going down until it and both API ports answered.
     ready_s: float = 0.0
+    # Seconds from the engine going down until the run saw every new attempt, which is when the
+    # attempt ended and its `task.started` event was written; None when no new attempt was awaited.
+    seen_s: float | None = None
 
     @property
     def reran(self) -> list[str]:
@@ -162,6 +169,10 @@ def observed(engine: Engine, length: str, run: Outage) -> tuple[list[str], bool]
         f"engine and API ready again {run.ready_s:.0f} s after the outage began",
         f"recovery took {run.recovery_s:.0f} s",
     ]
+    if run.seen_s is not None:
+        lines.append(
+            f"the new attempts were seen {run.seen_s:.0f} s after the outage began, when they ended"
+        )
     expect_rerun = reruns(engine, length)
     as_expected = bool(reran) and set(reran) <= set(run.in_flight) if expect_rerun else not reran
     if not as_expected:
@@ -181,13 +192,16 @@ def run_outage(
     length: str,
     jobs: int,
     clock: Callable[[], float] = time.monotonic,
+    now: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> Outage:
     """Holds jobs at their simulate task, takes the engine down for the length and waits for the
     jobs to end.
 
     The recovery is read from the moment the engine goes down until it is ready and, when the
     outage times the in-flight tasks out, every one has started its new attempt: the bound of the
-    entry covers both.
+    entry covers both. The workflow writes an attempt's `task.started` event only once the attempt
+    ends, so the run sees a new attempt a whole simulate run after it began, and reads its start
+    from the time the event carries instead.
     """
     value_s, _ = bound_s(entry)
     length_s = outage_s(entry, length)
@@ -201,6 +215,7 @@ def run_outage(
     cluster.annotate(f"{entry.id}: {engine.name} down for {length_s:g} s")
     platform.engine(engine, 0)
     down = clock()
+    down_at = now()
     cluster.wait_for(
         State("the outage has lasted its length", lambda: _lasted(clock, down, length_s)),
         length_s + 5,
@@ -214,6 +229,8 @@ def run_outage(
     ready_s = clock() - down
     missed = None
     if reruns(engine, length):
+        # The deadline also covers the new attempt's whole run, because the attempt is seen only
+        # once it ends.
         try:
             cluster.wait_for(
                 State(
@@ -225,11 +242,16 @@ def run_outage(
         except DeadlineExceeded as late:
             missed = f"{late.state} was not observed within {late.deadline_s:g} s: {late.last}"
     recovery = clock() - down
+    seen_s = None
     storm = _storm(cluster)
     cluster.wait_for(
         State("every job ended", lambda: platform.finished(ids)), value_s * FINISH_FACTOR + length_s
     )
     evidence = platform.read(ids)
+    if reruns(engine, length) and missed is None:
+        restarted = _restarted_s(evidence, flying, down_at)
+        if restarted is not None:
+            seen_s, recovery = recovery, max(ready_s, restarted)
     reran = sum(1 for e in evidence if len(set(e.started)) > 1)
     try:
         cluster.wait_for(
@@ -251,8 +273,22 @@ def run_outage(
         heartbeat_timeouts=platform.heartbeat_timeouts() - timeouts_before,
         missed=missed,
         ready_s=ready_s,
+        seen_s=seen_s,
         evidence=evidence,
     )
+
+
+def _restarted_s(evidence: list[JobEvidence], flying: list[str], down_at: datetime) -> float | None:
+    """Seconds from `down_at` until the last in-flight job began its first attempt after it, or
+    None when one of them shows no such start."""
+    firsts = []
+    for e in evidence:
+        if e.job_id in flying:
+            after = [at for at in e.started_at if at > down_at]
+            if not after:
+                return None
+            firsts.append(min(after))
+    return (max(firsts) - down_at).total_seconds() if firsts else None
 
 
 def _storm(cluster: Cluster) -> bool:

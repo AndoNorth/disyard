@@ -3,8 +3,11 @@
 Intent: issue #1020, E.1 acceptance: a long outage records a new attempt for the in-flight tasks and
 the job `succeeded` once, a short one records zero re-runs, and the lengths come from the heartbeat
 timeout of the contract. The scenario catalogue's `engine_appdb_long` entry narrows the long case:
-the heartbeats do not need the app database, so its long outage re-runs nothing.
+the heartbeats do not need the app database, so its long outage re-runs nothing. The catalogue's
+bound for a long outage ends when every in-flight task started its new attempt.
 """
+
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from dsy_acceptance.failures.engines import outage
@@ -13,6 +16,9 @@ from dsy_faults import FakeCluster, Observation
 from dsy_faults.runner import catalogue
 
 ENTRIES = {e.id: e for e in catalogue() if e.issue == "E.1"}
+DOWN_AT = datetime(2026, 12, 6, 6, 20, tzinfo=UTC)
+# When the in-flight attempt and its re-run began, relative to the engine going down.
+FIRST_S, AGAIN_S = -40.0, 150.0
 
 
 class Clock:
@@ -55,6 +61,7 @@ class FakePlatform:
         out = []
         for n, job_id in enumerate(job_ids):
             attempts = [1, 2] if self.rerun and n == 0 else [1]
+            began = [DOWN_AT + timedelta(seconds=s) for s in (FIRST_S, AGAIN_S)][: len(attempts)]
             final = f"r0a{max(attempts)}"
             shown = "r0a1" if self.stale else final
             out.append(
@@ -62,6 +69,7 @@ class FakePlatform:
                     job_id=job_id,
                     status="succeeded",
                     started=attempts,
+                    started_at=began,
                     succeeded_events=2 if self.doubled else 1,
                     executions=1,
                     result_attempt=shown,
@@ -77,7 +85,9 @@ class FakePlatform:
 def perform(entry_id, platform):
     engine, length = outage.parse(entry_id)
     entry = ENTRIES[entry_id]
-    run = run_outage(entry, platform, FakeCluster(), engine, length, 2, clock=Clock())
+    run = run_outage(
+        entry, platform, FakeCluster(), engine, length, 2, clock=Clock(), now=lambda: DOWN_AT
+    )
     return entry, engine, length, run
 
 
@@ -90,6 +100,12 @@ def test_a_long_outage_records_the_new_attempt_of_the_in_flight_task():
     sentences, as_expected = outage.observed(engine, length, run)
     assert as_expected
     assert "1 of 1 in-flight simulate tasks ran again" in sentences[1]
+
+
+def test_a_long_outage_recovers_when_the_new_attempt_began_not_when_the_run_saw_it():
+    _, _, _, run = perform("engine_tempdb_long", FakePlatform(rerun=True))
+    assert run.recovery_s == AGAIN_S
+    assert run.seen_s is not None and run.seen_s != AGAIN_S
 
 
 def test_a_short_outage_with_no_re_run_is_as_expected_and_a_re_run_is_not():
