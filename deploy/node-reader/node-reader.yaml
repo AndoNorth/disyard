@@ -1,0 +1,60 @@
+# A read-only window on each node's cgroup tree, for the characterization harness.
+# The harness reads memory.events and cpu.stat of every pod cgroup with kubectl exec into the pod on the node, so the
+# same read works on a kind node and on a managed one, where there is no node container to docker exec into.
+# The namespace is its own and is not a topology namespace: it has no quota, and a pod here asks for almost nothing and
+# sets no cpu limit, so the reader never shows up as throttled in the counters it reads.
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: dsy-node-reader
+  labels:
+    # A hostPath volume is refused below the privileged level, even a read-only one.
+    pod-security.kubernetes.io/enforce: privileged
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: node-reader
+  namespace: dsy-node-reader
+spec:
+  selector:
+    matchLabels:
+      app: node-reader
+  template:
+    metadata:
+      labels:
+        app: node-reader
+    spec:
+      # Every node is read, the control plane and the tainted pool nodes included.
+      tolerations:
+        - operator: Exists
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 0
+      containers:
+        - name: reader
+          image: docker.io/library/busybox@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+          command: ["sleep", "infinity"]
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 1m
+              memory: 4Mi
+            limits:
+              memory: 32Mi
+          volumeMounts:
+            - name: cgroup
+              mountPath: /sys/fs/cgroup
+              readOnly: true
+      volumes:
+        - name: cgroup
+          hostPath:
+            path: /sys/fs/cgroup
+            type: Directory

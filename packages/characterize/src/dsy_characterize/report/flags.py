@@ -18,12 +18,13 @@ import json
 import re
 import subprocess
 import threading
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import TypeVar
 
 import yaml
 
+from ..harness import nodereader
 from ..harness.preflight import CLUSTER_CONTAINER
 from ..model import Flag
 from .layout import WORKING_COPY, RunFolder
@@ -31,7 +32,7 @@ from .layout import WORKING_COPY, RunFolder
 # Docker, the shell and the page cache of a 19.5 GiB host that holds a 17.25 GiB cluster need about
 # this much; below it the kernel reclaims from the cluster and a measurement slows for that reason.
 MEMORY_FLOOR_MIB = 1024.0
-KUBE_CONTEXT = "kind-dsy"
+KUBE_CONTEXT = nodereader.KUBE_CONTEXT
 CPU_STAT = "/sys/fs/cgroup/cpu.stat"
 CGROUP_ROOT = "/sys/fs/cgroup"
 EXPECTED_REPLICAS = "expected_replicas.json"
@@ -133,13 +134,14 @@ def read_containers() -> list[str]:
     return _run(["docker", "ps", "--format", "{{.Names}}"]).split()
 
 
-def read_throttled(containers: Sequence[str]) -> tuple[dict[str, int], list[str]]:
+def read_throttled() -> tuple[dict[str, int], list[str]]:
     """`nr_throttled` of each cluster node's cgroup root and of every pod and container cgroup
     below it, keyed `<node>:<path>`, with the nodes that could not be read.
 
     cgroup v2 counts a child's throttling only in the child's own `cpu.stat`, so a component held
     at its pod's CPU limit shows nowhere in the node's file while the node has CPU to spare. One
-    exec reads a node's files, and a node that fails leaves a gap, not an empty set."""
+    exec into the node's reader pod reads a node's files, and a node that fails leaves a gap, not
+    an empty set."""
     counts: dict[str, int] = {}
     errors: list[str] = []
     script = (
@@ -147,12 +149,18 @@ def read_throttled(containers: Sequence[str]) -> tuple[dict[str, int], list[str]
         f"find {CGROUP_ROOT} -maxdepth 6 -name cpu.stat -path '*pod*' "
         "-exec grep -H '^nr_throttled' {} +; true"
     )
-    for node in containers:
-        if not CLUSTER_CONTAINER.match(node):
+    try:
+        nodes = nodereader.node_names()
+        pods = nodereader.reader_pods()
+    except OSError as error:
+        return counts, [f"throttled: {error}"]
+    for node in nodes:
+        if node not in pods:
+            errors.append(f"throttled: {node}: no running node-reader pod")
             continue
         try:
-            found = parse_throttled_lines(_run(["docker", "exec", node, "sh", "-c", script]))
-        except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+            found = parse_throttled_lines(nodereader.exec_in_pod(pods[node], "sh", "-c", script))
+        except (OSError, ValueError) as error:
             errors.append(f"throttled: {node}: {error}")
             continue
         if CPU_STAT not in found:
@@ -185,7 +193,7 @@ class Observer:
         *,
         available: Callable[[], float] = read_available_mib,
         containers: Callable[[], list[str]] = read_containers,
-        throttled: Callable[[Sequence[str]], tuple[dict[str, int], list[str]]] = read_throttled,
+        throttled: Callable[[], tuple[dict[str, int], list[str]]] = read_throttled,
         replicas: Callable[[], dict[str, int]] = read_replicas,
         presets: Path = WORKING_COPY / "deploy/presets",
     ):
@@ -220,9 +228,7 @@ class Observer:
         return json.loads(stated.read_text()) if stated.exists() else None
 
     def _read_throttled(self) -> dict[str, int]:
-        counts, errors = self._try(
-            "throttled", lambda: self._throttled(sorted(self._names)), ({}, [])
-        )
+        counts, errors = self._try("throttled", self._throttled, ({}, []))
         self._errors.extend(errors)
         return counts
 

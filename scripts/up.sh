@@ -2,7 +2,8 @@
 # Brings up the kind cluster dsy and its local registry for DSY_PRESET (default ci) through ctlptl.
 # DSY_OBS=on turns the observability switch on: the obs node takes the preset's obs_stack size, and the value is
 # recorded beside the owner, because the node size is fixed when the cluster is created.
-# Applies the namespaces and quotas of the preset once every node is Ready.
+# Applies the namespaces and quotas of the preset once every node is Ready, then the node-reader DaemonSet the
+# characterization harness reads cgroups through.
 # A second run with nothing changed leaves every container as it was.
 # Exit 0 every node Ready, 1 the cluster did not come up, 2 usage (DSY_OBS=on on a preset without obs_stack or under
 # GitHub Actions), 4 refused: the preset needs more memory than the host has, or the cluster dsy is one this script did
@@ -92,4 +93,5 @@ scripts/cluster/allocatable.sh "$out/limits.yaml" || {
     exit 1
 }
 scripts/cluster/namespaces.sh apply "$preset"
+scripts/cluster/node-reader.sh apply
 echo "cluster dsy ready: preset $preset, DSY_OBS=$obs, $got nodes"
