@@ -34,7 +34,7 @@ from ..harness import preflight
 from ..model import host_class
 from ..report.layout import RunFolder, data_dir
 from . import export, patch, pause, timetable
-from .abort import SoakAbort, check_slots
+from .abort import SoakAbort, check_slots, live_monitor
 
 ROOT = Path(__file__).resolve().parents[5]
 LOCK_FILE = Path("/tmp/dsy-cluster.lock")
@@ -550,7 +550,7 @@ def live_ports(
         ),
         read_slots=read_replicas,
         start_load=lambda name: start_dsy_load(name, folder.path),
-        monitor=lambda: {},
+        monitor=live_monitor(folder, PRESET),
         source=export.FileSource(folder.path),
         expiry=scratch_bucket(),
         abort_requested=lambda: (folder.path / "abort.requested").exists(),
