@@ -31,6 +31,8 @@ INPUTS = [
     "scripts/lib/state.sh",
     "nix/wasm-tools.nix",
     "deploy/tilt/obs.star",
+    "deploy/presets/ci.yaml",
+    "deploy/presets/soak.yaml",
     "deploy/presets/slots/ci.yaml",
     "deploy/presets/slots/soak.yaml",
 ]
@@ -127,13 +129,29 @@ def test_one_pod_on_the_pool_node(rendered, pool):
     _, objects = rendered
     deployment = objects["Deployment", f"{pool}-worker"]
     assert deployment["metadata"]["namespace"] == "dsy-workers"
-    assert deployment["spec"]["replicas"] == 1
     assert deployment["spec"]["strategy"] == {"type": "Recreate"}
     spec = pod(objects, pool)
     assert spec["nodeSelector"] == {"dsy.dev/pool": pool}
     assert spec["tolerations"] == [
         {"key": "dsy.dev/pool", "operator": "Equal", "value": pool, "effect": "NoSchedule"}
     ]
+
+
+@pytest.mark.parametrize(
+    ("preset", "pool", "replicas"),
+    [
+        ("ci", "compile", 1),
+        ("ci", "simulate", 1),
+        ("ci", "aggregate", 1),
+        ("soak", "compile", 2),
+        ("soak", "simulate", 2),
+        ("soak", "aggregate", 1),
+    ],
+)
+def test_replicas_follow_the_nodes_of_the_preset(rendered, rendered_soak, preset, pool, replicas):
+    # The 60 h paced job of the soak would hold the only simulate slot if a pool ran one pod.
+    _, objects = {"ci": rendered, "soak": rendered_soak}[preset]
+    assert objects["Deployment", f"{pool}-worker"]["spec"]["replicas"] == replicas
 
 
 @pytest.mark.parametrize("preset", ["ci", "soak"])

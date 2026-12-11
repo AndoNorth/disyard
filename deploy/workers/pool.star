@@ -69,6 +69,14 @@ def pool_worker(pool):
     if not slots:
         fail("no pod slots for Tilt profile %s in deploy/presets/slots" % profile)
     res = slots["pools"][pool]
+    # One pod per node the preset gives the pool, since a pool node holds one slot.
+    preset = read_yaml("../../presets/%s.yaml" % profile)
+    replicas = 0
+    for n in preset["nodes"]:
+        if n["role"] == pool:
+            replicas += n["count"]
+    if not replicas:
+        fail("preset %s has no %s node" % (profile, pool))
     topology = read_yaml("../../../contracts/topology/topology.yaml")
     naming = read_yaml("../../../contracts/temporal/naming.yaml")
     labels = {"app.kubernetes.io/name": name}
@@ -134,8 +142,8 @@ def pool_worker(pool):
         "kind": "Deployment",
         "metadata": {"name": name, "namespace": namespace, "labels": labels},
         "spec": {
-            # One task per pod, and a surge pod does not fit the pool node, which holds one slot.
-            "replicas": 1,
+            # A surge pod does not fit the pool node, which holds one slot.
+            "replicas": replicas,
             "strategy": {"type": "Recreate"},
             "selector": {"matchLabels": labels},
             "template": {

@@ -729,4 +729,4 @@ Follow-ups found:
 
 Closure addenda, one dated line each, added after close when a `revisit` child issue is filed against this epic:
 
-- none yet
+- 2026-12-11: [#1064](https://github.com/AndoNorth/disyard/issues/1064): each pool Deployment's replica count follows the preset's node count for the pool, so `soak` runs two simulate and two compile pods and `ci` one each.
