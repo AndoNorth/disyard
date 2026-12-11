@@ -1,0 +1,22 @@
+"""The job of the scenarios must let a resume read the checkpoints its guest writes: a bundle that
+declares no checkpoint formats made the first run end in checkpoint_format_unreadable."""
+
+import io
+import json
+import tarfile
+
+from dsy_acceptance.checkpoint.job import paced_job, source_bundle
+from dsy_workloads import bundle
+
+
+def test_the_bundle_declares_the_formats_paced_sim_writes():
+    with tarfile.open(fileobj=io.BytesIO(source_bundle("v")), mode="r") as tar:
+        declared = json.loads(tar.extractfile(bundle.FORMATS_FILE).read())
+    assert declared == {"reads": [1], "writes": [1]}
+
+
+def test_the_simulate_task_checkpoints_every_interval_of_a_ten_minute_job():
+    task = paced_job({"uri": "s3://dsy-sources/x"})["tasks"]["sim"]
+    assert (task["checkpoint"], task["checkpoint_interval_s"]) == (True, 60)
+    assert task["params"]["workload"] == "paced_sim"
+    assert task["params"]["args"]["sim_seconds"] / task["params"]["args"]["pace"] == 600
