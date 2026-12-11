@@ -36,7 +36,7 @@ The clients and the gate are delivered, each under `src/dsy_acceptance/`:
 - `bundles.variant(name)` and `bundles.missing_entry()`: the workload library bundle of a variant, and a bundle whose entry module `MISSING_ENTRY` has no `Run` class, which the compile task refuses as `compile_failed`.
 - `jobs.two_chains`, `jobs.failing_second_chain` and `jobs.two_seed_summary`: two compile then simulate chains under one `digest_list` aggregate, the same with chain `b` failing its compile, and the summary a host expects over two seeds.
 
-`dsy_acceptance.e2e` is the harness and the scenario logic of the e2e suite of the [test ladder](../../docs/acceptance-ladder.md), with one module for each of H1 and N6, H2, N1 to N5 and C1, whose checks run against fakes in `tests/` and against the cluster in `tests/e2e/`:
+`dsy_acceptance.e2e` is the harness and the scenario logic of the e2e suite of the [test ladder](../../docs/acceptance-ladder.md), with one module for each of H1 and N6, H2, N1 to N5 and C1 (a paused `paced_sim` job that resumes from its checkpoint, with the source bundle as it was or patched), whose checks run against fakes in `tests/` and against the cluster in `tests/e2e/`:
 
 - `e2e`: `TENANT`, `ORDER` (the run order of the scenario ids), `batch_key()` (`e2e-<12 hex>`) and `wait(check, timeout_s, what)`, which polls until a truthy value and never sleeps a fixed time.
 - `e2e.baseline.Baseline`: a counter read before a scenario and the change after it, asserted from a quiet baseline.

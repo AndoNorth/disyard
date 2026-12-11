@@ -133,6 +133,17 @@ def test_smoke_runs_first_under_the_held_lock_then_the_suite(bin_dir):
     ]
 
 
+def test_a_selection_narrows_the_suite_and_leaves_the_smoke_gate_whole(bin_dir):
+    """The exit test of epic 18 runs `just e2e -k c1`: only the pytest line takes the expression."""
+    result, calls = e2e(bin_dir, "-k", "c1 and not patched")
+    assert result.returncode == 0
+    uv = [c for c in calls if c.startswith("uv")]
+    assert uv == [
+        "uv lock=1 run --frozen python -m dsy_acceptance.smoke",
+        f"uv lock=1 {SUITE.removeprefix('uv ')} -k c1 and not patched",
+    ]
+
+
 @pytest.mark.parametrize("smoke_exit", [1, 2, 4])
 def test_a_failed_smoke_ends_the_run_with_its_exit(bin_dir, smoke_exit):
     result, calls = e2e(bin_dir, FAKE_SMOKE_EXIT=str(smoke_exit))
@@ -215,6 +226,7 @@ def test_a_loop_pass_gets_the_smoke_gate_first(bin_dir):
         ("--loop", "x"),
         ("--loop", "2", "3"),
         ("-x",),
+        ("-k",),
     ],
 )
 def test_a_bad_loop_argument_is_usage(bin_dir, args):
