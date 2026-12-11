@@ -49,7 +49,7 @@ Each timeout follows a formula, and the table below names its measured terms.
 
 | Timeout | Formula | Measured terms |
 | --- | --- | --- |
-| start-to-close | `run_timeout_s + start_to_close_margin_s`, because `run_timeout_s` is a field of each plan task | the margin of 120 s covers the worker's upload reserve of 30 s, staging of up to 1.1 s and the first-run warm-up of 33.2 s on a simulate pod, 64.3 s in all |
+| start-to-close | `run_timeout_s + start_to_close_margin_s`, because `run_timeout_s` is a field of each plan task, and for a task that runs in segments `min(segment_s, run_timeout_s - run_s) + start_to_close_margin_s` for each segment, where `run_s` is the run time of its earlier segments that ended on the stop marker, which a resume starts over, because its `run_timeout_s` is the whole run across segments ([contracts/job](../job/README.md)) | the margin of 120 s covers the worker's upload reserve of 30 s, staging of up to 1.1 s and the first-run warm-up of 33.2 s on a simulate pod, 64.3 s in all |
 | heartbeat | `heartbeat_s`, at least three worker beats | the worker beats every 10 s (`HEARTBEAT_EVERY_S`), and 60 s keeps six beats, because the beat loop shares the 250m simulate CPU limit with the warm-up |
 | schedule-to-start | starts at `schedule_to_start_s` and doubles at each re-schedule up to `schedule_to_start_ceiling_s`, 43,200 s, with no count cap, so a task is never dropped | none: 1,800 s and its ceiling are the one figure pair that the performance epic (#16) tunes |
 
