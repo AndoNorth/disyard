@@ -2,6 +2,7 @@
 task over its component, and an aggregate over the result."""
 
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 
 from dsy_workloads import bundle
@@ -10,17 +11,20 @@ from ..clients import api
 from . import DUTY_PCT, HEARTBEAT_EVERY, INTERVAL_S, PACE, REAL_S, SIM_SECONDS
 
 
-def source_bundle(variant: str) -> bytes:
-    """The workload library bundle of `variant` with the checkpoint formats the library declares.
-    Without them the compile records no formats in the build info, and a resume is refused as
-    checkpoint_format_unreadable because a module that declares none reads none."""
+def source_bundle(variant: str, edit: Callable[[dict[str, bytes]], None] | None = None) -> bytes:
+    """The workload library bundle of `variant` with the checkpoint formats the library declares,
+    after `edit` changed its files in place. Without the formats the compile records none in the
+    build info, and a resume is refused as checkpoint_format_unreadable because a module that
+    declares none reads none."""
+    files = bundle.files(variant, bundle.CHECKPOINT_FORMATS)
+    if edit is not None:
+        edit(files)
     with tempfile.TemporaryDirectory(prefix="dsy-bundle-") as work:
-        written = bundle.write(Path(work), variant, bundle.CHECKPOINT_FORMATS)
-        return written.read_bytes()
+        return bundle.pack(Path(work), files).read_bytes()
 
 
-def paced_job(source: dict, seed: int = 1) -> dict:
-    """The template of a 10 minute job that checkpoints every INTERVAL_S real seconds."""
+def paced_job(source: dict, seed: int = 1, interval_s: int = INTERVAL_S) -> dict:
+    """The template of a 10 minute job that checkpoints every `interval_s` real seconds."""
     simulate = {
         "workload": "paced_sim",
         "seed": seed,
@@ -33,7 +37,7 @@ def paced_job(source: dict, seed: int = 1) -> dict:
     }
     document = api.template(source, simulate, checkpoint=True)
     task = document["tasks"]["sim"]
-    task["checkpoint_interval_s"] = INTERVAL_S
+    task["checkpoint_interval_s"] = interval_s
     # The run time of the segment: the job lasts REAL_S and a kill adds the work it repeats.
     task["run_timeout_s"] = 3 * REAL_S
     return document
