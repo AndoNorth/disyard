@@ -85,40 +85,62 @@ class Stack:
     postgres_password: str
     shards: int
     dynamic_config: dict = field(default_factory=dict)
+    # What each container last read, kept for when it is gone. A cgroup's counters start at zero
+    # with its container, and no volume is read before Postgres' first sample.
+    _counters: dict[str, tuple[dict[str, int], dict[str, int]]] = field(
+        default_factory=dict, init=False, repr=False
+    )
+    _disk: tuple[dict[str, int], float] = field(
+        default_factory=lambda: ({}, 0.0), init=False, repr=False
+    )
 
     def running(self, container: str) -> bool:
         return _docker("inspect", "-f", "{{.State.Running}}", container).strip() == "true"
 
     def read(self, t: float, completed: int, in_flight: int) -> Reading:
-        """One sample of both containers. A container that is gone reads as OOM killed or not
-        by its last state, so a dead Temporal still ends the run with a signal."""
-        events, stat = cgroup.read_container(self.temporal)
-        pg_events, pg_stat = cgroup.read_container(self.postgres)
-        disk = _docker(
-            "exec",
-            self.postgres,
-            "sh",
-            "-c",
-            f"df --output=pcent {POSTGRES_DATA} | tail -1; "
-            "psql -U postgres -Atc 'select sum(pg_database_size(datname)) from pg_database'",
-        ).split()
-        pct, size_bytes = int(disk[0].rstrip("%")), int(disk[1])
+        """One sample of both containers. A container that is gone keeps what it last read and
+        reads as OOM killed or not by its last state, so a dead Temporal still ends the run with
+        a signal."""
+        events, stat = self._read_counters(self.temporal)
+        pg_events, pg_stat = self._read_counters(self.postgres)
+        volumes, disk_mib = self._read_disk()
         return Reading(
             temporal=Sample(
                 t, completed, in_flight, events["max"], self._oom_killed(self.temporal)
             ),
             postgres=Sample(
-                t,
-                completed,
-                in_flight,
-                pg_events["max"],
-                self._oom_killed(self.postgres),
-                {"postgres_data": pct},
+                t, completed, in_flight, pg_events["max"], self._oom_killed(self.postgres), volumes
             ),
             temporal_anon_mib=stat["anon"] / 2**20,
             postgres_anon_mib=pg_stat["anon"] / 2**20,
-            postgres_disk_mib=size_bytes / 2**20,
+            postgres_disk_mib=disk_mib,
         )
+
+    def _read_counters(self, container: str) -> tuple[dict[str, int], dict[str, int]]:
+        try:
+            self._counters[container] = cgroup.read_container(container)
+        except cgroup.CgroupError:
+            # The cgroup is removed with the container's last process.
+            if self.running(container):
+                raise
+        return self._counters.get(container, ({"max": 0}, {"anon": 0}))
+
+    def _read_disk(self) -> tuple[dict[str, int], float]:
+        try:
+            pct, size_bytes = _docker(
+                "exec",
+                self.postgres,
+                "sh",
+                "-c",
+                f"df --output=pcent {POSTGRES_DATA} | tail -1; "
+                "psql -U postgres -Atc 'select sum(pg_database_size(datname)) from pg_database'",
+            ).split()
+        except StackError:
+            if self.running(self.postgres):
+                raise
+        else:
+            self._disk = ({"postgres_data": int(pct.rstrip("%"))}, int(size_bytes) / 2**20)
+        return self._disk
 
     def _oom_killed(self, container: str) -> bool:
         return _docker("inspect", "-f", "{{.State.OOMKilled}}", container).strip() == "true"
