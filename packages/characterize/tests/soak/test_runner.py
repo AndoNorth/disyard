@@ -18,6 +18,7 @@ from dsy_characterize.harness import preflight
 from dsy_characterize.model import Host
 from dsy_characterize.report.layout import RunFolder
 from dsy_characterize.soak import export, runner
+from dsy_characterize.soak import pause as ps
 from dsy_characterize.soak import timetable as tt
 from dsy_faults.fake import FakeCluster
 
@@ -401,3 +402,93 @@ def test_a_child_that_inherited_the_lock_is_not_named_beside_its_parent(tmp_path
         parent.kill()
         parent.wait()
         subprocess.run(["kill", str(child)], check=False)
+
+
+class PausingJobs:
+    """The long job as the platform shows it: a seeded fault pauses it `pause_after_s` into the
+    run, its slot frees 30 s later, and it runs again 90 s after the patched resume."""
+
+    def __init__(self, clock, pause_after_s, never_pauses=False):
+        self.clock, self.pause_at, self.never = clock, pause_after_s, never_pauses
+        self.resumed_at = None
+        self.sent = 0
+
+    def view(self, job_id):
+        t = self.clock.t
+        if self.resumed_at is not None:
+            up = t >= self.resumed_at + 90
+            return ps.JobView(ps.RUNNING if up else ps.PAUSED, 1 if up else 0)
+        if self.never or t < self.pause_at:
+            return ps.JobView(ps.RUNNING, 1)
+        return ps.JobView(ps.PAUSED, 1 if t < self.pause_at + 30 else 0)
+
+    def resume_patched(self, job_id):
+        self.sent += 1
+        self.resumed_at = self.clock.t
+        return "resumed"
+
+    def admitted_ahead(self, job_class, since_s, until_s):
+        return []
+
+
+def with_pause(world, seed=5, **kw):
+    table = tt.generate(seed)
+    plan = ps.plan(seed, table)
+    jobs = PausingJobs(world.clock, plan.at_s + 10, **kw)
+    world.ports.jobs, world.ports.long_job_id = jobs, lambda: "long-1"
+    return plan, jobs
+
+
+def test_a_full_run_pauses_the_long_job_once_inside_its_plan_and_hands_c14_the_record(
+    world, check_baseline
+):
+    plan, jobs = with_pause(world)
+    outcome = go(world, runner.MODES["run"])
+    record = json.loads((world.folder.path / "pause.json").read_text())
+    assert jobs.sent == 1
+    assert record["job_id"] == "long-1"
+    assert plan.at_s <= record["paused_at_s"] <= plan.at_s + 2 * runner.TICK_S
+    assert record["resumed_at_s"] - record["resume_requested_at_s"] == 90
+    assert record["slot_released_at_s"] <= record["resume_requested_at_s"]
+    assert json.loads((world.folder.path / "pause-plan.json").read_text())["at_s"] == plan.at_s
+    document = json.loads((world.folder.path / "soak-result.json").read_text())
+    assert document["criteria"]["C14"]["verdict"] == "pass"
+    assert document["criteria"]["C14"]["value"] == 0.75  # 90 s over the 120 s catalogue bound
+    assert outcome.exit_code == runner.COMPLETED
+    accepted(world.folder.path / "soak-result.json", check_baseline, "soak")
+
+
+def test_the_pause_leaves_every_disruption_on_its_time_and_marks_its_steps(world):
+    with_pause(world)
+    go(world, runner.MODES["run"])
+    table = tt.generate(5)
+    assert [t for _, _, t in world.fired][:3] == [e.at_s for e in table.entries][:3]
+    marks = world.cluster.annotations
+    assert any(m == "pause long-1: resumed" for m in marks)
+
+
+def test_a_rehearsal_and_a_run_with_no_jobs_port_do_not_pause(world):
+    go(world)
+    assert not (world.folder.path / "pause.json").exists()
+    assert not (world.folder.path / "pause-plan.json").exists()
+
+
+def test_a_job_that_never_pauses_aborts_the_run_with_the_pause_as_its_cause(world):
+    with_pause(world, never_pauses=True)
+    outcome = go(world, runner.MODES["run"])
+    document = json.loads((world.folder.path / "soak-result.json").read_text())
+    assert outcome.exit_code == runner.ABORTED
+    assert document["abort"]["cause"] == "infrastructure"
+    assert document["abort"]["evidence"][0].startswith("pause: long-1 did not pause within 900 s")
+    assert not (world.folder.path / "pause.json").exists()
+
+
+def test_export_recomputes_c14_from_the_pause_record_of_the_folder(world, recorded):
+    with_pause(world)
+    go(world, runner.MODES["run"])
+    evidence = recorded.passing()
+    evidence["C14"] = {k: v for k, v in evidence["C14"].items() if k != "pause"}
+    export.write_evidence(world.folder.path, evidence)
+    assert runner.recompute(world.folder.path) == runner.COMPLETED
+    document = json.loads((world.folder.path / "soak-result.json").read_text())
+    assert export.verdicts(document)["C14"] == "pass"

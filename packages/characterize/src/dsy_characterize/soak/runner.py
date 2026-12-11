@@ -17,18 +17,21 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from contextlib import ExitStack
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Protocol
 
 from dsy_faults.cluster import Cluster
 from dsy_faults.scenario import Entry
+from dsy_loadgen.control import Controller
+from dsy_loadgen.reconcile import Reads
 
 from ..harness import limit as limit_detector
 from ..harness import preflight
 from ..report.layout import RunFolder, data_dir
-from . import export, timetable
+from . import export, pause, timetable
 from .abort import SoakAbort, check_slots
 
 ROOT = Path(__file__).resolve().parents[5]
@@ -102,6 +105,8 @@ class Ports:
     source: export.EvidenceSource
     expiry: Expiry | None = None
     abort_requested: Callable[[], bool] = lambda: False
+    jobs: pause.Jobs | None = None
+    long_job_id: Callable[[], str] | None = None
     now: Callable[[], float] = time.monotonic
     sleep: Callable[[float], None] = time.sleep
     entries: list[Entry] | None = None
@@ -140,6 +145,9 @@ class _Run:
         self.limits: dict[str, limit_detector.Limit] = {}
         self.notes: list[str] = []
         self.expiry_hours = list(EXPIRY_HOURS) if not mode.rehearsal and ports.expiry else []
+        self.pause: pause.PausePlan | None = None
+        self.pause_record: dict | None = None
+        self.pause_error: str | None = None
 
     def elapsed(self) -> float:
         return self.ports.now() - self.began
@@ -171,7 +179,8 @@ class _Run:
     def sleep(self, seconds: float) -> None:
         """Sleeps in steps of `TICK_S`, ticking the monitor between them, so a disruption that
         waits for its time does not stop the checks. A step that is running an injector is not
-        ticked, since the injector holds the thread until its pod is back."""
+        ticked, since the injector holds the thread until its pod is back. The deliberate pause
+        runs here once its time has come, in a stretch the plan keeps clear of every disruption."""
         end = self.ports.now() + seconds
         while True:
             left = end - self.ports.now()
@@ -179,6 +188,37 @@ class _Run:
                 return
             self.ports.sleep(min(TICK_S, left))
             self.tick()
+            self.run_due_pause()
+
+    def ticking_sleep(self, seconds: float) -> None:
+        """`sleep` without the pause, for the pause's own waits."""
+        end = self.ports.now() + seconds
+        while True:
+            left = end - self.ports.now()
+            if left <= 0:
+                return
+            self.ports.sleep(min(TICK_S, left))
+            self.tick()
+
+    def run_due_pause(self) -> None:
+        if self.pause is None or self.pause_record or self.pause_error:
+            return
+        if self.elapsed() < self.pause.at_s:
+            return
+        try:
+            self.pause_record = pause.run_pause(
+                self.pause,
+                self.ports.long_job_id(),
+                self.ports.jobs,
+                self.ports.cluster,
+                pause.RESUME_MARGIN_S,
+                start=self.began,
+                now=self.ports.now,
+                sleep=self.ticking_sleep,
+            )
+        except pause.PauseError as error:
+            self.pause_error = f"pause: {error}"
+            self.notes.append(self.pause_error)
 
     def stop_loads(self) -> None:
         for load in self.running:
@@ -205,6 +245,14 @@ def run_soak(
     folder.write_json("timetable.json", tt.as_document())
 
     run = _Run(mode, ports, tt)
+    if ports.jobs and ports.long_job_id and not mode.rehearsal:
+        try:
+            run.pause = pause.plan(seed, tt)
+        except pause.PauseError as error:
+            run.pause_error = f"pause: {error}"
+            run.notes.append(run.pause_error)
+        else:
+            folder.write_json("pause-plan.json", asdict(run.pause))
     abort: list[str] = []
     verdicts: list[timetable.Verdict] = []
     if ports.expiry and not mode.rehearsal:
@@ -236,9 +284,12 @@ def run_soak(
         [{"scenario": v.scenario, "at_s": v.at_s, "verdict": v.verdict} for v in verdicts],
     )
     evidence = ports.source.collect()
+    if run.pause_record is not None:
+        folder.write_json("pause.json", run.pause_record)
+        evidence.setdefault("C14", {})["pause"] = run.pause_record
     outcomes, gaps = export.compute(evidence)
     # A criterion that could not be read belongs to an abort even when the loop ran to its end.
-    abort_evidence = [*abort, *gaps]
+    abort_evidence = [*abort, *([run.pause_error] if run.pause_error else []), *gaps]
     warned = [f for f in pre.findings if f.status in ("warn", "required_action")]
     explained = bool(abort_evidence) or bool(warned)
     document = export.result_document(header, outcomes, abort_evidence, explained)
@@ -409,10 +460,51 @@ def scratch_bucket(env: Mapping[str, str] = os.environ) -> ScratchBucket | None:
     return ScratchBucket(client(endpoint, load_credentials(Path(credentials))["admin"]))
 
 
-def live_ports(folder: RunFolder) -> Ports:
+PATCH_TEMPLATE_ENV = "DSY_SOAK_PATCH_TEMPLATE"
+LONG_PRESET = "soak-long-60h"
+CLASS_PRESETS = (LONG_PRESET, "soak-long-30m")
+PROMETHEUS_CONTEXT = "kind-dsy"
+
+
+def patch_template(env: Mapping[str, str] = os.environ) -> dict | None:
+    """The job template that the pause resumes the long job with, a JSON file named in the
+    environment, or None when none is named."""
+    named = env.get(PATCH_TEMPLATE_ENV)
+    return json.loads(Path(named).read_text()) if named else None
+
+
+def live_jobs(folder: RunFolder, template: dict, stack: ExitStack, epoch: float):
+    """The pause's `Jobs` over the control API, a loopback forward to Prometheus held by `stack`,
+    and the ledgers `dsy-load` keeps for the long class."""
+    from dsy_faults.alerts import forwarded
+    from dsy_obs.query import prom
+
+    from ..report.runner import dispatch_endpoint
+    from .jobs import CONTROL_ENDPOINT, ControlJobs, find_long_job
+
+    address = stack.enter_context(forwarded(PROMETHEUS_CONTEXT, "dsy-obs", "svc/prometheus", 9090))
+    control = f"http://{CONTROL_ENDPOINT}"
+    ledgers = [f"{folder.path.name}-{name}" for name in CLASS_PRESETS]
+    jobs = ControlJobs(
+        lambda: find_long_job(ledgers[0]),
+        template,
+        Controller(control),
+        Reads(f"http://{dispatch_endpoint()}", control),
+        lambda expr: prom(address, expr),
+        epoch,
+        ledgers,
+    )
+    return jobs, lambda: jobs.job.job_id
+
+
+def live_ports(folder: RunFolder, stack: ExitStack, mode: Mode) -> Ports:
     from dsy_faults.kube import KubeCluster
 
     cluster = KubeCluster()
+    jobs = long_job_id = None
+    template = patch_template()
+    if not mode.rehearsal and template is not None:
+        jobs, long_job_id = live_jobs(folder, template, stack, time.time())
     return Ports(
         cluster=cluster,
         injectors=timetable.cluster_injectors(cluster.pods),
@@ -425,6 +517,8 @@ def live_ports(folder: RunFolder) -> Ports:
         source=export.FileSource(folder.path),
         expiry=scratch_bucket(),
         abort_requested=lambda: (folder.path / "abort.requested").exists(),
+        jobs=jobs,
+        long_job_id=long_job_id,
     )
 
 
@@ -447,7 +541,11 @@ def recompute(folder: Path) -> int:
     """Rewrites the result and its write-up of a run folder from its `evidence.json`, with no
     cluster."""
     previous = json.loads((folder / "soak-result.json").read_text())
-    outcomes, gaps = export.compute(export.FileSource(folder).collect())
+    evidence = export.FileSource(folder).collect()
+    recorded = folder / "pause.json"
+    if recorded.exists():
+        evidence.setdefault("C14", {}).setdefault("pause", json.loads(recorded.read_text()))
+    outcomes, gaps = export.compute(evidence)
     header = previous["header"]
     document = export.result_document(
         export.Header(
@@ -505,11 +603,19 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return REFUSED
+    if mode.name == "run" and patch_template() is None:
+        print(
+            f"refused: {PATCH_TEMPLATE_ENV} names no job template for the deliberate pause, so "
+            "C14 could not be measured",
+            file=sys.stderr,
+        )
+        return REFUSED
     sha = git_sha()
     day = datetime.now(UTC).date()
     folder = RunFolder(data_dir(), header_for(mode, sha, host, day).run_id).create()
     current_pointer().write_text(f"{folder.path}\n")
-    outcome = run_soak(mode, live_ports(folder), folder, args.seed, sha, day)
+    with ExitStack() as stack:
+        outcome = run_soak(mode, live_ports(folder, stack, mode), folder, args.seed, sha, day)
     if outcome.refusal:
         print(f"refused: {outcome.refusal}", file=sys.stderr)
     else:

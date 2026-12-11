@@ -20,14 +20,16 @@ Add `--seed N` to a run to change the timetable. The same seed and length give t
 1. Takes the cluster lock for its whole length. A second run, and every other command that takes the lock, refuses while it is held; `just soak` names the holder and exits 4.
 2. Runs the preflight of the harness. A failed finding refuses the run (exit 4). A warning stays in the result's notes and explains a failed criterion.
 3. `run` also needs a row for the preset and host class in `docs/characterization/baselines.md`, whose first two cells are the preset and the host class. Without one it exits 4 and names the missing baseline.
+   It also exits 4 when `DSY_SOAK_PATCH_TEMPLATE` names no job template file for the pause of step 7.
 4. Reads the replica count of each worker deployment, starts the `dsy-load` presets of the soak, and executes the timetable. Every minute it checks the slot counts, reads the limit signals and looks for an abort request. Each disruption is marked on Grafana.
 5. A slot count that differs from the one read at the start aborts the run. An abort stops the load, keeps the cluster up and still writes a result.
 6. Reads the scratch bucket `dsy-soakcheck` at hours 27 and 50 of a full run, when `DSY_SOAKCHECK_ENDPOINT` and `DSY_SOAKCHECK_CREDENTIALS` name the object store and a credentials file with an `admin` role.
-7. Computes the 15 criteria from the evidence and writes the result.
+7. Pauses the 60 h job of a full run once, at the time `pause.plan` picks from the seed, clear of every disruption and of the max-load window. A seeded fault pauses it, the slot is released, and after the hold the run resumes it with the template of `DSY_SOAK_PATCH_TEMPLATE` through the control API. The pause is marked on Grafana. Its record is `pause.json` in the run folder and is C14's `pause` evidence; a job that does not pause or run again in time aborts the run with the cause. The slot is read from the class gauges `dsy_admission_live_jobs` and `dsy_admission_paused_jobs`, which count the long class as a whole, and the jobs that went ahead from `dsy_admission_admitted_total` and the ledgers of the long presets.
+8. Computes the 15 criteria from the evidence and writes the result.
 
 ## Where the output is
 
-A folder under `$DSY_CHARACTERIZE_DATA` (default `~/.local/share/disyard/characterize`) named by the run id holds `timetable.json`, `disruptions.json`, `soak-result.json` and `soak-result.md` (from [the template](../characterization/templates/soak-results.md)).
+A folder under `$DSY_CHARACTERIZE_DATA` (default `~/.local/share/disyard/characterize`) named by the run id holds `timetable.json`, `disruptions.json`, `pause-plan.json` and `pause.json` (full runs), `soak-result.json` and `soak-result.md` (from [the template](../characterization/templates/soak-results.md)).
 Check a result with `contracts/baseline/check.sh <file> --as soak`.
 
 Exit codes: 0 every criterion passed, 1 a criterion failed, 2 usage, 4 refused, 5 aborted.
