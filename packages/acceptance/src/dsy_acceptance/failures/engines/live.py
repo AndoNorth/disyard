@@ -139,15 +139,15 @@ class Live:
         for job_id, rows in events.items():
             status = self._status(job_id) or {}
             sims = [r for r in status.get("results", []) if r["producer"]["task"] == outage.SIM]
+            starts = [
+                e for e in rows if name_of(e.type) == "task.started" and e.task_id == outage.SIM
+            ]
             evidence.append(
                 JobEvidence(
                     job_id=job_id,
                     status=status.get("status", "unread"),
-                    started=[
-                        e.attempt
-                        for e in rows
-                        if name_of(e.type) == "task.started" and e.task_id == outage.SIM
-                    ],
+                    started=[e.attempt for e in starts],
+                    started_at=[e.event_time for e in starts],
                     succeeded_events=sum(1 for e in rows if name_of(e.type) == "job.succeeded"),
                     executions=found[job_id],
                     result_attempt=sims[-1]["producer"]["attempt"] if sims else None,
