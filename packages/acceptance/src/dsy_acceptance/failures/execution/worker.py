@@ -252,6 +252,8 @@ def rollout(surfaces: Surfaces, pod: Pod) -> None:
 # Temporal once the attempt runs, and well short of the pool's heartbeat timeout, so Temporal does
 # not time the attempt out before its output exists.
 LOST_HOLD_S = 20
+# The exit status of `in_pod_network` when the node has no ready sandbox of the pod.
+NO_SANDBOX = 3
 
 
 def in_pod_network(pod: Pod, command: str) -> CompletedProcess:
@@ -260,7 +262,7 @@ def in_pod_network(pod: Pod, command: str) -> CompletedProcess:
     require_lock()
     script = (
         f"id=$(crictl pods -q --namespace {pod.namespace} --name '^{pod.name}$' --state ready)"
-        ' && [ -n "$id" ]'
+        f' && {{ [ -n "$id" ] || exit {NO_SANDBOX}; }}'
         " && pid=$(crictl inspectp -o go-template --template '{{.info.pid}}' \"$id\")"
         f' && nsenter -t "$pid" -n {command}'
     )
@@ -283,11 +285,13 @@ def cut_from_temporal(pod: Pod) -> str:
 
 
 def reconnect(pod: Pod) -> str:
-    """Removes the drop rule from a pod the scenario did not delete. A pod already gone took the
-    rule with it."""
+    """Removes the drop rule from the pod, or reads that the pod's sandbox, and the rule with it,
+    is gone."""
     done = in_pod_network(pod, f"iptables -D {TEMPORAL_DROP}")
+    if done.returncode == NO_SANDBOX:
+        return f"cleanup: pod {pod.name} has no sandbox left on {pod.node}, nor the drop rule"
     if done.returncode != 0:
-        return f"cleanup: pod {pod.name} is gone, and the drop rule with it"
+        raise FaultsError(f"could not remove the drop rule of {pod.name}: {done.stderr.strip()}")
     return f"cleanup: the drop rule removed from pod {pod.name}"
 
 
@@ -337,7 +341,6 @@ def lost_completion() -> None:
                 surfaces.cluster.delete_pod(SIMULATE, 0)
                 deleted = True
                 out.see(f"pod {pod.name} force deleted")
-                out.see(f"cleanup: the drop rule went with pod {pod.name}")
         finally:
             if not deleted:
                 out.see(reconnect(pod))
@@ -351,6 +354,7 @@ def lost_completion() -> None:
             out.see(f"replacement: {again.detail} after {out.recovery_s:.1f} s")
         except DeadlineExceeded as late:
             out.failed.append(f"no replacement attempt: {late}")
+        out.see(reconnect(pod))
         settle(surfaces, entry, job, out)
         old = next((a for a in surfaces.attempts(job) if a.number == number), None)
         out.expect(
