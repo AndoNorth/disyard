@@ -30,6 +30,7 @@ NOISE_PCT = 10
 HOUR_S = 3600
 REHEARSAL_EDGE = 0.10
 CRITERIA = [f"C{i}" for i in range(1, 16)]
+ROLES = ["control-plane", "infra", "obs", "compile", "simulate", "aggregate"]
 PERCENTILES = ["min", "p50", "p90", "p99", "max"]
 
 
@@ -137,10 +138,10 @@ def report_rules(doc: dict) -> None:
                 "schema-violation",
                 "preset harness has no preset file: preset_hash must be null and nodes empty",
             )
-    elif header["preset_hash"] is None or sorted(roles) != sorted(set(roles)) or not roles:
+    elif header["preset_hash"] is None or sorted(roles) != sorted(ROLES):
         raise Invalid(
             "schema-violation",
-            "a preset run needs preset_hash and one nodes entry for each role it has",
+            "a preset run needs preset_hash and one nodes entry for each of the six roles",
         )
 
     comparison = doc["comparison"]

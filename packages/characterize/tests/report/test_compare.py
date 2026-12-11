@@ -1,9 +1,8 @@
 """Which previous report a comparison is refused for.
 
-Intent: a pair whose node shape or load differs is refused (the goal of the baseline-sizes-loads
-change), and a previous report of another host class is refused with a message
-naming both classes, and a rehearsal report is refused. The rules of the other refusals are those
-of contracts/baseline/README.md.
+Intent: a pair whose node shape or load differs is refused, a previous report of another host
+class is refused with a message naming both classes, and a rehearsal report is refused. The rules
+of the other refusals are those of contracts/baseline/README.md.
 """
 
 import pytest

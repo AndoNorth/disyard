@@ -42,7 +42,7 @@ A report with `kind: baseline` has every invariant true and `rehearsal` false.
 ### Rules the loader checks
 
 - A rehearsal (shortened timeouts) is refused as a baseline: a report with `rehearsal: true` is never `kind: baseline`, and a `rehearsal` kind needs the flag.
-- A run of the preset `harness` has a null `preset_hash` and no `nodes`; any other run has a `preset_hash` and one `nodes` entry for each role it names, at most one per role.
+- A run of the preset `harness` has a null `preset_hash` and no `nodes`; any other run has a `preset_hash` and exactly one `nodes` entry for each of the six roles of the preset contract.
 - The comparison is made only against a `baseline` report of the same `point`, `preset`, `host_class`, node shape and load, never against a failure or a rehearsal report.
   The node shape is the set of `role`, `count`, `cpus` and `memory_mib`, and the load is `mode`, `profile` and `hash`.
   A number never crosses cluster sizes or loads.
