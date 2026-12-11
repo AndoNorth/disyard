@@ -123,7 +123,7 @@ class Host:
     def containers(self):
         return self.names
 
-    def read_throttled(self, containers):
+    def read_throttled(self):
         return next(self.throttled), []
 
     def read_replicas(self):
@@ -170,8 +170,8 @@ def test_a_disturbed_run_sets_every_flag_it_earned_and_soak_sets_oversubscribed(
 
 
 def test_a_reading_that_fails_sets_no_flag_and_is_recorded_as_an_error(tmp_path):
-    def broken(_containers):
-        raise OSError("docker exec dsy-worker: no such container")
+    def broken():
+        raise OSError("kubectl exec: pod not found")
 
     host = Host(memory=[2355.0, 2300.0], names=CLUSTER, throttled=[], replicas=[{}, {}])
     host.read_throttled = broken
@@ -188,24 +188,30 @@ def grep_lines(root, pod):
     return f"{flags.CPU_STAT}:nr_throttled {root}\n{POD}/cpu.stat:nr_throttled {pod}\n"
 
 
-def fake_node(monkeypatch, outputs):
-    """A kind node as `docker exec <node> sh -c ...` answers: text, or an error to raise."""
+def fake_node(monkeypatch, outputs, calls=None):
+    """A cluster with a node-reader pod on each node, answering `sh -c ...` with text, or an
+    error to raise. A node in `outputs` with no pod is one whose reader is not running."""
+    pods = {node: f"reader-{node}" for node, out in outputs.items() if out is not None}
 
-    def run(command):
-        out = outputs[command[2]]
+    def run(pod, *command):
+        if calls is not None:
+            calls.append((pod, command[:2]))
+        out = outputs[pod.removeprefix("reader-")]
         if isinstance(out, Exception):
             raise out
         return out
 
-    monkeypatch.setattr(flags, "_run", run)
+    monkeypatch.setattr(flags.nodereader, "node_names", lambda: sorted(outputs))
+    monkeypatch.setattr(flags.nodereader, "reader_pods", lambda: pods)
+    monkeypatch.setattr(flags.nodereader, "exec_in_pod", run)
 
 
 def test_a_pod_throttled_at_its_limit_sets_the_flag_while_its_node_has_cpu_to_spare(monkeypatch):
     # Temporal held at 1 CPU on a 6 CPU node: the pod's file counts throttling, the node's does not.
     fake_node(monkeypatch, {"dsy-worker": grep_lines(0, 0)})
-    before, errors = flags.read_throttled(["dsy-worker"])
+    before, errors = flags.read_throttled()
     fake_node(monkeypatch, {"dsy-worker": grep_lines(0, 37)})
-    after, _ = flags.read_throttled(["dsy-worker"])
+    after, _ = flags.read_throttled()
     assert errors == []
     assert set(before) == {f"dsy-worker:{flags.CPU_STAT}", f"dsy-worker:{POD}/cpu.stat"}
     assert flags.throttled_containers(before, after) == [f"dsy-worker:{POD}/cpu.stat"]
@@ -214,26 +220,40 @@ def test_a_pod_throttled_at_its_limit_sets_the_flag_while_its_node_has_cpu_to_sp
 def test_one_unreadable_node_leaves_a_gap_and_not_an_empty_reading(monkeypatch):
     fake_node(
         monkeypatch,
-        {"dsy-worker": grep_lines(37, 0), "dsy-worker2": OSError("no such container")},
+        {"dsy-worker": grep_lines(37, 0), "dsy-worker2": OSError("pod not found")},
     )
-    counts, errors = flags.read_throttled(["dsy-worker", "dsy-worker2", "postgres-scratch"])
+    counts, errors = flags.read_throttled()
     assert counts == {f"dsy-worker:{flags.CPU_STAT}": 37, f"dsy-worker:{POD}/cpu.stat": 0}
-    assert len(errors) == 1 and "no such container" in errors[0]
+    assert len(errors) == 1 and "pod not found" in errors[0]
 
 
-def test_a_node_is_read_with_one_exec(monkeypatch):
+def test_a_node_is_read_with_one_exec_into_its_own_reader(monkeypatch):
     calls = []
-
-    def run(command):
-        calls.append(command)
-        return grep_lines(0, 0)
-
-    monkeypatch.setattr(flags, "_run", run)
-    flags.read_throttled(["dsy-control-plane", "dsy-worker"])
-    assert [c[:3] for c in calls] == [
-        ["docker", "exec", "dsy-control-plane"],
-        ["docker", "exec", "dsy-worker"],
+    fake_node(
+        monkeypatch,
+        {"dsy-control-plane": grep_lines(0, 0), "dsy-worker": grep_lines(0, 0)},
+        calls,
+    )
+    flags.read_throttled()
+    assert calls == [
+        ("reader-dsy-control-plane", ("sh", "-c")),
+        ("reader-dsy-worker", ("sh", "-c")),
     ]
+
+
+def test_a_node_with_no_running_reader_leaves_a_gap(monkeypatch):
+    fake_node(monkeypatch, {"dsy-worker": grep_lines(0, 0), "dsy-worker2": None})
+    counts, errors = flags.read_throttled()
+    assert set(counts) == {f"dsy-worker:{flags.CPU_STAT}", f"dsy-worker:{POD}/cpu.stat"}
+    assert errors == ["throttled: dsy-worker2: no running node-reader pod"]
+
+
+def test_an_unreachable_cluster_is_one_error_and_no_counts(monkeypatch):
+    def refuse():
+        raise OSError("kubectl: connection refused")
+
+    monkeypatch.setattr(flags.nodereader, "node_names", refuse)
+    assert flags.read_throttled() == ({}, ["throttled: kubectl: connection refused"])
 
 
 def test_a_line_that_is_not_a_throttle_counter_is_refused():
@@ -277,7 +297,7 @@ def test_a_pool_left_at_another_count_than_the_point_stated_is_drift(tmp_path):
 def test_a_node_whose_cgroup_files_cannot_be_read_is_an_error_and_not_a_quiet_node(monkeypatch):
     # The script ends in `true`, so a node that prints nothing still exits 0.
     fake_node(monkeypatch, {"dsy-worker": "", "dsy-worker2": grep_lines(0, 0)})
-    counts, errors = flags.read_throttled(["dsy-worker", "dsy-worker2"])
+    counts, errors = flags.read_throttled()
     assert set(counts) == {f"dsy-worker2:{flags.CPU_STAT}", f"dsy-worker2:{POD}/cpu.stat"}
     assert len(errors) == 1 and errors[0].startswith("throttled: dsy-worker: no ")
 
@@ -285,4 +305,4 @@ def test_a_node_whose_cgroup_files_cannot_be_read_is_an_error_and_not_a_quiet_no
 def test_a_pod_that_vanishes_between_find_and_grep_is_not_an_error(monkeypatch):
     root_only = f"{flags.CPU_STAT}:nr_throttled 0\n"
     fake_node(monkeypatch, {"dsy-worker": root_only})
-    assert flags.read_throttled(["dsy-worker"]) == ({f"dsy-worker:{flags.CPU_STAT}": 0}, [])
+    assert flags.read_throttled() == ({f"dsy-worker:{flags.CPU_STAT}": 0}, [])

@@ -1,4 +1,7 @@
-"""Reads `memory.events` of a container's cgroup with `docker exec`.
+"""Reads `memory.events` of a cgroup, of a Docker container or of a pod on a cluster node.
+
+A Docker container, the Temporal-only harness, is read with `docker exec`. A cluster node is read
+with `kubectl exec` into its node-reader pod, which sees the node's cgroup tree read-only.
 
 No metric carries the counter, and it is the only signal of a Temporal that is starved of memory
 and wedges instead of being OOM killed. The `max` counter rises each time the cgroup reaches its
@@ -7,9 +10,11 @@ limit and has to reclaim, so a rising `max` with no `oom_kill` is a stall in the
 
 import subprocess
 
+from . import nodereader
+
 TIMEOUT_S = 20.0
-# A container sees its own cgroup as the root of its cgroup namespace; a kind node sees the
-# cgroups of its pods below its own root.
+# A container sees its own cgroup as the root of its cgroup namespace; the node-reader pod sees
+# the cgroups of the node's pods below the node's root.
 CONTAINER_FILE = "/sys/fs/cgroup/memory.events"
 CGROUP_ROOT = "/sys/fs/cgroup"
 
@@ -31,9 +36,13 @@ def parse_events(text: str) -> dict[str, int]:
     return events
 
 
-def read_events(container: str, path: str = CONTAINER_FILE) -> dict[str, int]:
-    """The counters of `path` as seen from inside `container`, a Docker container or a kind node."""
-    return parse_events(exec_in(container, "cat", path))
+def read_events(
+    target: str, path: str = CONTAINER_FILE, *, on_node: bool = False
+) -> dict[str, int]:
+    """The counters of `path` as seen from inside the Docker container `target`, or from the
+    node-reader pod on the cluster node `target` when `on_node`."""
+    read = exec_on_node if on_node else exec_in
+    return parse_events(read(target, "cat", path))
 
 
 def parse_stat(text: str) -> dict[str, int]:
@@ -42,10 +51,10 @@ def parse_stat(text: str) -> dict[str, int]:
 
 
 def node_event_files(node: str) -> list[str]:
-    """The `memory.events` files below the pod cgroups of a kind node, pod level and container
+    """The `memory.events` files below the pod cgroups of a cluster node, pod level and container
     level. The counter rises on the pod's file only when a container's limit equals its pod's, so
     a caller reads both levels."""
-    found = exec_in(
+    found = exec_on_node(
         node, "find", CGROUP_ROOT, "-maxdepth", "6", "-name", "memory.events", "-path", "*pod*"
     )
     return sorted(found.split())
@@ -65,3 +74,10 @@ def exec_in(container: str, *command: str) -> str:
     if done.returncode != 0:
         raise CgroupError(f"docker exec {container} {' '.join(command)}: {done.stderr.strip()}")
     return done.stdout
+
+
+def exec_on_node(node: str, *command: str) -> str:
+    try:
+        return nodereader.exec_on(node, *command)
+    except OSError as e:
+        raise CgroupError(f"{node} {' '.join(command)}: {e}") from e

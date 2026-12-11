@@ -102,6 +102,10 @@ A full local `just ci` holds both files for longer than that wait, so a queued s
 
 A local or smoke run that wants the observability stack brings the cluster up with `DSY_OBS=on nix develop -c just up` (after `just nuke` when the cluster exists with the switch off), and `scripts/tilt/run.sh ci` and `just cluster-verify` then follow the recorded value; the [Observability switch](cluster-host.md#observability-switch) section has the detail.
 
+### Node reader
+
+`just up` also applies the `node-reader` DaemonSet of `deploy/node-reader/`, in its own namespace `dsy-node-reader`. It mounts each node's `/sys/fs/cgroup` read-only, and the characterization harness reads `memory.events` and `cpu.stat` of the pod cgroups with `kubectl exec` into the reader on the node, never `docker exec` into a node container, so the same read works on a cluster with no node containers. The Temporal-only harness reads its own Docker container and keeps `docker exec`. `scripts/cluster/node-reader.sh check` prints one counter per node through its reader and fails for a node with no working reader.
+
 ## Python with uv
 
 `pyproject.toml` declares a uv workspace with `members = ["packages/*"]` and `requires-python = ">=3.13,<3.14"`.
