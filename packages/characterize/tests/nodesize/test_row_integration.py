@@ -43,6 +43,8 @@ def test_a_small_row_writes_a_report_that_passes_the_contract(
     assert (row["result"], row["first_limit"]) == ("completed", None)
     assert row["jobs_per_s"] > 0 and row["peak_memory_mib"] > 0 and row["peak_disk_mib"] > 0
     assert report["header"]["point"] == by_id("capped-1g-pg-512m").point
-    assert "Host memory available during the row" in report_file.with_suffix(".md").read_text()
+    detail = report_file.with_suffix(".detail.md").read_text()
+    assert "Host memory available during the row" in detail
+    assert "Host memory available during the row" not in report_file.with_suffix(".md").read_text()
     assert list((tmp_path / "raw").glob("*/samples.json"))
     assert containers() == []

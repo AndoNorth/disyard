@@ -1,9 +1,10 @@
 """`python -m dsy_characterize.nodesize`: the rows of the Temporal-only node-size table.
 
-`--list` names the rows. A run takes the rows one at a time, writes each report and its Markdown
-to `--out` and the raw series to the data directory, and exits 1 when a row fails the issue: it
-neither completed nor stalled, or it has both a first limit and a completed status. Optional
-rows are recorded as `not_run` unless `--optional` asks for them.
+`--list` names the rows. A run takes the rows one at a time, writes each report, its Markdown and
+its `.detail.md` (the row's own account) to `--out` and the raw series to the data directory, and
+exits 1 when a row fails the issue: it neither completed nor stalled, or it has both a first
+limit and a completed status. Optional rows
+are recorded as `not_run` unless `--optional` asks for them.
 """
 
 import argparse
@@ -12,6 +13,7 @@ from pathlib import Path
 
 from ..harness.result import summary
 from ..harness.temporal import ROOT
+from ..report.render import render
 from .render import render_report, table_row
 from .rows import ROWS, by_id
 from .run import Outcome, host_report_base, not_run, problems, report_json, run, write_raw
@@ -23,7 +25,10 @@ SKIPPED = "optional row, not run: host time went to the six required rows"
 def _write(outcome: Outcome, out: Path) -> None:
     run_id = outcome.report.header.run_id
     (out / f"{run_id}.json").write_text(report_json(outcome.report))
-    (out / f"{run_id}.md").write_text(render_report(outcome))
+    (out / f"{run_id}.md").write_text(render(outcome.report))
+    # Beside the report, not instead of it: the check compares the .md with the generic render, so
+    # the row's stall evidence lives in a file it does not read.
+    (out / f"{run_id}.detail.md").write_text(render_report(outcome))
 
 
 def main(argv: list[str] | None = None) -> int:
