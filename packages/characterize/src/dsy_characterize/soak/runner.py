@@ -33,7 +33,7 @@ from ..harness import limit as limit_detector
 from ..harness import preflight
 from ..model import host_class
 from ..report.layout import RunFolder, data_dir
-from . import export, patch, pause, timetable
+from . import export, fault, patch, pause, timetable
 from .abort import SoakAbort, check_slots, live_monitor
 
 ROOT = Path(__file__).resolve().parents[5]
@@ -63,8 +63,9 @@ MODES = {
 # The `dsy-load` presets that make up the load. Each starts at its fraction of the run, and a preset
 # of the max-load window starts when the window opens. `long-60h` runs in the full run only: a
 # shorter run has no room for a 60 h job.
+LONG_PRESET = "soak-long-60h"
 ALWAYS = ("soak-steady", "soak-flood", "soak-bundles", "soak-long-30m")
-FULL_RUN_ONLY = ("soak-long-60h",)
+FULL_RUN_ONLY = (LONG_PRESET,)
 IN_MAX_LOAD_WINDOW = ("soak-maxload-short",)
 MID_RUN = ("soak-aggregate",)
 
@@ -102,7 +103,9 @@ class Ports:
     injectors: Mapping[str, timetable.Injector]
     preflight: Callable[[], preflight.Result]
     read_slots: Callable[[], dict[str, int]]
-    start_load: Callable[[str], Load]
+    # Starts a preset. The second argument is how many seconds from now the seeded fault fires in
+    # the preset's jobs, None for a preset that runs without it.
+    start_load: Callable[[str, float | None], Load]
     monitor: Callable[[], Mapping[str, limit_detector.Sample]]
     source: export.EvidenceSource
     expiry: Expiry | None = None
@@ -160,7 +163,7 @@ class _Run:
         check_slots(self.slots, self.ports.read_slots())
         while self.loads and self.loads[0][0] <= self.elapsed():
             _, name = self.loads.pop(0)
-            self.running.append(self.ports.start_load(name))
+            self.running.append(self.ports.start_load(name, self.fault_in_s(name)))
             self.ports.cluster.annotate(f"load start: {name}")
         for load in self.running:
             failure = load.failed()
@@ -177,6 +180,13 @@ class _Run:
                 self.limits[component] = found
                 self.ports.cluster.annotate(f"limit: {found.component} {found.signal}")
                 self.notes.append(f"limit {found.component} {found.signal} at t={found.t:g} s")
+
+    def fault_in_s(self, name: str) -> float | None:
+        """For the 60 h preset of a run that pauses its job, the seconds from now to the planned
+        pause, when the seeded fault fires; None for any other preset."""
+        if name != LONG_PRESET or self.pause is None:
+            return None
+        return self.pause.at_s - self.elapsed()
 
     def sleep(self, seconds: float) -> None:
         """Sleeps in steps of `TICK_S`, ticking the monitor between them, so a disruption that
@@ -372,13 +382,20 @@ class ProcessLoad:
         return None if code in (None, 0) else f"load {self.name} exited {code}"
 
 
-def start_dsy_load(name: str, runs: Path) -> Load:
+def start_dsy_load(
+    name: str, runs: Path, fault_in_s: float | None = None, clock: Callable[[], float] = time.time
+) -> Load:
     """Starts `dsy-load run` for a soak preset. The run id carries the soak's name so the ledger of
-    a preset can be found from the run folder."""
+    a preset can be found from the run folder. With `fault_in_s` the preset's bundles carry the
+    seeded fault, set to the wall clock's second that many seconds from now."""
     preset = Path(ROOT / "packages/loadgen/src/dsy_loadgen/presets" / f"{name}.yaml")
+    command = ["dsy-load", "run"]
+    if fault_in_s is not None:
+        epoch_s = round(clock() + fault_in_s)
+        command = [sys.executable, "-m", fault.__name__, "--fail-at", str(epoch_s)]
     log = (runs / f"{name}.log").open("ab")
     process = subprocess.Popen(
-        ["dsy-load", "run", str(preset), "--run-id", f"{runs.name}-{name}"],
+        [*command, str(preset), "--run-id", f"{runs.name}-{name}"],
         stdout=log,
         stderr=subprocess.STDOUT,
         cwd=ROOT,
@@ -461,7 +478,6 @@ def scratch_bucket(env: Mapping[str, str] = os.environ) -> ScratchBucket | None:
 
 
 PATCH_TEMPLATE_ENV = "DSY_SOAK_PATCH_TEMPLATE"
-LONG_PRESET = "soak-long-60h"
 CLASS_PRESETS = (LONG_PRESET, "soak-long-30m")
 PROMETHEUS_CONTEXT = "kind-dsy"
 
@@ -549,7 +565,7 @@ def live_ports(
             preflight.read_probe(PRESET, PREFLIGHT_JOBS, MODES["run"].length_s, EXPORT_INTERVAL_S)
         ),
         read_slots=read_replicas,
-        start_load=lambda name: start_dsy_load(name, folder.path),
+        start_load=lambda name, fault_in_s: start_dsy_load(name, folder.path, fault_in_s),
         monitor=live_monitor(folder, PRESET),
         source=export.FileSource(folder.path),
         expiry=scratch_bucket(),

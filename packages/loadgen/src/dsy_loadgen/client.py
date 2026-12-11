@@ -551,10 +551,12 @@ def execute(
     clock: Clock | None = None,
     backoff_s: Sequence[float] = BACKOFF_S,
     control_endpoint: str | None = None,
+    sources: Sources | None = None,
 ) -> Result:
     """Runs a scenario: writes its `scenario.json` copy and its `run` line before the first
     request, uploads the bundles, sends the calls, and writes the ledger as it goes. With `resume`
     the run directory already holds the run, and only what its ledger shows unanswered is sent.
+    `sources` builds the bundles the templates name, the workload library's by default.
 
     The `controls` of the scenario fire at their offsets from the start of the run, while the calls
     go, through the control listener at `control_endpoint`, and the run returns after the last.
@@ -563,7 +565,7 @@ def execute(
     if scenario.controls and control_endpoint is None:
         raise ClientError("the scenario has controls, so a control endpoint is needed")
     clock = clock or SystemClock()
-    templates = Templates(scenario)
+    templates = Templates(scenario, sources)
     planned = _planned(scenario)
     document = scenario.model_dump(mode="json", by_alias=True)
     hashes = templates.hashes(planned)

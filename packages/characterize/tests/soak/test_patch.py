@@ -1,7 +1,7 @@
 """Intent: the soak's deliberate pause resumes the 60 h job with a committed patch template. The
 template is the one the long preset and the patched bundle build today, the dispatch API's checks
-take it as a patch of the job that `dsy-load` submits, and the module it compiles reads the
-checkpoint format `paced_sim` wrote before the pause."""
+take it as a patch of the job that the soak submits with the seeded fault in its bundle, and the
+module it compiles reads the checkpoint format `paced_sim` wrote before the pause."""
 
 import io
 import json
@@ -10,12 +10,13 @@ import tempfile
 from pathlib import Path
 
 from dsy_characterize.soak import patch
+from dsy_characterize.soak.fault import FaultedSources
 from dsy_characterize.soak.scenario import load
 from dsy_compile import bundle as compile_bundle
 from dsy_dispatchapi.service import limits_profile
 from dsy_jobcheck import validate
 from dsy_jobpatch import patch_check
-from dsy_loadgen.client import Sources, build_template
+from dsy_loadgen.client import build_template
 from dsy_loadgen.verify import seed_of
 from dsy_plan import bind, compile_plan
 from dsy_runtime.models import CheckpointFormats
@@ -58,7 +59,8 @@ def test_the_committed_template_is_the_one_the_long_preset_and_the_patched_bundl
 def test_the_api_takes_the_template_as_a_patch_of_the_60_hour_job_that_recompiles_its_build():
     scenario = load(patch.LONG_PRESET)
     [shape] = scenario.shapes
-    job_bundle, job_source = Sources().get(shape.bundle.name, 0)
+    # The soak submits the job on the load's bundle with the seeded fault in it.
+    job_bundle, job_source = FaultedSources(1_797_000_000).get(shape.bundle.name, 0)
     patched_bundle = patch.bundle_bytes()
     resolver, profile = Bundles(job_bundle, patched_bundle), limits_profile()
     seed = seed_of(scenario.seed, 0)

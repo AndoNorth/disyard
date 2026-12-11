@@ -109,7 +109,7 @@ def world(tmp_path, recorded):
         injectors={i: inject for i in tt.DISRUPTIONS} | {"poison_message": inject},
         preflight=ready(),
         read_slots=lambda: dict(w.slots),
-        start_load=lambda name: StubLoad(name, clock, log),
+        start_load=lambda name, fault_in_s: StubLoad(name, clock, log),
         monitor=lambda: {},
         source=Source(recorded.passing()),
         now=clock.now,
@@ -278,7 +278,7 @@ def test_an_exited_load_is_a_note_and_not_an_abort(world):
         def failed(self):
             return "load soak-flood exited 3"
 
-    world.ports.start_load = lambda name: Dead(name, world.clock, world.log)
+    world.ports.start_load = lambda name, fault_in_s: Dead(name, world.clock, world.log)
     outcome = go(world)
     assert outcome.exit_code == runner.COMPLETED
     assert outcome.notes == ["load soak-flood exited 3"]
@@ -567,6 +567,59 @@ def test_a_rehearsal_and_a_run_with_no_jobs_port_do_not_pause(world):
     go(world)
     assert not (world.folder.path / "pause.json").exists()
     assert not (world.folder.path / "pause-plan.json").exists()
+
+
+def recording_faults(world) -> dict[str, float | None]:
+    """The fault each preset was started with, by preset name."""
+    faults = {}
+
+    def start(name, fault_in_s):
+        faults[name] = fault_in_s
+        return StubLoad(name, world.clock, world.log)
+
+    world.ports.start_load = start
+    return faults
+
+
+def test_a_full_run_starts_the_60_hour_job_with_the_fault_at_the_planned_pause(world):
+    plan, _ = with_pause(world)
+    faults = recording_faults(world)
+    go(world, runner.MODES["run"])
+    # The 60 h preset starts with the run, so the fault is the plan's second from its start.
+    assert faults[runner.LONG_PRESET] == plan.at_s
+    assert [name for name, f in faults.items() if f is not None] == [runner.LONG_PRESET]
+
+
+def test_a_full_run_that_pauses_nothing_starts_the_60_hour_job_without_the_fault(world):
+    faults = recording_faults(world)
+    go(world, runner.MODES["run"])
+    assert faults[runner.LONG_PRESET] is None
+
+
+def test_a_preset_with_the_fault_starts_through_the_fault_entry_at_its_wall_clock_second(
+    tmp_path, monkeypatch
+):
+    started = []
+
+    class Process:
+        def poll(self):
+            return None
+
+    monkeypatch.setattr(
+        runner.subprocess, "Popen", lambda argv, **kw: started.append(argv) or Process()
+    )
+    runs = tmp_path / "run-1"
+    runs.mkdir()
+    runner.start_dsy_load(runner.LONG_PRESET, runs, 3600.4, clock=lambda: 1_797_000_000.3)
+    runner.start_dsy_load("soak-steady", runs)
+    presets = ROOT / "packages/loadgen/src/dsy_loadgen/presets"
+    assert started == [
+        [
+            *(sys.executable, "-m", "dsy_characterize.soak.fault", "--fail-at", "1797003601"),
+            *(str(presets / "soak-long-60h.yaml"), "--run-id", "run-1-soak-long-60h"),
+        ],
+        ["dsy-load", "run", str(presets / "soak-steady.yaml"), "--run-id", "run-1-soak-steady"],
+    ]
 
 
 def test_a_job_that_never_pauses_aborts_the_run_with_the_pause_as_its_cause(world):

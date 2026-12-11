@@ -25,8 +25,17 @@ Add `--seed N` to a run to change the timetable. The same seed and length give t
 4. Reads the replica count of each worker deployment, starts the `dsy-load` presets of the soak, and executes the timetable. Every minute it checks the slot counts, reads the host and the limit signals of each long-lived component, and looks for an abort request. Each disruption is marked on Grafana.
 5. A slot count that differs from the one read at the start aborts the run, and so does a host that can no longer carry it ([infrastructure aborts](#infrastructure-aborts)). An abort stops the load, keeps the cluster up and still writes a result.
 6. Reads the scratch bucket `dsy-soakcheck` at hours 27 and 50 of a full run, when `DSY_SOAKCHECK_ENDPOINT` and `DSY_SOAKCHECK_CREDENTIALS` name the object store and a credentials file with an `admin` role.
-7. Pauses the 60 h job of a full run once, at the time `pause.plan` picks from the seed, clear of every disruption and of the max-load window. A seeded fault pauses it, the slot is released, and after the hold the run resumes it with the patch template through the control API, as described in [the patch template](#the-patch-template). The pause is marked on Grafana. Its record is `pause.json` in the run folder and is C14's `pause` evidence; a job that does not pause or run again in time aborts the run with the cause. The slot is read from the class gauges `dsy_admission_live_jobs` and `dsy_admission_paused_jobs`, which count the long class as a whole, and the jobs that went ahead from `dsy_admission_admitted_total` and the ledgers of the long presets.
+7. Pauses the 60 h job of a full run once, at the time `pause.plan` picks from the seed, clear of every disruption and of the max-load window. A seeded fault pauses it, the slot is released, and after the hold the run resumes it with the patch template through the control API, as described in [the seeded fault](#the-seeded-fault) and [the patch template](#the-patch-template). The pause is marked on Grafana. Its record is `pause.json` in the run folder and is C14's `pause` evidence; a job that does not pause or run again in time aborts the run with the cause. The slot is read from the class gauges `dsy_admission_live_jobs` and `dsy_admission_paused_jobs`, which count the long class as a whole, and the jobs that went ahead from `dsy_admission_admitted_total` and the ledgers of the long presets.
 8. Computes the 15 criteria from the evidence and writes the result.
+
+## The seeded fault
+
+A full run starts the `soak-long-60h` preset through `python -m dsy_characterize.soak.fault` instead of `dsy-load run`.
+It submits the same job on the load's own bundle, with one edit to `paced_sim`: it raises at the first slice that ends at or after the planned pause.
+The first line of `soak-long-60h.log` in the run folder names that instant.
+The task's retry starts from its last checkpoint and raises before it writes another, so the job pauses with that checkpoint kept.
+The instant is on the wall clock, not a simulated second, because the job's simulated time trails the run by its start delay and by every retry.
+A rehearsal, and a run that plans no pause, start the preset unchanged.
 
 ## The patch template
 

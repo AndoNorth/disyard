@@ -1,6 +1,6 @@
-"""The deliberate pause of the soak's 60 h job: a seeded fault pauses it after a checkpoint, the
-slot is released, and a patched resume continues it from that checkpoint. It uses the long job
-itself, so it adds no job and takes no second slot.
+"""The deliberate pause of the soak's 60 h job: a seeded fault, which `fault` builds into the
+job's bundle, pauses it after a checkpoint, the slot is released, and a patched resume continues it
+from that checkpoint. It uses the long job itself, so it adds no job and takes no second slot.
 
 The record it returns is the `pause` evidence that C14 reads.
 """
@@ -58,9 +58,9 @@ class Jobs(Protocol):
 
 @dataclass(frozen=True)
 class PausePlan:
+    # The seeded fault fires at this second of the run.
     at_s: int
     hold_s: int
-    seed: int
 
 
 def plan(seed: int, timetable: Timetable, hold_s: int = HOLD_S) -> PausePlan:
@@ -78,7 +78,7 @@ def plan(seed: int, timetable: Timetable, hold_s: int = HOLD_S) -> PausePlan:
     if not starts:
         raise PauseError("no time in the long job's span is clear of the disruptions")
     first, last = starts[rng.randrange(len(starts))]
-    return PausePlan(rng.randint(first, last), hold_s, rng.randrange(2**31))
+    return PausePlan(rng.randint(first, last), hold_s)
 
 
 def _gaps(busy: Sequence[tuple[int, int]], low: int, high: int) -> list[tuple[int, int]]:

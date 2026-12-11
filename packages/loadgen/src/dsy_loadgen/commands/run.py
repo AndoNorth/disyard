@@ -9,7 +9,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from ..arrival import Backlog
-from ..client import Changed, ClientError, check_ready, execute
+from ..client import Changed, ClientError, Sources, check_ready, execute
 from ..control import ControlError
 from ..http import HttpError
 from ..ledger import LedgerError, RunDir
@@ -43,7 +43,8 @@ def new_run_id() -> str:
     return f"{datetime.now(UTC):%Y%m%dT%H%M%SZ}-{secrets.token_hex(3)}"
 
 
-def run(args: argparse.Namespace) -> int:
+def run(args: argparse.Namespace, sources: Sources | None = None) -> int:
+    """`sources` builds the bundles of the run, the workload library's by default."""
     if args.resume and args.run_id:
         print("usage: --resume takes a run id, and no --run-id", file=sys.stderr)
         return USAGE
@@ -68,7 +69,7 @@ def run(args: argparse.Namespace) -> int:
             scenario, run_id, args.endpoint, directory,
             resume=bool(args.resume), allow_backlog=args.allow_backlog,
             control_endpoint=args.control_endpoint,
-            observe=lambda writer: RunObserver(scenario.observers, writer),
+            observe=lambda writer: RunObserver(scenario.observers, writer), sources=sources,
         )  # fmt: skip
     except Backlog as error:
         print(f"refused: {error}", file=sys.stderr)

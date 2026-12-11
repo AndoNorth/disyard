@@ -492,7 +492,7 @@ class Soak:
             injectors={i: inject for i in tt.DISRUPTIONS},
             preflight=lambda: preflight.Result(HOST, "warm", []),
             read_slots=lambda: {"simulate": 1},
-            start_load=lambda name: Load(name, clock, self.loads),
+            start_load=lambda name, fault_in_s: Load(name, clock, self.loads),
             monitor=abort.Monitor(
                 self.folder, read_host, read_pods=lambda: list(pods), read_events=lambda: ({}, [])
             ),
