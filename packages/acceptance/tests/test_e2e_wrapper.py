@@ -49,7 +49,7 @@ def bin_dir(tmp_path) -> Path:
         fake.write_text(f"#!{BASH}\n{log}\n{body}\n")
         fake.chmod(0o755)
     # What the real obs.sh and smoke.sh run on.
-    for name in ("dirname", "cat", "env", "bash", "wc"):
+    for name in ("dirname", "cat", "env", "bash", "wc", "yq"):
         (bin_dir / name).symlink_to(shutil.which(name))
     state = tmp_path / "state"
     state.mkdir()
