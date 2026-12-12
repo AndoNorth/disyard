@@ -25,7 +25,9 @@ case "${1:-}" in
     *) target=("packages/$1") ;;
 esac
 
+# shellcheck source=scripts/lib/basetemp.sh
+source "$(dirname "$0")/lib/basetemp.sh"
 rc=0
-"${pytest[@]}" "${tier_pytest_args[@]}" "${target[@]}" || rc=$?
+"${pytest[@]}" --basetemp="$basetemp" "${tier_pytest_args[@]}" "${target[@]}" || rc=$?
 if [ "$rc" -eq 5 ]; then echo "notice: no integration tests collected"; exit 0; fi
 exit "$rc"
