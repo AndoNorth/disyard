@@ -10,7 +10,7 @@ A slot count whose pods do not come up Ready within ten minutes is recorded as a
 
 - Presets: `characterize-throughput-level0.yaml` and `characterize-throughput-level1.yaml`, one `points` entry per offered rate, seed 16.
 - The saturation point is the first offered rate at which the achieved rate rose by less than 5 percent over the rate below it. The achieved rate is the jobs ended divided by the time from the first acceptance to the last end, read from the ledger. Where no step flattened, the highest rate is reported and the measurement's query says so.
-- `burst-2k` drained 2,000 level 0 jobs in 2,235 s on `ci`, 1.12 s per job on one simulate slot; the report prints that figure beside the measured seconds per job at saturation. The two ran on different presets, so the comparison is informative only.
+- `burst-2k` drained 2,000 level 0 jobs in 2,235 s on `ci`, 1.12 s per job on one simulate slot; the report's `.detail.md` prints that figure beside the measured seconds per job at saturation. The two ran on different presets, so the comparison is informative only.
 - Per step, backlog age (`approximate_backlog_age_seconds`), CPU and memory of the simulate and compile pods (cAdvisor) over the step's window.
 - A step's rate holds for about a minute at level 0 and about four minutes at level 1, so a rate that takes longer to drain is read from the whole drain.
 
@@ -20,4 +20,4 @@ Three loads of level 0 jobs on one simulate slot: the idle floor (one job every 
 For each load the report gives count, p50, p90, p99 and max of submit to admitted (`dsy_admission_wait_seconds`), placement time (`dsy_placement_place_seconds`), task run time per pool (`dsy_worker_task_seconds`, successful attempts) and end to end per job from the ledger.
 
 - The three histograms have no sample values, so their percentiles are interpolated inside the bucket that holds them, `max` is the upper bound of the highest bucket that gained an observation and `stdev` is 0. Each measurement's query says so.
-- Schedule-to-start per task is not a series. Temporal exposes the age of the oldest task of a queue, not the wait of each task, so the report states that and does not estimate it.
+- Schedule-to-start per task is not a series. Temporal exposes the age of the oldest task of a queue, not the wait of each task, so the report's `.detail.md` states that and does not estimate it.

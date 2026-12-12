@@ -15,7 +15,7 @@ A run compares only with a run of the same preset, node shape, load and host cla
 | File | Holds | Written by |
 | --- | --- | --- |
 | `<date>-<preset>-<point>-<git sha>.json` and `.md` | one report, and its Markdown render | the run that measured it, committed in its pull request and not edited afterwards |
-| `<date>-<preset>-<point>-<git sha>.detail.md` | a node-size row's own account: the Temporal `memory.events` series, job counts and memory peaks; the check does not read it | the node-size run |
+| `<date>-<preset>-<point>-<git sha>.detail.md` | the run's own account beside its report, which the check does not read: for a node-size row the Temporal `memory.events` series, job counts and memory peaks; for the throughput point the saturation table beside `burst-2k` and the slot counts not run; for the latency point the percentiles of each load and the series that is not measured | the node-size run, or the publish step of a throughput or latency point |
 | `node-sizes.md` | the node-size table and the host statement | the node-size lane |
 | `points.md` | what each characterization point measures | the points lane |
 | `baselines.md` | the accepted baseline for each preset and host class | the first baseline run |
