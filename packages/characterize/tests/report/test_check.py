@@ -108,3 +108,73 @@ def test_the_render_form_writes_the_markdown_the_check_accepts(tmp_path, baselin
         cwd=ROOT, capture_output=True, text=True, timeout=120,
     )  # fmt: skip
     assert done.returncode == 0 and check(tmp_path).returncode == 0
+
+
+# `just soak run` refuses to start without a `baselines.md` row for its preset and host class
+# (spec section 0.2: a first accepted baseline comes before the soak), so the check holds each row
+# to committed baselines of that same preset and host class.
+def table(folder: Path, *rows: str) -> None:
+    (folder / "baselines.md").write_text(
+        "# Accepted baselines\n\n| Preset | Host class | Reports |\n| --- | --- | --- |\n"
+        + "".join(f"{row}\n" for row in rows)
+    )
+
+
+def test_a_row_linking_its_committed_baseline_passes(committed):
+    folder, name = committed
+    table(folder, f"| soak | wsl-8c-19g | [throughput]({name}.md) |")
+    done = check(folder)
+    assert (done.returncode, done.stdout, done.stderr) == (
+        0,
+        f"ok {name}.json\nok baselines.md\n1 report(s) checked\n",
+        "",
+    )
+
+
+def test_a_row_for_another_host_class_than_its_report_fails(committed):
+    folder, name = committed
+    table(folder, f"| soak | wsl-8c-23g | [throughput]({name}.md) |")
+    done = check(folder)
+    assert done.returncode == 1
+    assert (
+        f"baselines.md: row soak wsl-8c-23g: {name}.json measured soak on wsl-8c-19g" in done.stderr
+    )
+
+
+def test_a_row_linking_a_report_that_is_not_committed_fails(committed):
+    folder, name = committed
+    table(folder, "| soak | wsl-8c-19g | [latency](2026-12-05-soak-latency-80761b68.md) |")
+    done = check(folder)
+    assert done.returncode == 1
+    assert (
+        "row soak wsl-8c-19g: 2026-12-05-soak-latency-80761b68.json is not a committed report"
+        in done.stderr
+    )
+
+
+def test_a_row_linking_a_failure_report_fails(tmp_path, load_report, vectors):
+    failure = load_report("valid/failure-lost-job.json")
+    name = report_name(failure)
+    (tmp_path / f"{name}.json").write_text((vectors / "valid/failure-lost-job.json").read_text())
+    (tmp_path / f"{name}.md").write_text(render(failure))
+    table(tmp_path, f"| soak | wsl-8c-19g | [throughput]({name}.md) |")
+    done = check(tmp_path)
+    assert done.returncode == 1
+    assert f"row soak wsl-8c-19g: {name}.json is a failure report" in done.stderr
+
+
+def test_a_row_the_soak_runner_does_not_read_fails(committed):
+    folder, name = committed
+    table(folder, f"| `soak` | wsl-8c-19g | [throughput]({name}.md) |")
+    done = check(folder)
+    assert done.returncode == 1
+    assert "row `soak` wsl-8c-19g: `just soak run` does not read it" in done.stderr
+
+
+def test_a_second_row_for_the_same_preset_and_host_class_fails(committed):
+    folder, name = committed
+    row = f"| soak | wsl-8c-19g | [throughput]({name}.md) |"
+    table(folder, row, row)
+    done = check(folder)
+    assert done.returncode == 1
+    assert "row soak wsl-8c-19g: a second row for this preset and host class" in done.stderr
