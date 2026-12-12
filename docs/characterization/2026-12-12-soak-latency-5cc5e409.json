@@ -1,0 +1,343 @@
+{
+  "schema": "urn:dsy:schema:baseline:report:1.0",
+  "kind": "baseline",
+  "header": {
+    "run_id": "2026-12-12-soak-latency-5cc5e409",
+    "date": "2026-12-12",
+    "point": "latency",
+    "git_sha": "5cc5e4098f633649f5d0897d3786b569e607e7f9",
+    "versions_hash": "e0d2947313f028133c6033acda7610866e587733b28a9b48f77792f335452b00",
+    "preset": "soak",
+    "preset_hash": "3e92955c3500f63e6cfc6fce7168074c7fe49de4eec6f836630e3b2628039e13",
+    "nodes": [
+      {
+        "role": "control-plane",
+        "count": 1,
+        "cpus": 1.0,
+        "memory_mib": 1536
+      },
+      {
+        "role": "infra",
+        "count": 1,
+        "cpus": 2.0,
+        "memory_mib": 8192
+      },
+      {
+        "role": "obs",
+        "count": 1,
+        "cpus": 0.5,
+        "memory_mib": 1536
+      },
+      {
+        "role": "compile",
+        "count": 1,
+        "cpus": 0.5,
+        "memory_mib": 1536
+      },
+      {
+        "role": "simulate",
+        "count": 2,
+        "cpus": 0.5,
+        "memory_mib": 1024
+      },
+      {
+        "role": "aggregate",
+        "count": 1,
+        "cpus": 0.5,
+        "memory_mib": 1536
+      }
+    ],
+    "load": {
+      "mode": "fixed",
+      "profile": "characterize-latency",
+      "hash": "12dd03d7494c4a2c5f551394845b42aa1344fea677fc6e91716ca1ecc1c8a0a8"
+    },
+    "host": {
+      "cpu_model": "AMD Ryzen 5 7500F 6-Core Processor",
+      "cores": 8,
+      "ram_mib": 24034,
+      "kernel": "6.6.87.2-microsoft-standard-WSL2",
+      "wsl": true
+    },
+    "host_class": "wsl-8c-23g",
+    "allocatable": {
+      "cpu_millis": 8000,
+      "memory_mib": 24034
+    },
+    "config": {
+      "slots": {
+        "compile": 1,
+        "simulate": 1
+      },
+      "caps": {
+        "open": 2000,
+        "global": 1000,
+        "short": 1000,
+        "long": 100
+      },
+      "quotas": {
+        "acme": 1000,
+        "e2e": 1000,
+        "steady": 400,
+        "flood": 1000,
+        "long": 100
+      },
+      "heartbeat_s": 60.0,
+      "checkpoint_interval_s": 600.0
+    },
+    "scenario": {
+      "hash": "12dd03d7494c4a2c5f551394845b42aa1344fea677fc6e91716ca1ecc1c8a0a8",
+      "seeds": [
+        16
+      ]
+    },
+    "cache_state": "warm",
+    "quiet_check": {
+      "passed": true,
+      "findings": []
+    },
+    "rehearsal": false
+  },
+  "measurements": [
+    {
+      "name": "idle_job_end_to_end_s",
+      "unit": "s",
+      "n": 15,
+      "warmup_discarded": 0,
+      "min": 5.50675892829895,
+      "p50": 6.7835259437561035,
+      "p90": 7.263557195663452,
+      "p99": 7.5823192167282105,
+      "max": 7.618093967437744,
+      "mean": 6.74324057896932,
+      "stdev": 0.4610266357744769,
+      "query": "ledger: acceptance to terminal status of each job"
+    },
+    {
+      "name": "idle_admission_wait_s",
+      "unit": "s",
+      "n": 15,
+      "warmup_discarded": 0,
+      "min": 0.0,
+      "p50": 0.6318181818181818,
+      "p90": 3.0,
+      "p99": 4.799999999999999,
+      "max": 5.0,
+      "mean": 0.6366307999999663,
+      "stdev": 0.0,
+      "query": "(sum by (le)(dsy_admission_wait_seconds_bucket @ 1797108969) - sum by (le)(dsy_admission_wait_seconds_bucket @ 1797108788)) or sum by (le)(dsy_admission_wait_seconds_bucket @ 1797108969) (percentiles interpolated within buckets; max is a bucket bound, stdev 0)"
+    },
+    {
+      "name": "idle_placement_place_s",
+      "unit": "s",
+      "n": 30,
+      "warmup_discarded": 0,
+      "min": 0.0,
+      "p50": 0.0005,
+      "p90": 0.0009,
+      "p99": 0.00099,
+      "max": 0.001,
+      "mean": 2.029250026680529e-05,
+      "stdev": 0.0,
+      "query": "(sum by (le)(dsy_placement_place_seconds_bucket @ 1797108969) - sum by (le)(dsy_placement_place_seconds_bucket @ 1797108788)) or sum by (le)(dsy_placement_place_seconds_bucket @ 1797108969) (percentiles interpolated within buckets; max is a bucket bound, stdev 0)"
+    },
+    {
+      "name": "idle_task_run_s_simulate",
+      "unit": "s",
+      "n": 15,
+      "warmup_discarded": 0,
+      "min": 0.0,
+      "p50": 1.6666666666666665,
+      "p90": 4.333333333333334,
+      "p99": 4.933333333333334,
+      "max": 5.0,
+      "mean": 1.0708582521998324,
+      "stdev": 0.0,
+      "query": "(sum by (le,pool)(dsy_worker_task_seconds_bucket{exit_class=\"ok\"} @ 1797108969) - sum by (le,pool)(dsy_worker_task_seconds_bucket{exit_class=\"ok\"} @ 1797108788)) or sum by (le,pool)(dsy_worker_task_seconds_bucket{exit_class=\"ok\"} @ 1797108969) (percentiles interpolated within buckets; max is a bucket bound, stdev 0)"
+    },
+    {
+      "name": "idle_task_run_s_aggregate",
+      "unit": "s",
+      "n": 15,
+      "warmup_discarded": 0,
+      "min": 1.0,
+      "p50": 3.0,
+      "p90": 4.6,
+      "p99": 4.96,
+      "max": 5.0,
+      "mean": 4.25195875253315,
+      "stdev": 0.0,
+      "query": "(sum by (le,pool)(dsy_worker_task_seconds_bucket{exit_class=\"ok\"} @ 1797108969) - sum by (le,pool)(dsy_worker_task_seconds_bucket{exit_class=\"ok\"} @ 1797108788)) or sum by (le,pool)(dsy_worker_task_seconds_bucket{exit_class=\"ok\"} @ 1797108969) (percentiles interpolated within buckets; max is a bucket bound, stdev 0)"
+    },
+    {
+      "name": "saturation_job_end_to_end_s",
+      "unit": "s",
+      "n": 150,
+      "warmup_discarded": 0,
+      "min": 9.285629034042358,
+      "p50": 329.68911850452423,
+      "p90": 619.9465323209762,
+      "p99": 687.308969528675,
+      "max": 696.1934940814972,
+      "mean": 340.6205090522766,
+      "stdev": 197.50052801493317,
+      "query": "ledger: acceptance to terminal status of each job"
+    },
+    {
+      "name": "saturation_admission_wait_s",
+      "unit": "s",
+      "n": 150,
+      "warmup_discarded": 0,
+      "min": 0.1,
+      "p50": 0.7081081081081081,
+      "p90": 3.4615384615384617,
+      "p99": 4.846153846153847,
+      "max": 5.0,
+      "mean": 0.6883826733333475,
+      "stdev": 0.0,
+      "query": "(sum by (le)(dsy_admission_wait_seconds_bucket @ 1797109749) - sum by (le)(dsy_admission_wait_seconds_bucket @ 1797108969)) or sum by (le)(dsy_admission_wait_seconds_bucket @ 1797109749) (percentiles interpolated within buckets; max is a bucket bound, stdev 0)"
+    },
+    {
+      "name": "saturation_placement_place_s",
+      "unit": "s",
+      "n": 300,
+      "warmup_discarded": 0,
+      "min": 0.0,
+      "p50": 0.0005,
+      "p90": 0.0009000000000000001,
+      "p99": 0.00099,
+      "max": 0.001,
+      "mean": 2.581029354284207e-05,
+      "stdev": 0.0,
+      "query": "(sum by (le)(dsy_placement_place_seconds_bucket @ 1797109749) - sum by (le)(dsy_placement_place_seconds_bucket @ 1797108969)) or sum by (le)(dsy_placement_place_seconds_bucket @ 1797109749) (percentiles interpolated within buckets; max is a bucket bound, stdev 0)"
+    },
+    {
+      "name": "saturation_task_run_s_simulate",
+      "unit": "s",
+      "n": 150,
+      "warmup_discarded": 0,
+      "min": 0.0,
+      "p50": 2.931034482758621,
+      "p90": 4.586206896551724,
+      "p99": 4.958620689655172,
+      "max": 5.0,
+      "mean": 1.2933481298936143,
+      "stdev": 0.0,
+      "query": "(sum by (le,pool)(dsy_worker_task_seconds_bucket{exit_class=\"ok\"} @ 1797109749) - sum by (le,pool)(dsy_worker_task_seconds_bucket{exit_class=\"ok\"} @ 1797108969)) or sum by (le,pool)(dsy_worker_task_seconds_bucket{exit_class=\"ok\"} @ 1797109749) (percentiles interpolated within buckets; max is a bucket bound, stdev 0)"
+    },
+    {
+      "name": "saturation_task_run_s_aggregate",
+      "unit": "s",
+      "n": 150,
+      "warmup_discarded": 0,
+      "min": 1.0,
+      "p50": 3.9411764705882355,
+      "p90": 11.875,
+      "p99": 14.6875,
+      "max": 15.0,
+      "mean": 4.878547399759943,
+      "stdev": 0.0,
+      "query": "(sum by (le,pool)(dsy_worker_task_seconds_bucket{exit_class=\"ok\"} @ 1797109749) - sum by (le,pool)(dsy_worker_task_seconds_bucket{exit_class=\"ok\"} @ 1797108969)) or sum by (le,pool)(dsy_worker_task_seconds_bucket{exit_class=\"ok\"} @ 1797109749) (percentiles interpolated within buckets; max is a bucket bound, stdev 0)"
+    },
+    {
+      "name": "saturation_capacity_jobs_per_s",
+      "unit": "jobs/s",
+      "n": 1,
+      "warmup_discarded": 0,
+      "min": 0.20167312192390843,
+      "p50": 0.20167312192390843,
+      "p90": 0.20167312192390843,
+      "p99": 0.20167312192390843,
+      "max": 0.20167312192390843,
+      "mean": 0.20167312192390843,
+      "stdev": 0.0,
+      "query": "ledger: jobs ended per second in the saturation step"
+    },
+    {
+      "name": "half_job_end_to_end_s",
+      "unit": "s",
+      "n": 30,
+      "warmup_discarded": 0,
+      "min": 6.144883155822754,
+      "p50": 7.708004474639893,
+      "p90": 10.693041443824772,
+      "p99": 13.523685092926026,
+      "max": 13.592161893844604,
+      "mean": 8.289789899190266,
+      "stdev": 2.015748375229938,
+      "query": "ledger: acceptance to terminal status of each job"
+    },
+    {
+      "name": "half_admission_wait_s",
+      "unit": "s",
+      "n": 30,
+      "warmup_discarded": 0,
+      "min": 0.0,
+      "p50": 0.7,
+      "p90": 3.5,
+      "p99": 4.85,
+      "max": 5.0,
+      "mean": 0.6842187000000043,
+      "stdev": 0.0,
+      "query": "(sum by (le)(dsy_admission_wait_seconds_bucket @ 1797110078) - sum by (le)(dsy_admission_wait_seconds_bucket @ 1797109749)) or sum by (le)(dsy_admission_wait_seconds_bucket @ 1797110078) (percentiles interpolated within buckets; max is a bucket bound, stdev 0)"
+    },
+    {
+      "name": "half_placement_place_s",
+      "unit": "s",
+      "n": 60,
+      "warmup_discarded": 0,
+      "min": 0.0,
+      "p50": 0.0005,
+      "p90": 0.0009,
+      "p99": 0.00099,
+      "max": 0.001,
+      "mean": 2.4434383885818533e-05,
+      "stdev": 0.0,
+      "query": "(sum by (le)(dsy_placement_place_seconds_bucket @ 1797110078) - sum by (le)(dsy_placement_place_seconds_bucket @ 1797109749)) or sum by (le)(dsy_placement_place_seconds_bucket @ 1797110078) (percentiles interpolated within buckets; max is a bucket bound, stdev 0)"
+    },
+    {
+      "name": "half_task_run_s_simulate",
+      "unit": "s",
+      "n": 30,
+      "warmup_discarded": 0,
+      "min": 0.0,
+      "p50": 2.6923076923076925,
+      "p90": 4.538461538461538,
+      "p99": 4.953846153846154,
+      "max": 5.0,
+      "mean": 1.302747790832897,
+      "stdev": 0.0,
+      "query": "(sum by (le,pool)(dsy_worker_task_seconds_bucket{exit_class=\"ok\"} @ 1797110078) - sum by (le,pool)(dsy_worker_task_seconds_bucket{exit_class=\"ok\"} @ 1797109749)) or sum by (le,pool)(dsy_worker_task_seconds_bucket{exit_class=\"ok\"} @ 1797110078) (percentiles interpolated within buckets; max is a bucket bound, stdev 0)"
+    },
+    {
+      "name": "half_task_run_s_aggregate",
+      "unit": "s",
+      "n": 30,
+      "warmup_discarded": 0,
+      "min": 1.0,
+      "p50": 5.0,
+      "p90": 13.0,
+      "p99": 14.8,
+      "max": 15.0,
+      "mean": 5.366929616833659,
+      "stdev": 0.0,
+      "query": "(sum by (le,pool)(dsy_worker_task_seconds_bucket{exit_class=\"ok\"} @ 1797110078) - sum by (le,pool)(dsy_worker_task_seconds_bucket{exit_class=\"ok\"} @ 1797109749)) or sum by (le,pool)(dsy_worker_task_seconds_bucket{exit_class=\"ok\"} @ 1797110078) (percentiles interpolated within buckets; max is a bucket bound, stdev 0)"
+    }
+  ],
+  "repeats": {
+    "runs": 3,
+    "median_run": 2,
+    "spread_pct": 10.00400320959702,
+    "noisy": true
+  },
+  "flags": [
+    "cpu_throttled"
+  ],
+  "comparison": null,
+  "rows": [],
+  "invariants": {
+    "no_job_lost": true,
+    "no_job_doubled": true,
+    "caps_hold": true
+  }
+}
