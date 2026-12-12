@@ -27,9 +27,7 @@ module_profile=$(yq ".profiles.$1.modules // \"$1\"" "$profiles")
 # The infra node also runs the control pods, as namespaces.sh maps them.
 declare -A node_of=([dsy-infra]=infra [dsy-control]=infra [dsy-obs]=obs)
 cpu_reserved_milli=100
-# Requests of the daemon set pods on a worker node: kindnet and the node-reader pod, as slots.sh counts them.
-DAEMON_CPU_MILLI=101
-DAEMON_MEM_MIB=54
+read -r DAEMON_CPU_MILLI DAEMON_MEM_MIB < <(scripts/cluster/daemons.sh)
 # Planned components that have no module.yaml yet, at the figures the infra node is sized for:
 # name group namespace cpu-request cpu-limit (millicores) memory-request memory-limit (MiB).
 # A row is dropped as soon as a module.yaml of that name exists, so the owner's real figures replace it.
