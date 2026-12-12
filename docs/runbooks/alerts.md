@@ -246,7 +246,7 @@ The rule names its own threshold, and this page never restates it beyond what an
   A pool runs one task at a time per node, so a backlog under load is expected.
   A pool with no worker at all does not raise the alert, because the backlog age stayed at 0 with a task waiting for 17 minutes, so check `kubectl --context kind-dsy -n dsy-workers get deploy` as well.
 - Resolve: wait when the pool is busy and healthy, otherwise restore the worker.
-  Pool width is the number of pool nodes of the preset, and the `soak` preset has two compile and two simulate nodes against one each in `ci`, see [the operator runbook](operator.md#presets-and-memory).
+  Pool width is the number of pool nodes of the preset, and the `soak` preset has two simulate nodes and one compile node, against one of each in `ci`, see [the operator runbook](operator.md#presets-and-memory).
 
 ### DsyUnschedulableTasks
 

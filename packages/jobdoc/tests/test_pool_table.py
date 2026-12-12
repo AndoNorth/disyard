@@ -27,10 +27,22 @@ def test_the_fixture_has_the_shape_of_the_live_ci_file(root, fixture_dir):
     assert fixed["pools"].keys() == live["pools"].keys()
 
 
+SIMULATE_CPU_MILLI = 250
+
+
 @pytest.mark.parametrize("preset", ["ci", "dev", "soak"])
 def test_live_slots_files_are_complete(root, preset):
     pools = load_profile(preset, root).pools
-    assert {pools.slot(t).cpu_milli for t in ("compile", "simulate", "aggregate")} == {1000, 250}
+    nodes = {
+        n["role"]: n["cpus"]
+        for n in yaml.safe_load((root / f"deploy/presets/{preset}.yaml").read_text())["nodes"]
+    }
+    # A compile or aggregate pod takes its node's CPUs less 100m reserved and
+    # 101m of daemons, in 50m steps.
+    want = {t: (int(nodes[t] * 1000) - 201) // 50 * 50 for t in ("compile", "aggregate")}
+    got = {t: pools.slot(t).cpu_milli for t in ("compile", "aggregate")}
+    assert got == want
+    assert pools.slot("simulate").cpu_milli == SIMULATE_CPU_MILLI
 
 
 def test_missing_pool_is_refused(tmp_path, fixture_dir, root):

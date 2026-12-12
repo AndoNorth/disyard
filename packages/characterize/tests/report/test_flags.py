@@ -1,8 +1,8 @@
 """The environment flags: each is set by a recorded reading and left unset by another.
 
 Intent (issue R.2): `memory_pressure`, `shared_daemon`, `cpu_throttled`, `cpu_oversubscribed` and
-`slots_drifted` are set from the host and the cluster, and `cpu_oversubscribed` is set for `soak`
-from `deploy/presets/soak.yaml` read at run time and not typed.
+`slots_drifted` are set from the host and the cluster, and `cpu_oversubscribed` is set from the
+preset file read at run time and not typed; `soak` no longer sets it on an 8 CPU host.
 """
 
 import json
@@ -58,10 +58,10 @@ def test_cpu_throttled_is_set_when_the_counter_rose_in_a_container_read_at_both_
 
 
 def test_cpu_oversubscribed_follows_the_preset_file_read_at_run_time():
-    # soak's nodes are 1 x 2, 1 x 6, 1 x 2, 2 x 2, 2 x 2 and 1 x 2 CPUs: 2 + 6 + 2 + 4 + 4 + 2 = 20.
-    assert flags.preset_cpu_limits("soak") == 20
-    assert flags.cpu_oversubscribed("soak", HOST_CORES)
-    assert not flags.cpu_oversubscribed("soak", 20)
+    # soak's nodes are 1, 2, 0.5, 0.5, 2 x 0.5 and 0.5 CPUs, 5.5 in all, under the host's 8.
+    assert flags.preset_cpu_limits("soak") == 5.5
+    assert not flags.cpu_oversubscribed("soak", HOST_CORES)
+    assert flags.cpu_oversubscribed("soak", 5)
 
 
 def test_cpu_oversubscribed_is_not_typed_for_soak(tmp_path):
@@ -73,8 +73,8 @@ def test_cpu_oversubscribed_is_not_typed_for_soak(tmp_path):
 
 
 def test_ci_fits_the_host_and_is_not_oversubscribed():
-    # ci's nodes add up to 1 + 3 + 0.5 + 1.5 + 0.5 + 1.5 = 8 CPUs on a host of 8.
-    assert flags.preset_cpu_limits("ci") == 8
+    # ci's nodes add up to 1 + 2 + 0.5 + 1 + 0.5 + 0.5 = 5.5 CPUs on a host of 8.
+    assert flags.preset_cpu_limits("ci") == 5.5
     assert not flags.cpu_oversubscribed("ci", HOST_CORES)
 
 
@@ -156,7 +156,7 @@ def test_a_quiet_run_sets_no_flag_and_keeps_its_readings(tmp_path):
     assert written["foreign_containers"] == [] and written["errors"] == []
 
 
-def test_a_disturbed_run_sets_every_flag_it_earned_and_soak_sets_oversubscribed(tmp_path):
+def test_a_disturbed_run_sets_every_flag_it_earned_and_soak_is_not_oversubscribed(tmp_path):
     host = Host(
         memory=[2355.0, 512.0], names=[*CLUSTER, "postgres-scratch"],
         throttled=[{"dsy-worker": 0}, {"dsy-worker": 37}],
@@ -164,7 +164,7 @@ def test_a_disturbed_run_sets_every_flag_it_earned_and_soak_sets_oversubscribed(
     )  # fmt: skip
     watch, written = observe(tmp_path, host, preset="soak")
     assert watch.flags == [
-        "memory_pressure", "shared_daemon", "cpu_throttled", "cpu_oversubscribed", "slots_drifted",
+        "memory_pressure", "shared_daemon", "cpu_throttled", "slots_drifted",
     ]  # fmt: skip
     assert written["foreign_containers"] == ["postgres-scratch"]
 

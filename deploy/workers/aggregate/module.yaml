@@ -9,10 +9,10 @@ artifact:
 resources:
   aggregate-worker:
     requests:
-      cpu: "1"
+      cpu: 250m
       memory: 1Gi
     limits:
-      cpu: "1"
+      cpu: 250m
       memory: 1Gi
 readiness:
   command:

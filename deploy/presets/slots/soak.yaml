@@ -3,13 +3,13 @@
 estimate: true
 pools:
   compile:
-    requests: {cpu: "1", memory: 1Gi}
-    limits: {cpu: "1", memory: 1Gi}
-  # The 414 Mi a soak simulate node has left after its daemons, less a 4 Mi margin. The worker's 256 MiB reserve and
-  # wasmtime's 128 MiB overhead leave the guest 26 MiB, above the 209 pages (about 13 MiB) the component declares.
+    requests: {cpu: 250m, memory: 1Gi}
+    limits: {cpu: 250m, memory: 1Gi}
+  # The 650 Mi a soak simulate node has left after its daemons, less a 10 Mi margin. The worker's 256 MiB reserve and
+  # wasmtime's 128 MiB overhead leave the guest 256 MiB, above the 209 pages (about 13 MiB) the component declares.
   simulate:
-    requests: {cpu: 250m, memory: 410Mi}
-    limits: {cpu: 250m, memory: 410Mi}
+    requests: {cpu: 250m, memory: 640Mi}
+    limits: {cpu: 250m, memory: 640Mi}
   aggregate:
-    requests: {cpu: "1", memory: 1Gi}
-    limits: {cpu: "1", memory: 1Gi}
+    requests: {cpu: 250m, memory: 1Gi}
+    limits: {cpu: 250m, memory: 1Gi}

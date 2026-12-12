@@ -7,7 +7,7 @@ artifact:
 resources:
   temporaldb:
     requests:
-      cpu: 250m
+      cpu: 150m
       memory: 1024Mi
     limits:
       cpu: 450m

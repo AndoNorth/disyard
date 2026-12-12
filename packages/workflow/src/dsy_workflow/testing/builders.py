@@ -21,9 +21,9 @@ PARAMS = {
     "aggregate": {"aggregation": "digest_list"},
 }
 RESOURCES = {
-    "compile": {"cpu_milli": 1000, "memory_mib": 1024},
+    "compile": {"cpu_milli": 750, "memory_mib": 1024},
     "simulate": {"cpu_milli": 250, "memory_mib": 384},
-    "aggregate": {"cpu_milli": 1000, "memory_mib": 1024},
+    "aggregate": {"cpu_milli": 250, "memory_mib": 1024},
 }
 OUTPUT = {"compile": "component", "simulate": "result"}
 JOB_PARAMS = JobParams(seed=7, parameters={})

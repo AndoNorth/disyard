@@ -7,7 +7,7 @@
 name: ci
 fitted: true
 memory_mib: 12032
-cpus: 8
+cpus: 5.5
 nodes:
   - role: control-plane
     count: 1
@@ -15,7 +15,7 @@ nodes:
     memory_mib: 1280
   - role: infra
     count: 1
-    cpus: 3
+    cpus: 2
     memory_mib: 6144
   - role: obs
     count: 1
@@ -23,7 +23,7 @@ nodes:
     memory_mib: 640
   - role: compile
     count: 1
-    cpus: 1.5
+    cpus: 1
     memory_mib: 1536
   - role: simulate
     count: 1
@@ -31,10 +31,10 @@ nodes:
     memory_mib: 896
   - role: aggregate
     count: 1
-    cpus: 1.5
+    cpus: 0.5
     memory_mib: 1536
 obs_stack:
-  cpus: 1.5
+  cpus: 1
   memory_mib: 4096
 obs_memory_mib: 15488
 host:

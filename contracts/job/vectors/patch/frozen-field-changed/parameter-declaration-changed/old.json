@@ -5,7 +5,7 @@
   "schema": "urn:dsy:schema:job:1.0",
   "tasks": {
     "agg": {
-      "cpu": 1,
+      "cpu": 0.25,
       "inputs": [
         {
           "output": "result",

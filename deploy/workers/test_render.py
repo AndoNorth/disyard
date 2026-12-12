@@ -143,7 +143,7 @@ def test_one_pod_on_the_pool_node(rendered, pool):
         ("ci", "compile", 1),
         ("ci", "simulate", 1),
         ("ci", "aggregate", 1),
-        ("soak", "compile", 2),
+        ("soak", "compile", 1),
         ("soak", "simulate", 2),
         ("soak", "aggregate", 1),
     ],

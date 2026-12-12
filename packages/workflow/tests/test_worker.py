@@ -56,7 +56,7 @@ def one_compile() -> Plan:
                     "pool": "compile",
                     "depends_on": [],
                     "inputs": [],
-                    "cpu_milli": 1000,
+                    "cpu_milli": 750,
                     "memory_mib": 1024,
                     "run_timeout_s": 600,
                     "retries": 1,
