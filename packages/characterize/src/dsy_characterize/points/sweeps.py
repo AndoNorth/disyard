@@ -36,12 +36,13 @@ WARM_RATE = 4.0
 WARM_TRIES = 5
 PRESETS = Path(__file__).resolve().parents[4] / "loadgen/src/dsy_loadgen/presets"
 SLOT_COUNTS = (2, 1)
-# The soak simulate node is fixed at 768 MiB, so a second pod is shown Ready but not loaded: under
-# load its compile of the component exceeded the 410Mi slot, and the killed pod was not restarted.
+# A second pod is shown Ready but not loaded: at the 410Mi slot of an earlier soak node its
+# compile of the component under load exceeded the slot, and the killed pod was not restarted.
+# Loading it at the 640Mi slot of the current node has not been measured.
 MEASURED_SLOTS = (1,)
 UNLOADED = (
-    "Ready at rest, not loaded: the second pod is killed for memory at the 410Mi slot "
-    "of the fixed 768 MiB node"
+    "Ready at rest, not loaded: the second pod was killed for memory at an earlier 410Mi slot, "
+    "and loading it at the current 640Mi slot is not measured"
 )
 LEVELS = ("characterize-throughput-level0", "characterize-throughput-level1")
 LATENCY = "characterize-latency"
@@ -177,8 +178,8 @@ def fit_line(fit: dict) -> str:
 def warm_up(live: Live, scenario: Scenario, point: Point, run_id: str) -> None:
     """Bursts that give every pod of the pool the level's compiled component before a step is
     measured. A pod's first task compiles the component in the pod's own memory: 80 s on the 250m
-    slot, and it is killed at the 410Mi limit, which leaves nothing cached for the next attempt.
-    Bursts repeat until one has no failed job; each failure is a note, not an error."""
+    slot, and it was killed at an earlier 410Mi limit, which leaves nothing cached for the next
+    attempt. Bursts repeat until one has no failed job; each failure is a note, not an error."""
     burst = point.model_copy(update={"rate_per_s": WARM_RATE, "jobs": WARM_JOBS})
     for attempt in range(1, WARM_TRIES + 1):
         try:

@@ -74,7 +74,7 @@ The observability stack runs only on a `ci` or `soak` cluster brought up with th
 DSY_OBS=on nix develop -c just up
 ```
 
-With the switch on, each `obs` node takes the preset's `obs_stack` size instead of its own, so the host needs `obs_memory_mib` instead of `memory_mib` (15,488 MiB for `ci`, 17,664 MiB for `soak`).
+With the switch on, each `obs` node takes the preset's `obs_stack` size instead of its own, so the host needs `obs_memory_mib` instead of `memory_mib` (15,488 MiB for `ci`, 18,944 MiB for `soak`).
 `memory-vs-preset` reads `obs_memory_mib` when `DSY_OBS=on`, and warns when the host holds `memory_mib` but not `obs_memory_mib`, because the same host still runs the cluster with the switch off.
 `dev` has no `obs_stack`, so `DSY_OBS=on` with `dev` is a usage error (exit 2).
 

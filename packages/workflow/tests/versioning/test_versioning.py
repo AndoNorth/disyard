@@ -103,7 +103,7 @@ def plan(checkpoint: bool = False) -> Plan:
                     "pool": "compile",
                     "depends_on": [],
                     "inputs": [],
-                    "cpu_milli": 1000,
+                    "cpu_milli": 800,
                     "memory_mib": 1024,
                     "checkpoint": False,
                     "params": {

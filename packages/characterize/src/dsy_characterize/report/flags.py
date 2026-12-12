@@ -29,7 +29,7 @@ from ..harness.preflight import CLUSTER_CONTAINER
 from ..model import Flag
 from .layout import WORKING_COPY, RunFolder
 
-# Docker, the shell and the page cache of a 19.5 GiB host that holds a 17.25 GiB cluster need about
+# Docker, the shell and the page cache of a 23.5 GiB host that holds an 18.5 GiB cluster need about
 # this much; below it the kernel reclaims from the cluster and a measurement slows for that reason.
 MEMORY_FLOOR_MIB = 1024.0
 KUBE_CONTEXT = nodereader.KUBE_CONTEXT

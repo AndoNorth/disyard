@@ -34,7 +34,7 @@ Section 0.3 holds the two more decisions that the plan could not settle, because
 The characterization lanes (0, H, R, P, N) need only #14 and #13 and start when this spec merges and #13's close-out is done; the soak lanes (S, D, Q, V) wait for #15's lane 0 and #18's lane 0 where section 3 names them.
 
 **host (settled). The desktop.**
-Every row of the node-size table and the soak run on the desktop that holds the cluster, a WSL VM with 19.5 GiB of memory and 8 CPUs [plan], which is the size preset `soak` was fitted for (`memory_mib` 15,104 and `obs_memory_mib` 17,664 in `deploy/presets/soak.yaml` [read]).
+Every row of the node-size table and the soak run on the desktop that holds the cluster, a WSL VM with 24 GiB of memory and 8 CPUs [plan], of which preset `soak` takes 6 CPUs and, with observability on, 18,944 MiB (`obs_memory_mib` in `deploy/presets/soak.yaml` [read]).
 The host class is part of a baseline's identity: a baseline compares only with a baseline of the same preset and host class (section 0.2).
 The soak preset's node CPU limits sum to 6 CPUs with observability on against the 8 host CPUs, so a soak run no longer carries the environment flag `cpu_oversubscribed` on this host.
 
@@ -79,7 +79,7 @@ The captain chose to make the replica count follow the preset's slot file, as a 
 What it gives: durable slots that the preset states, and two simulate slots for the soak and the platform row (about 16 h for the 100,000 jobs [estimate]).
 What it gives up: it changes a closed epic, #15's `node_loss` expectation (the pod moves to the other node) is read against the two-pod state, and the runs that need two slots from the preset (N.2, the T2 part of Q.1) wait for the revisit.
 The characterization lanes do not edit `deploy/**`; the revisit is its own issue and its own pull request.
-P.1 still varies the slot count through `Cluster.scale` of #15 for the throughput sweep, and its first acceptance line shows two simulate pods Ready on the two simulate nodes (whether the 768 MiB node fits one 410 Mi slot pod per node, and whether any anti-affinity rule applies, is [unverified]); the finding goes to the revisit.
+P.1 still varies the slot count through `Cluster.scale` of #15 for the throughput sweep, and its first acceptance line shows two simulate pods Ready on the two simulate nodes (whether the 1,024 MiB node fits one 640 Mi slot pod per node, and whether any anti-affinity rule applies, is [unverified]); the finding goes to the revisit.
 The runner records the slot counts in the run header and aborts as `infrastructure` if the replicas read back differ from the preset's.
 
 **Q2 (settled by default, `one_run`). One 72 h run with a max-load window inside it.**
@@ -161,7 +161,7 @@ The child issues are numbered in the section 4 table.
 | #14 `dsy-load`, `contracts/load` | `validate`, `plan`, `run`, `control`, `status`, `summary`, `reconcile`, `aggregate` and `calibrate`; arrival kinds `burst`, `steady`, `ramp` and `hold-depth`; the ledger and the reconcile classes; Grafana annotations tagged `load`; the lock rule (only `run`, `aggregate` and `calibrate --api` take the cluster lock, and every API command checks `/readyz` and exits 4 when not ready) | load contract version 1 | none, exists |
 | #8 `contracts/tenancy` | tenants, classes and caps of `ci` and `soak`: `acme`, `e2e`, `steady` (quota 400), `flood` (1,000) and `long` (100), classes `urgent`, `standard` and `bulk`; open 2,000, global 1,000, short 1,000, long 100 (all estimate) | tenancy version 5 | none, exists |
 | #2 `deploy/`, `just up`, `scripts/cluster/lock.sh`, `scripts/doctor.sh` | the presets, the slot files, the Tilt profiles and the cluster lock | preset contract version 5 | none, exists |
-| #2 `deploy/presets/soak.yaml` | node resources of the soak size: 1 control plane, 1 infra node (6,144 MiB), 1 obs node, 2 compile nodes, 2 simulate nodes (768 MiB, 2 CPU) and 1 aggregate node; slots 250m CPU and 410 Mi for simulate (`ci` 512 Mi), 1 CPU and 1 Gi for compile and aggregate | on `main` | none, exists |
+| #2 `deploy/presets/soak.yaml` | node resources of the soak size: 1 control plane, 1 infra node (8,192 MiB, 2 CPU), 1 obs node, 1 compile node, 2 simulate nodes (1,024 MiB, 0.5 CPU) and 1 aggregate node; slots 250m CPU and 640 Mi for simulate (`ci` 512 Mi), 300m and 1 Gi for compile and aggregate | on `main` | none, exists |
 | #6 `contracts/temporal`, `deploy/temporal/values.json` | heartbeat 60 s, schedule-to-start 1,800 s, the 512 shards and the cache keys `history.hostLevelCacheMaxSize` (1,000) and `history.eventsCacheMaxSizeBytes` (32,768), both capped; chart 1.8.0 | temporal contract version 6 | none, exists |
 | #3 `contracts/state`, `contracts/store`, `contracts/state/retention.yaml` | event rows, retention, the store's lifecycle rules and the bucket credentials | on `main` | none, exists |
 | #11 `packages/workloads`, `packages/compile`, `packages/aggregate` | ladder levels, the digest function and expected summaries, the `fault` modes, the source bundles | on `main` | none, exists |
@@ -304,7 +304,7 @@ exit test after all of the above
 
 New helper scripts: `scripts/characterize.sh`, `scripts/characterize-preflight.sh`, `scripts/check-characterization.sh`, `scripts/soak.sh`, `contracts/baseline/check.sh`; no other script.
 Tier and shard: the T2 points and the soak need the cluster and sit outside the unit and integration tiers; `packages/characterize` sits in a shard (`scripts/ci-shards.sh`), and the issues name a shard move only if the package adds more than 30 s [estimate]. No hosted CI job runs a point or the soak (section 0.2).
-Left untested, and why: extrapolation to a larger cluster (the epic's own risk), a node size above the desktop (no host), a CPU-throttling-free soak (the preset oversubscribes the host's CPUs and the report flags it), `history.cacheTTL`, split service pods and larger payloads (the epic lists them as later experiments), and the disruptions that need a product change (a package index outage if S.1 finds no mirror).
+Left untested, and why: extrapolation to a larger cluster (the epic's own risk), a node size above the desktop (no host), a CPU-throttling-free soak (the preset's 6 CPUs sit under the host's 8, but the node caps still throttle and the report flags it), `history.cacheTTL`, split service pods and larger payloads (the epic lists them as later experiments), and the disruptions that need a product change (a package index outage if S.1 finds no mirror).
 Mutation efficacy: the comparison of R.3, the limit detector of H.2 and the 1.2 bound of C5 are the three places where a wrong number would make a result look right; the weekly pilot of #695 can target them, and the PR of each names the one mutant its test is written to kill.
 
 ## 7. Exit test

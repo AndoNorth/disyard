@@ -34,10 +34,10 @@ fuser -v /tmp/dsy-cluster.lock
 | --- | --- | --- | --- | --- |
 | `ci` | 12,032 MiB | 15,488 MiB | one each of control plane, infra, obs, compile, simulate and aggregate | the default, and the only preset `just smoke` accepts |
 | `dev` | 12,288 MiB | not available | the same six, with more CPU | iterating with live update, `scripts/tilt/run.sh dev` |
-| `soak` | 15,104 MiB | 17,664 MiB | `ci` with two compile and two simulate nodes | long runs |
+| `soak` | 16,384 MiB | 18,944 MiB | 6 CPUs with one compile and two simulate nodes | long runs |
 
 The figures are the `memory_mib` and `obs_memory_mib` keys of [deploy/presets/](../../deploy/presets/), and `just doctor` compares them with the host (`memory-vs-preset`).
-Each preset has its pod slots in [deploy/presets/slots/](../../deploy/presets/slots/), and the pool workers take the slots of the running preset: a `soak` simulate pod is smaller than a `ci` one, so it fits the smaller `soak` simulate node.
+Each preset has its pod slots in [deploy/presets/slots/](../../deploy/presets/slots/), and the pool workers take the slots of the running preset: a `soak` simulate pod is 640Mi against 512Mi in `ci`, and its compile and aggregate pods are 300m, so each fits its smaller `soak` node.
 A resized preset needs `just nuke` first, because the kubelet reservation is written when a node is created and `just up` ends in a `MISMATCH` otherwise.
 
 ### Measured cost of a live session

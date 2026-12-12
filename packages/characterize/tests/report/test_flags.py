@@ -1,8 +1,8 @@
 """The environment flags: each is set by a recorded reading and left unset by another.
 
 Intent (issue R.2): `memory_pressure`, `shared_daemon`, `cpu_throttled`, `cpu_oversubscribed` and
-`slots_drifted` are set from the host and the cluster, and `cpu_oversubscribed` is set for `soak`
-from `deploy/presets/soak.yaml` read at run time and not typed.
+`slots_drifted` are set from the host and the cluster, and `cpu_oversubscribed` is set from the
+preset file read at run time and not typed; `soak` no longer sets it on an 8 CPU host.
 """
 
 import json
