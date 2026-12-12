@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Checks the pod slots of a preset: each slot has requests equal to limits, and a slot larger than what a pool node has
 # left after its daemons is reported, because the pod would never schedule there. The node allocatable is the node size
-# minus the reservation, and the daemon set pods that every worker runs (kindnet) request part of it first.
+# minus the reservation, and the daemon set pods that every worker runs (kindnet and the node-reader) request part of it
+# first.
 # Usage: slots.sh <preset>. Exit 0 slots valid and fit, 1 a slot has requests different from limits or does not fit, 2 usage.
 set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -17,10 +18,11 @@ slots=deploy/presets/slots/$1.yaml
 milli() { case $1 in *m) echo "${1%m}" ;; *) awk -v c="$1" 'BEGIN { print c * 1000 }' ;; esac; }
 mib() { case $1 in *Gi) echo $((${1%Gi} * 1024)) ;; *Mi) echo "${1%Mi}" ;; *) echo "bad quantity: $1" >&2; return 1 ;; esac; }
 
-# Requests of the daemon set pods on a worker node: kindnet 100m, measured on the kind node image of deploy/versions.yaml,
-# and the 1m of the node-reader pod of deploy/node-reader. A slot above the rest of the node is Pending, a 1m shortfall too.
+# Requests of the daemon set pods on a worker node: kindnet 100m and 50 MiB, measured on the kind node image of
+# deploy/versions.yaml,
+# and the 1m and 4 MiB of the node-reader pod of deploy/node-reader. A slot above the rest of the node is Pending, a 1m shortfall too.
 DAEMON_CPU_MILLI=101
-DAEMON_MEM_MIB=50
+DAEMON_MEM_MIB=54
 
 status=0
 for pool in $(yq '.pools | keys | .[]' "$slots"); do
