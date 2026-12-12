@@ -31,7 +31,7 @@ P=packages/loadgen/src/dsy_loadgen/presets
 | `run FILE [--run-id ID] [--resume ID]` | submits the scenario and writes the ledger | yes | yes |
 | `status RUN [--jobs] [--json]` | counts per status of the run's batches, and the depth of each tenant | yes | no |
 | `summary RUN [--json]` | submit counts and latencies, from the ledger alone | no | no |
-| `reconcile RUN [--wait] [--verify FRACTION] [--recover]` | classes every entry of the ledger against what the API shows | yes | no |
+| `reconcile RUN [--wait] [--verify FRACTION] [--recover] [--times]` | classes every entry of the ledger against what the API shows | yes | no |
 | `control RUN ACTION --batch KEY \| --group NAME \| --job ID \| --sample F --seed N` | pauses, resumes, cancels or terminates the jobs of a run | yes | no |
 | `aggregate RUN [--verify]` | runs an aggregate-only job over the results of a run | yes | yes |
 | `calibrate [--api]` | measures the client's own ceiling | with `--api` | with `--api` |
@@ -127,6 +127,9 @@ It also prints the age of the oldest `in_progress` and `stuck` entry and the key
 - `unknown` after a crash is not damage: `run --resume` resends the call, or `reconcile --recover` resolves each index from the batch's job pages.
 - `--verify FRACTION` reads the `summary.json` of that share of the succeeded jobs and compares it with the summary the seeds and the scenario predict.
   It is refused above 2,000 accepted jobs, and a run is verified only while its `scenario.json` still hashes to the run line's.
+- `--times` reads each job once, as `reconcile` first sees it ended, and keeps its `created_at` and `terminal_at` on its `job` line, because the job pages carry no times.
+  `summary` then gives the job latency, and the characterization points read their end times from these lines.
+  It is off by default, because it costs one job read per job.
 
 ## Stop a run
 

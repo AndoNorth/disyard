@@ -30,6 +30,11 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument("--recover", action="store_true", help="resolve unknown entries")
     parser.add_argument(
+        "--times",
+        action="store_true",
+        help="read the created_at and terminal_at of each job once it is seen ended",
+    )
+    parser.add_argument(
         "--verify", type=float, metavar="FRACTION", help="read this share of summaries"
     )
     parser.add_argument(
@@ -79,6 +84,7 @@ def run(args: argparse.Namespace) -> int:
             result = Reconciler(
                 lines, Reads(base, f"http://{args.control_endpoint}"), scenario=scenario,
                 grace_s=args.grace, writer=writer, verifier=verifier, run_dir=directory.path,
+                times=args.times,
             ).run(wait=args.wait, recover=args.recover, poll_s=args.poll)  # fmt: skip
     except (HttpError, ApiError) as error:
         print(f"refused: {error}", file=sys.stderr)

@@ -14,6 +14,7 @@ from typing import Any
 import yaml
 from dsy_dispatchapi.control_table import TERMINAL
 from dsy_loadgen import cli
+from dsy_loadgen.commands.reconcile import CONTROL_ENDPOINT
 from dsy_loadgen.ledger import RunDir, read
 from dsy_loadgen.models import Scenario
 
@@ -146,7 +147,8 @@ def to_epoch(value) -> float:
 
 
 def read_step(run_id: str, jobs: int) -> StepRun:
-    """The ledger of a finished run as accept and terminal times."""
+    """The ledger of a finished run as accept and terminal times. A job's end to end runs from its
+    `created_at` to its `terminal_at` as the API answered them on its first terminal `job` line."""
     lines, _ = read(RunDir(run_id).ledger)
     accepted: dict[str, float] = {}
     duplicates = 0
@@ -160,11 +162,11 @@ def read_step(run_id: str, jobs: int) -> StepRun:
             ended.setdefault(line.job_id, line)
     terminal, e2e = [], []
     for job_id, seen in ended.items():
-        end = to_epoch(seen.terminal_at or seen.ts)
-        start = to_epoch(seen.created_at) if seen.created_at else accepted.get(job_id)
+        if seen.created_at is None or seen.terminal_at is None:
+            raise StepFailed(f"{run_id}: job {job_id} ended with no created_at and terminal_at")
+        end = to_epoch(seen.terminal_at)
         terminal.append(end)
-        if start is not None:
-            e2e.append(end - start)
+        e2e.append(end - to_epoch(seen.created_at))
     return StepRun(
         run_id=run_id,
         accepted_at=min(accepted.values()) if accepted else 0.0,
@@ -176,9 +178,12 @@ def read_step(run_id: str, jobs: int) -> StepRun:
     )
 
 
-def dsy_load_step(directory: Path, endpoint: str) -> Callable[[Scenario, str], StepRun]:
-    """Runs one scenario through `dsy-load run` and then `reconcile --wait`, so the step ends when
-    no job is in progress, and reads its ledger."""
+def dsy_load_step(
+    directory: Path, endpoint: str, control: str = CONTROL_ENDPOINT
+) -> Callable[[Scenario, str], StepRun]:
+    """Runs one scenario through `dsy-load run` and then `reconcile --wait --times`, so the step
+    ends when no job is in progress and each ended job carries its own times, and reads its
+    ledger."""
 
     def run(scenario: Scenario, run_id: str) -> StepRun:
         path = directory / f"{run_id}.yaml"
@@ -188,7 +193,12 @@ def dsy_load_step(directory: Path, endpoint: str) -> Callable[[Scenario, str], S
         code = cli.main(["run", str(path), "--run-id", run_id, "--endpoint", endpoint])
         if code != 0:
             raise StepFailed(f"dsy-load run {run_id} exited {code}")
-        code = cli.main(["reconcile", run_id, "--wait", "--endpoint", endpoint])
+        code = cli.main(
+            [
+                "reconcile", run_id, "--wait", "--times",
+                "--endpoint", endpoint, "--control-endpoint", control,
+            ]
+        )  # fmt: skip
         if code != 0:
             raise StepFailed(f"dsy-load reconcile {run_id} exited {code}")
         return read_step(run_id, scenario.jobs)
