@@ -2,9 +2,9 @@
 of a throughput or latency point, made from the raw data its runs left.
 
 It reads `summary.json` and the kept (median) run's `raw.json`, `preflight.json` and
-`environment.json`, writes `<date>-<preset>-<point>-<git sha>.json` and the `.md` render, and runs
-`contracts/baseline/check.sh` on the json. Nothing is read from the cluster, so a report can be made
-again from the raw data after the cluster is gone.
+`environment.json`, writes `<date>-<preset>-<point>-<git sha>.json`, its `.md` render and the
+point's own account in `.detail.md`, and runs `contracts/baseline/check.sh` on the json. Nothing is
+read from the cluster, so a report can be made again from the raw data after the cluster is gone.
 """
 
 import hashlib
@@ -32,6 +32,7 @@ from ..model import (
     ScenarioRef,
     host_class,
 )
+from ..report.render import render
 from .sweeps import LATENCY, LEVELS
 
 ROOT = Path(__file__).resolve().parents[5]
@@ -166,7 +167,7 @@ def build(summary_dir: Path, data: Path) -> tuple[Report, dict]:
     return report, raw
 
 
-def render(report: Report, raw: dict) -> str:
+def render_detail(report: Report, raw: dict) -> str:
     h = report.header
     lines = [
         f"# {h.point} on {h.preset}, {h.date}",
@@ -245,7 +246,10 @@ def main(argv: list[str]) -> int:
     stem = f"{h.date}-{h.preset}-{h.point}-{h.git_sha[:8]}"
     target = out / f"{stem}.json"
     target.write_text(json.dumps(report.to_json_data(), indent=2) + "\n")
-    (out / f"{stem}.md").write_text(render(report, raw))
+    (out / f"{stem}.md").write_text(render(report))
+    # Beside the report, not instead of it: the check compares the .md with the generic render, so
+    # the point's own account lives in a file it does not read.
+    (out / f"{stem}.detail.md").write_text(render_detail(report, raw))
     checked = subprocess.run(
         ["bash", str(ROOT / "contracts/baseline/check.sh"), str(target)],
         capture_output=True,
