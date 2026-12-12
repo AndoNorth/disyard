@@ -76,6 +76,9 @@ No logic lives in the justfile, and each real recipe calls `scripts/<name>.sh`.
 | `failures [-k id]` | real | - | the failure scenarios of the catalogue against the running cluster, `-k` picks an id or an `id_` prefix, see [the scenario contract](../contracts/scenario/README.md#record) |
 | `checkpoint-e2e [-k id]` | real | - | the checkpoint scenarios of `packages/acceptance/tests/checkpoint/` against the running cluster, `-k` picks one scenario id; takes the cluster lock, exits 4 when the dispatch API does not answer `/readyz` |
 
+`just test`, `just itest`, `just pre-pr` and the test steps of `just ci` give pytest a basetemp of their own under `~/.cache/disyard/pytest` (under `XDG_CACHE_HOME` when set), never under `/tmp`, and remove it when the run ends, see `scripts/lib/basetemp.sh`.
+To keep a run's `tmp_path` folders, pass `--basetemp=<dir>` to `scripts/test.sh`, or after `--` to `scripts/itest.sh`.
+
 ### Port check
 
 `nix develop -c just ports` lists every host port that something already listens on, and `just up` runs it before it creates a cluster.

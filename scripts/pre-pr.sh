@@ -21,10 +21,12 @@ read -ra unit <<<"$(sed -n 's/^unit *//p' <<<"$plan")"
 
 # shellcheck source=scripts/lib/tiers.sh
 source "$(dirname "$0")/lib/tiers.sh"
+# shellcheck source=scripts/lib/basetemp.sh
+source "$(dirname "$0")/lib/basetemp.sh"
 
 pytest() {
     local rc=0
-    uv run --frozen pytest "$@" || rc=$?
+    uv run --frozen pytest --basetemp="$basetemp" "$@" || rc=$?
     if [ "$rc" -eq 5 ]; then echo "notice: no tests collected"; return 0; fi
     return "$rc"
 }
