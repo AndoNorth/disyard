@@ -75,7 +75,7 @@ def run(jobs: JobsDouble, clock: Clock, plan: ps.PausePlan, timeout_s: float = 6
 
 
 def plan_at(at_s: int, hold_s: int = 1800) -> ps.PausePlan:
-    return ps.PausePlan(at_s, hold_s, 1)
+    return ps.PausePlan(at_s, hold_s)
 
 
 def test_the_same_seed_and_timetable_give_the_same_plan_and_another_seed_another_start():
