@@ -2,9 +2,10 @@
 load epic: an entry counts in the first class that matches.
 
 `Reconciler.run` reads the batch counts and job pages of every batch of the ledger, and a job
-read only for a job that no page lists, for a job that waits at `accepted` past the grace period
-and, with a verifier, for each sampled job. The grace period of `in_progress`, `stuck` and `lost`
-runs from the time the tool first saw the job at its current status, kept as `job` lines.
+read only for a job that no page lists, for a job that waits at `accepted` past the grace period,
+with a verifier for each sampled job and, with `times`, once for each job it first sees ended,
+because a page carries no times. The grace period of `in_progress`, `stuck` and `lost` runs from
+the time the tool first saw the job at its current status, kept as `job` lines.
 """
 
 import time
@@ -15,6 +16,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 import dsy_keys
+from dsy_dispatchapi.control_table import TERMINAL
 
 from .http import request
 from .ledger import LedgerWriter, batches
@@ -159,8 +161,9 @@ class Reconciler:
         writer: LedgerWriter | None = None,
         verifier: Verifier | None = None,
         run_dir: Path | None = None,
+        times: bool = False,
     ):
-        self.lines, self.reads = lines, reads
+        self.lines, self.reads, self.times = lines, reads, times
         self.scenario, self.clock, self.grace_s = scenario, clock or SystemClock(), grace_s
         self.writer, self.verifier, self.run_dir = writer, verifier, run_dir
         self.run_id = next((line.run_id for line in lines), "")
@@ -252,13 +255,13 @@ class Reconciler:
             if job is None:
                 job = self.reads.job(tenant, unit.job_id)
             unit.status = job["status"] if job else NOT_FOUND
-            self._observe(unit, now)
+            self._observe(unit, now, job)
         if total > len(sent):
             surplus.append((batch, total - len(sent)))
         if self.verifier:
             self._verify(sent)
 
-    def _observe(self, unit: Unit, now: float) -> None:
+    def _observe(self, unit: Unit, now: float, job: dict | None) -> None:
         last = self._seen.get(unit.job_id)
         if last and last.status == unit.status:
             unit.changed_at = last.ts.timestamp()
@@ -267,9 +270,22 @@ class Reconciler:
         line = ObservationLine(
             kind="observation", ts=self._stamp(now), run_id=self.run_id, name="job",
             tenant=unit.tenant, batch_key=unit.batch_key, job_id=unit.job_id, status=unit.status,
+            **self._times(unit, job),
         )  # fmt: skip
         self._seen[unit.job_id] = line
         self._record(line)
+
+    def _times(self, unit: Unit, job: dict | None) -> dict:
+        """The server's `created_at` and `terminal_at` of a job seen ended, when `times` asks for
+        them: the time of the poll that saw it is up to a whole run late when the poll starts
+        after the run."""
+        if not self.times or unit.status not in TERMINAL:
+            return {}
+        if job is None or "terminal_at" not in job:
+            job = self.reads.job(unit.tenant, unit.job_id)
+        if job is None:
+            return {}
+        return {"created_at": job["created_at"], "terminal_at": job["terminal_at"]}
 
     def _recover(self, members: list[Unit], pages: dict[str, dict], now: float) -> None:
         """Gives each unknown index the entry its job page shows, when the batch holds its job."""

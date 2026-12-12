@@ -1,7 +1,7 @@
 """`reconcile` classifies the entries of a ledger against the fake API."""
 
 import json
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from dsy_loadgen.cli import main
@@ -305,3 +305,25 @@ def test_a_paused_job_is_expected_unless_a_resume_took_effect(api, submit, resum
     write(directory, [*lines, pause, resume])
     reconcile("pz", api=api)
     assert counts("pz")[klass] == 1
+
+
+# The times of an idle level 0 job as the live API answered them.
+CREATED = datetime(2026, 12, 12, 15, 5, 47, 595724, tzinfo=UTC)
+ENDED = datetime(2026, 12, 12, 15, 5, 52, 318184, tzinfo=UTC)
+
+
+def test_times_keeps_each_ended_job_s_own_times_on_its_job_line_and_reads_it_once(api, submit):
+    """A job's end is the `terminal_at` the API answers, not the time of the poll that saw it."""
+    directory = submit("tm", per_call=2)
+    ended, running = api.jobs_of("acme", "s-tm-0")
+    api.set_status("acme", ended.job_id, "succeeded")
+    ended.created_at, ended.terminal_at = CREATED, ENDED
+    api.set_status("acme", running.job_id, "running")
+    assert reconcile("tm", "--times", api=api) == 0
+    assert reconcile("tm", "--times", api=api) == 0
+    lines, _ = read(directory.ledger)
+    seen = {x.job_id: x for x in lines if x.kind == "observation" and x.name == "job"}
+    assert (seen[ended.job_id].created_at, seen[ended.job_id].terminal_at) == (CREATED, ENDED)
+    assert seen[ended.job_id].ts > ENDED
+    assert (seen[running.job_id].created_at, seen[running.job_id].terminal_at) == (None, None)
+    assert api.calls["job"] == 1
