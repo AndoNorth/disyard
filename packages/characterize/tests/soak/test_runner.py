@@ -566,11 +566,24 @@ def test_the_script_exits_2_on_a_word_it_does_not_know():
     assert done.stderr.startswith("usage: soak.sh")
 
 
-def test_the_weekend_run_is_refused_without_an_accepted_baseline_naming_it():
-    done = run_script("run", env={"DSY_CLUSTER_LOCK_HELD": "1"})
-    assert done.returncode == 4
-    assert "refused: no accepted baseline for preset soak and host class" in done.stderr
-    assert "docs/characterization/baselines.md" in done.stderr
+def test_the_weekend_run_is_refused_without_an_accepted_baseline_naming_it(
+    tmp_path, monkeypatch, capsys
+):
+    """Reads a table of its own, because the committed `baselines.md` accepts the hosts measured so
+    far and a run accepted on such a host would start the weekend soak on the live cluster."""
+    table = tmp_path / "docs/characterization/baselines.md"
+    table.parent.mkdir(parents=True)
+    table.write_text("| Preset | Host class | Reports |\n| --- | --- | --- |\n")
+    monkeypatch.setattr(runner, "ROOT", tmp_path)
+    monkeypatch.setattr(runner, "BASELINES", table)
+    monkeypatch.setattr(preflight, "read_host", lambda: HOST)
+    # A run past the baseline check refuses at the unreadable pause template, before a cluster call.
+    monkeypatch.setenv(runner.PATCH_TEMPLATE_ENV, str(tmp_path / "missing.json"))
+    assert runner.main(["run"]) == runner.REFUSED
+    assert capsys.readouterr().err == (
+        "refused: no accepted baseline for preset soak and host class wsl-8c-20g "
+        "in docs/characterization/baselines.md\n"
+    )
 
 
 def test_a_child_that_inherited_the_lock_is_not_named_beside_its_parent(tmp_path):
