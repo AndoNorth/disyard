@@ -11,11 +11,13 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 preset=${DSY_PRESET:-ci}
 budget_s=300
 
-# Only ci deploys the pool workers the job runs on.
-[ "$preset" = ci ] || { echo "usage: smoke needs preset ci, the only preset that deploys the pool workers, not $preset" >&2; exit 2; }
-for tool in kind kubectl flock timeout uv; do
+for tool in kind kubectl flock timeout uv yq; do
     command -v "$tool" >/dev/null || { echo "usage: $tool not on PATH, run inside nix develop" >&2; exit 2; }
 done
+
+# The pool workers the job runs on are in the ci module selection, which the soak profile reuses.
+modules=$(yq ".profiles.\"$preset\".modules // \"$preset\"" deploy/tilt/profiles.yaml)
+[ "$modules" = ci ] || { echo "usage: smoke needs a preset that deploys the ci modules with the pool workers, not $preset" >&2; exit 2; }
 
 # Unlike up.sh, a lock wait that runs out is a refusal, so a queued gate is not mistaken for a failed one.
 # shellcheck source=/dev/null

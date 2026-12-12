@@ -106,7 +106,7 @@ The design is in [the platform seams epic](delivery/epics/19-platform-seams.md#5
 | `just itest [domain]` | Integration tests against containers started by `dsy_itest` | Docker | as above, 4 refused: the T1 lock wait ran out |
 | `just ci` | Everything CI's `check` job runs | Docker | as above, 4 refused: the T1 lock wait ran out |
 | `just seam` | Level 3a: the seam tests, one summary line per group, in a 120 s budget | Docker | 0 ok, 1 a group failed or the budget ran out, 4 refused: the T1 lock wait ran out |
-| `just smoke` | The smoke gate, see [the rows](runbooks/validation-matrix.md#the-smoke-rows) | a running `ci` cluster | 0 ok, 1 a row failed or the budget ran out, 2 usage, 4 refused |
+| `just smoke` | The smoke gate, see [the rows](runbooks/validation-matrix.md#the-smoke-rows) | a running `ci` or `soak` cluster | 0 ok, 1 a row failed or the budget ran out, 2 usage, 4 refused |
 | `just e2e` | Level 4: the smoke gate first, then the scenarios, in a 600 s budget | a running `ci` cluster with the observability stack on | 0 ok, 1 a scenario or smoke failed or the budget ran out, 2 usage, 4 refused: no cluster, the stack off or the lock not taken |
 
 Exit 3 is what a stub returns on purpose, so a script never mistakes an undelivered level for success.

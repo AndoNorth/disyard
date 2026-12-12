@@ -33,6 +33,8 @@ def bin_dir(tmp_path) -> Path:
         fake.write_text(f"#!{BASH}\n{log}\n{body}\n")
         fake.chmod(0o755)
     (bin_dir / "dirname").symlink_to(shutil.which("dirname"))
+    # The real yq reads the preset's module selection from the committed profile table.
+    (bin_dir / "yq").symlink_to(shutil.which("yq"))
     return bin_dir
 
 
@@ -49,11 +51,19 @@ def smoke(bin_dir: Path, **env: str) -> tuple[subprocess.CompletedProcess, list[
     return result, log.read_text().splitlines()
 
 
-def test_another_preset_is_usage(bin_dir):
+def test_a_preset_without_the_pool_workers_is_usage(bin_dir):
     result, calls = smoke(bin_dir, DSY_PRESET="dev")
     assert result.returncode == 2
-    assert "preset ci, the only preset that deploys the pool workers, not dev" in result.stderr
+    assert "a preset that deploys the ci modules with the pool workers, not dev" in result.stderr
     assert calls == []
+
+
+def test_soak_runs_the_gate_because_its_profile_deploys_the_ci_modules(bin_dir):
+    """The characterization preflight and the soak runner refuse to start without a green smoke on
+    the same deploy, and a soak cluster runs the ci module selection, pool workers included."""
+    result, calls = smoke(bin_dir, DSY_PRESET="soak")
+    assert result.returncode == 0
+    assert calls[-1] == f"uv lock=1 {' '.join(DRIVER[1:])}"
 
 
 def test_a_missing_tool_is_usage(bin_dir):
