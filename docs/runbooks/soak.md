@@ -31,7 +31,7 @@ Add `--seed N` to a run to change the timetable. The same seed and length give t
 ## The patch template
 
 A full run resumes the 60 h job with [`patch-template.json`](../../packages/characterize/src/dsy_characterize/soak/patch-template.json), unless `DSY_SOAK_PATCH_TEMPLATE` names another JSON job template.
-The committed template is the job's own template from the `soak-long-60h` preset, with its compile task on the patched bundle: the workload library with the checkpoint formats that `paced_sim` reads declared, so the recompiled module reads the checkpoint the pause kept.
+The committed template is the job's own template from the `soak-long-60h` preset, with its compile task on the patched bundle: the workload library under its own variant, with the checkpoint formats that `paced_sim` reads declared, as every `dsy-load` bundle declares them, so the recompiled module reads the checkpoint the pause kept.
 Before the resume, the run uploads the patched bundle to the long tenant through the dispatch API; a template that names any other bundle needs that bundle uploaded already.
 The bundle is addressed by the hash of the library's sources, so a change to `dsy_workloads` or `dsy_kernel` changes the template, and a unit test fails until it is written again with `nix develop -c uv run --frozen python -m dsy_characterize.soak.patch`.
 

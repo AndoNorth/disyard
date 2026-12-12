@@ -1,9 +1,9 @@
 """The template that the soak's deliberate pause resumes the 60 h job with, and the bundle it names.
 
 The template is the job's own template as `dsy-load` builds it from the long preset, with its
-compile task on the patched bundle: the workload library with the checkpoint formats that
-`paced_sim` reads declared. A module that declares no formats reads none, so the resume recompiles
-the job on the patched bundle and continues from the checkpoint the pause kept.
+compile task on the patched bundle: the workload library under its own variant, with the checkpoint
+formats that `paced_sim` reads declared. The resume recompiles the job on the patched bundle and
+continues from the checkpoint the pause kept.
 
 The bundle is content-addressed over the library's sources, so a change to `dsy_workloads` or
 `dsy_kernel` changes the template. `python -m dsy_characterize.soak.patch` writes it again.

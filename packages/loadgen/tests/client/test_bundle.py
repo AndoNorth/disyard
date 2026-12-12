@@ -1,7 +1,9 @@
 """The bundles a run uploads hold the module that a faulty call names, so the submit check passes
 and the compile task is what refuses it."""
 
+import io
 import json
+import tarfile
 from pathlib import Path
 
 import pytest
@@ -12,6 +14,9 @@ from dsy_loadgen import shapes
 from dsy_loadgen.arrival import PlannedCall
 from dsy_loadgen.client import Sources, Templates
 from dsy_loadgen.validate import limits_profile
+from dsy_runtime.models import CheckpointFormats
+from dsy_workloads import bundle as workload_bundle
+from dsy_workloads.paced_sim import FORMAT_VERSION
 
 from .conftest import scenario
 
@@ -67,3 +72,14 @@ def test_every_variant_holds_the_module_with_no_run_class_and_differs_in_bytes()
     assert first[1]["sha256"] != second[1]["sha256"]
     for data, _ in (first, second):
         assert shapes.NO_RUN_SOURCE in data
+
+
+def test_every_variant_declares_the_checkpoint_format_paced_sim_writes():
+    """A module whose bundle declares no formats reads none, so the resume of a checkpointed
+    paced_sim task, after a worker or node loss, was refused as checkpoint_format_unreadable."""
+    sources = Sources()
+    for variant in (0, 1):
+        data, _ = sources.get("default", variant)
+        with tarfile.open(fileobj=io.BytesIO(data)) as tar:
+            declared = tar.extractfile(workload_bundle.FORMATS_FILE).read()
+        assert FORMAT_VERSION in CheckpointFormats.model_validate_json(declared).reads
