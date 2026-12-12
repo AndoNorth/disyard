@@ -62,6 +62,23 @@ def test_infra_node_of_5120_mib_is_over(tree_copy):
     assert "node infra requests memory: 5390Mi of 4544Mi, OVER by 846Mi" in run.stdout
 
 
+def test_node_reader_requests_count_on_every_node(tree_copy, monkeypatch):
+    # The reader runs on every node, and cluster-verify's drift row holds live requests to
+    # this budget.
+    monkeypatch.setenv("DSY_OBS", "off")
+    reader = tree_copy / "deploy/node-reader/node-reader.yaml"
+    requests = "cpu: {}\n              memory: {}"
+    reader.write_text(
+        reader.read_text().replace(requests.format("1m", "4Mi"), requests.format("20m", "64Mi"))
+    )
+    run = budget("ci", root=tree_copy)
+    assert run.returncode == 0, run.stdout + run.stderr
+    # With the switch off the obs node holds only daemon pods: kindnet's 100m and 50Mi, and
+    # the reader's.
+    assert "node obs requests cpu: 120m of 400m, free 280m, fits" in run.stdout
+    assert "node obs requests memory: 114Mi of 344Mi, free 230Mi, fits" in run.stdout
+
+
 def test_module_set_over_the_node_is_refused(tmp_path):
     module(tmp_path, "big", "dsy-infra", "5000Mi")
     module(tmp_path, "side", "dsy-control", "512Mi", tiltfile='build_id_env = "DSY_BUILD_ID"\n')
