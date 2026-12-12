@@ -37,7 +37,7 @@ fuser -v /tmp/dsy-cluster.lock
 | `soak` | 16,384 MiB | 18,944 MiB | 6 CPUs with one compile and two simulate nodes | long runs |
 
 The figures are the `memory_mib` and `obs_memory_mib` keys of [deploy/presets/](../../deploy/presets/), and `just doctor` compares them with the host (`memory-vs-preset`).
-Each preset has its pod slots in [deploy/presets/slots/](../../deploy/presets/slots/), and the pool workers take the slots of the running preset: a `soak` simulate pod is 640Mi against 512Mi in `ci`, and its compile and aggregate pods are 300m, so each fits its `soak` node, the compile node being the smaller one at 0.5 CPU against 1.
+Each preset has its pod slots in [deploy/presets/slots/](../../deploy/presets/slots/), and the pool workers take the slots of the running preset: a `soak` simulate pod is 640Mi against 512Mi in `ci`, and its compile and aggregate pods are 250m, so each fits its `soak` node, the compile node being the smaller one at 0.5 CPU against 1.
 A resized preset needs `just nuke` first, because the kubelet reservation is written when a node is created and `just up` ends in a `MISMATCH` otherwise.
 
 ### Measured cost of a live session

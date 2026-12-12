@@ -6,7 +6,7 @@ estimate: false
 schedule_to_start_ceiling_s: 43200
 pools:
   compile:
-    cpu_milli: 800
+    cpu_milli: 750
     memory_mib: 1024
     schedule_to_start_s: 1800
     heartbeat_s: 60
@@ -18,7 +18,7 @@ pools:
     heartbeat_s: 60
     start_to_close_margin_s: 120
   aggregate:
-    cpu_milli: 300
+    cpu_milli: 250
     memory_mib: 1024
     schedule_to_start_s: 1800
     heartbeat_s: 60

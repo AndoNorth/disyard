@@ -3,7 +3,7 @@
   "tasks": {
     "agg": {
       "allow_partial": true,
-      "cpu": 0.3,
+      "cpu": 0.25,
       "inputs": [
         {
           "output": "result",

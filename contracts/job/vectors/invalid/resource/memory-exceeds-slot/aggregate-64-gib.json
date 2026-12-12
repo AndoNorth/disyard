@@ -47,7 +47,7 @@
           "output": "result"
         }
       ],
-      "cpu": 0.3,
+      "cpu": 0.25,
       "memory_mib": 65536,
       "run_timeout_s": 600,
       "params": {

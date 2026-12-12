@@ -9,10 +9,10 @@ artifact:
 resources:
   compile-worker:
     requests:
-      cpu: 800m
+      cpu: 750m
       memory: 1Gi
     limits:
-      cpu: 800m
+      cpu: 750m
       memory: 1Gi
 readiness:
   command:

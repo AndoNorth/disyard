@@ -17,8 +17,9 @@ slots=deploy/presets/slots/$1.yaml
 milli() { case $1 in *m) echo "${1%m}" ;; *) awk -v c="$1" 'BEGIN { print c * 1000 }' ;; esac; }
 mib() { case $1 in *Gi) echo $((${1%Gi} * 1024)) ;; *Mi) echo "${1%Mi}" ;; *) echo "bad quantity: $1" >&2; return 1 ;; esac; }
 
-# Requests of the daemon set pods on a worker node, measured on the kind node image of deploy/versions.yaml.
-DAEMON_CPU_MILLI=100
+# Requests of the daemon set pods on a worker node: kindnet 100m, measured on the kind node image of deploy/versions.yaml,
+# and the 1m of the node-reader pod of deploy/node-reader. A slot above the rest of the node is Pending, a 1m shortfall too.
+DAEMON_CPU_MILLI=101
 DAEMON_MEM_MIB=50
 
 status=0

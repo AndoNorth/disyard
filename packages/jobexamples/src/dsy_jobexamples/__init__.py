@@ -59,7 +59,7 @@ def _aggregate(sims: list[str]) -> dict:
     return {
         "type": "aggregate",
         "inputs": [{"task": s, "output": "result"} for s in sims],
-        "cpu": 0.3,
+        "cpu": 0.25,
         "memory_mib": 512,
         "run_timeout_s": 600,
         "params": {"aggregation": "digest_list"},

@@ -37,8 +37,9 @@ def test_live_slots_files_are_complete(root, preset):
         n["role"]: n["cpus"]
         for n in yaml.safe_load((root / f"deploy/presets/{preset}.yaml").read_text())["nodes"]
     }
-    # A compile or aggregate pod takes its node's CPUs less 100m reserved and 100m of daemons.
-    want = {t: int(nodes[t] * 1000) - 200 for t in ("compile", "aggregate")}
+    # A compile or aggregate pod takes its node's CPUs less 100m reserved and
+    # 101m of daemons, in 50m steps.
+    want = {t: (int(nodes[t] * 1000) - 201) // 50 * 50 for t in ("compile", "aggregate")}
     got = {t: pools.slot(t).cpu_milli for t in ("compile", "aggregate")}
     assert got == want
     assert pools.slot("simulate").cpu_milli == SIMULATE_CPU_MILLI
