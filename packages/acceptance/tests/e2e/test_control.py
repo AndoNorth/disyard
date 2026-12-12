@@ -12,7 +12,6 @@ import json
 import uuid
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -43,8 +42,9 @@ def reads() -> Iterator[SimpleNamespace]:
                     found.append(json.loads(scheduled.input.payloads[0].data))
             return found
 
-        def activity_started(job_id: str) -> datetime | None:
-            """When the pending run_task activity of the job last started, None while none is."""
+        def beat(job_id: str) -> dict | None:
+            """The details of the last heartbeat of the pending run_task activity of the job, None
+            while it has none."""
 
             async def describe():
                 return await temporal.describe(await temporal.connect(server), job_id)
@@ -52,17 +52,15 @@ def reads() -> Iterator[SimpleNamespace]:
             # The polling that calls this runs inside an event loop, so the read gets a thread.
             described = pool.submit(asyncio.run, describe()).result()
             for pending in described.raw_description.pending_activities:
-                if pending.activity_type.name == "run_task" and pending.HasField(
-                    "last_started_time"
-                ):
-                    return pending.last_started_time.ToDatetime(tzinfo=UTC)
+                if pending.activity_type.name == "run_task" and pending.heartbeat_details.payloads:
+                    return json.loads(pending.heartbeat_details.payloads[0].data)
             return None
 
         yield SimpleNamespace(
             fetch=lambda uri, role: store.fetch(uri, role, f"http://{objects}"),
             events=lambda job_id: postgres.events(conn, job_id),
             requests=requests,
-            activity_started=activity_started,
+            beat=beat,
         )
     loop.close()
 
@@ -84,7 +82,7 @@ def test_c1_a_paused_job_resumes_from_its_checkpoint(client: api.Api, batches, r
         control.control_call(client),
         control.paced_document(source),
         batches(),
-        guest_running=control.guest_running_for(reads),
+        guest_running=control.guest_checkpointed(reads),
     )
     kept = control.stored_before_pause(trail, reads, TOTAL_S)
     control.check_restore(trail, reads, kept, TOTAL_S)
@@ -105,7 +103,7 @@ def test_c1_a_patched_bundle_resumes_from_its_checkpoint(client: api.Api, batche
         control.paced_document(source),
         batches(),
         patch=control.paced_document(patched),
-        guest_running=control.guest_running_for(reads),
+        guest_running=control.guest_checkpointed(reads),
     )
     kept = control.stored_before_pause(trail, reads, TOTAL_S)
     control.check_restore(trail, reads, kept, TOTAL_S)
