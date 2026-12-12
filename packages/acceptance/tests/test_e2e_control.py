@@ -5,7 +5,6 @@ import io
 import json
 import tarfile
 import tempfile
-from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -151,12 +150,12 @@ class Reads:
         store: Store,
         inputs: list[dict],
         events: list | None = None,
-        started: datetime | None = None,
+        beat: dict | None = None,
     ):
-        self.store, self.inputs, self._events, self.started = store, inputs, events or [], started
+        self.store, self.inputs, self._events, self._beat = store, inputs, events or [], beat
 
-    def activity_started(self, job_id: str) -> datetime | None:
-        return self.started
+    def beat(self, job_id: str) -> dict | None:
+        return self._beat
 
     def fetch(self, uri: str, role: str) -> bytes:
         return self.store.objects[uri]
@@ -355,12 +354,12 @@ def test_a_resumed_attempt_that_reads_the_old_component_fails():
         control.check_recompiled(*recompiled_run(build_events(*RAN_AGAIN), "a", "a"))
 
 
-def test_the_guest_counts_as_running_only_that_long_after_its_activity_started():
-    now = datetime.now(UTC)
+def test_the_guest_counts_as_running_only_once_a_heartbeat_names_a_checkpoint():
+    def running(beat: dict | None) -> bool:
+        return control.guest_checkpointed(Reads(Store(), [], beat=beat))(JOB)
 
-    def running(started: datetime | None) -> bool:
-        return control.guest_running_for(Reads(Store(), [], started=started), 12.0)(JOB)
-
-    assert not running(now - timedelta(seconds=3))
-    assert running(now - timedelta(seconds=30))
     assert not running(None)
+    # A worker staging or warming the component beats with no progress and no checkpoint.
+    assert not running({"progress": None, "checkpoint": None})
+    assert not running({"progress": 0.1, "checkpoint": None})
+    assert running({"progress": 0.1, "checkpoint": {"uri": "s3://dsy-checkpoints/x"}})

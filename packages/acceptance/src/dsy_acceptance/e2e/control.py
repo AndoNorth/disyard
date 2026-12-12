@@ -10,7 +10,6 @@ import json
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol
 
@@ -191,7 +190,7 @@ class Reads(Protocol):
 
     def requests(self, job_id: str) -> list[dict]: ...
 
-    def activity_started(self, job_id: str) -> datetime | None: ...
+    def beat(self, job_id: str) -> dict | None: ...
 
 
 def checkpoint_reader(reads: Reads) -> Callable[[str], bytes]:
@@ -223,19 +222,18 @@ def first_checkpoint(reads: Reads, kept: dict, attempt: str, total_s: int) -> Ch
     return read_checkpoint(checkpoint_reader(reads), reference, total_s)
 
 
-GUEST_RUN_S = 12.0
+def guest_checkpointed(reads: Reads) -> Callable[[str], bool]:
+    """True once the last heartbeat of the pending simulate activity names a checkpoint, so its
+    guest runs and has stored one, and a pause stops it part of the way through with a final one.
+    The start of the activity is no such sign: a worker that has not warmed the component yet
+    stages and compiles it for tens of seconds first, and a pause in that time withdraws the
+    attempt with no checkpoint."""
 
+    def checkpointed(job_id: str) -> bool:
+        beat = reads.beat(job_id)
+        return beat is not None and beat.get("checkpoint") is not None
 
-def guest_running_for(reads: Reads, seconds: float = GUEST_RUN_S) -> Callable[[str], bool]:
-    """True once the pending simulate activity started `seconds` ago, so the guest has passed its
-    first interval and a pause stops it part of the way through. The event table has no
-    task.started row until the attempt ends, so the workflow's pending activity is the live read."""
-
-    def running(job_id: str) -> bool:
-        started = reads.activity_started(job_id)
-        return started is not None and (datetime.now(UTC) - started).total_seconds() >= seconds
-
-    return running
+    return checkpointed
 
 
 def stored_before_pause(trail: Trail, reads: Reads, total_s: int) -> Checkpoint:
