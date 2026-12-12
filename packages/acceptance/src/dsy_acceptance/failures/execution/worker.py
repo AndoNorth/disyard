@@ -10,18 +10,28 @@ entry derives from the contracts.
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from subprocess import CompletedProcess
 
 import yaml
 from dsy_faults.bounds import REPO_ROOT, bound_s
 from dsy_faults.cluster import Observation, Pod, State
 from dsy_faults.docker import require_lock, run
-from dsy_faults.errors import DeadlineExceeded
+from dsy_faults.errors import DeadlineExceeded, FaultsError
 from dsy_faults.record import build, write
 from dsy_faults.runner import catalogue, run_dir
 from dsy_faults.scenario import Entry
-from dsy_faults.wait import wait_for
+from dsy_keys import attempt_identity
 
-from .surfaces import SIM, SIMULATE, SIMULATE_DEPLOYMENT, Attempt, Job, Surfaces, live
+from .surfaces import (
+    SIM,
+    SIMULATE,
+    SIMULATE_DEPLOYMENT,
+    TEMPORAL_PORT,
+    Attempt,
+    Job,
+    Surfaces,
+    live,
+)
 
 # How long the simulate task holds before it writes its result: long enough to inject mid-attempt
 # and short enough that the replacement attempt finishes within a minute of starting.
@@ -30,8 +40,6 @@ POOLS = REPO_ROOT / "contracts/temporal/pools.yaml"
 # The deadlines are this many times the bound, so a slow recovery is recorded as over and not as a
 # timeout of the wait.
 WAIT_FACTOR = 3
-POLL_S = 1.0
-FAST_POLL_S = 0.02
 
 
 def entry_of(scenario_id: str) -> Entry:
@@ -240,80 +248,124 @@ def rollout(surfaces: Surfaces, pod: Pod) -> None:
     surfaces.cluster.rollout_restart(SIMULATE_DEPLOYMENT)
 
 
-# Each try submits a job whose task holds this long, so a try that misses the window costs little.
+# How long the simulate task holds before it writes its result: long enough to cut the pod from
+# Temporal once the attempt runs, and well short of the pool's heartbeat timeout, so Temporal does
+# not time the attempt out before its output exists.
 LOST_HOLD_S = 20
-# How many jobs the window is tried on before the scenario records that it cannot be hit.
-LOST_TRIES = 10
+# The exit status of `in_pod_network` when the node has no ready sandbox of the pod.
+NO_SANDBOX = 3
 
 
-class WindowMissed(Exception):
-    """The completion was already recorded when the output object was first seen."""
+def in_pod_network(pod: Pod, command: str) -> CompletedProcess:
+    """Runs `command` in the network namespace of the pod's sandbox, entered from its node's
+    container, so it touches no other pod."""
+    require_lock()
+    script = (
+        f"id=$(crictl pods -q --namespace {pod.namespace} --name '^{pod.name}$' --state ready)"
+        f' && {{ [ -n "$id" ] || exit {NO_SANDBOX}; }}'
+        " && pid=$(crictl inspectp -o go-template --template '{{.info.pid}}' \"$id\")"
+        f' && nsenter -t "$pid" -n {command}'
+    )
+    return run(["docker", "exec", pod.node or "", "sh", "-c", script])
+
+
+# Every packet the pod sends to the Temporal frontend, the long-lived connection its heartbeats and
+# its completion use included, and none to the object store.
+TEMPORAL_DROP = f"OUTPUT -p tcp --dport {TEMPORAL_PORT} -j DROP"
+
+
+def cut_from_temporal(pod: Pod) -> str:
+    """Drops what the pod sends to Temporal, so the attempt still writes its output and its
+    completion never reaches the server. The rule lives in the pod's own namespace and goes with
+    the pod."""
+    done = in_pod_network(pod, f"iptables -I {TEMPORAL_DROP}")
+    if done.returncode != 0:
+        raise FaultsError(f"could not cut pod {pod.name} from Temporal: {done.stderr.strip()}")
+    return f"pod {pod.name} cut from Temporal: packets to port {TEMPORAL_PORT} dropped"
+
+
+def reconnect(pod: Pod) -> str:
+    """Removes the drop rule from the pod, or reads that the pod's sandbox, and the rule with it,
+    is gone."""
+    done = in_pod_network(pod, f"iptables -D {TEMPORAL_DROP}")
+    if done.returncode == NO_SANDBOX:
+        return f"cleanup: pod {pod.name} has no sandbox left on {pod.node}, nor the drop rule"
+    if done.returncode != 0:
+        raise FaultsError(f"could not remove the drop rule of {pod.name}: {done.stderr.strip()}")
+    return f"cleanup: the drop rule removed from pod {pod.name}"
 
 
 def lost_completion() -> None:
-    """Force deletes the pod once the attempt's output object exists and Temporal has no
-    completion, which is read from the object store and the history and needs no hook in the
-    worker. The window is short, so the scenario tries on up to `LOST_TRIES` jobs."""
+    """Cuts the attempt's pod from Temporal once the attempt runs, waits for the attempt's output
+    object, checks that no completion is recorded, and force deletes the pod. The window between
+    the output and the completion is then held open by the cut instead of lasting the fraction of
+    a second the worker takes to report, and it needs no hook in the worker."""
     began = time.monotonic()
     entry = entry_of("lost_completion")
     value_s, _ = bound_s(entry)
     out = Outcome()
     with live() as surfaces:
-        for tried in range(1, LOST_TRIES + 1):
-            job = surfaces.submit(LOST_HOLD_S, seed=tried)
-            surfaces.cluster.wait_for(running(surfaces, job), schedule_to_start_s())
-            number, name = surfaces.running_pod(job)
-            first = f"r0a{number}"
-
-            def appeared(job: Job = job, first: str = first) -> Observation:
-                made = [k for k in surfaces.objects_of(job) if k.split("/")[-2] == first]
-                if not made:
-                    return Observation(False, "no output object of the attempt yet")
-                if any(a.ended == "completed" for a in surfaces.attempts(job)):
-                    raise WindowMissed(made[0])
-                return Observation(True, f"output object {made[0]} and no completion recorded")
-
-            state = State(entry.trigger.state, appeared)
-            try:
-                seen = wait_for(state, LOST_HOLD_S + schedule_to_start_s(), FAST_POLL_S)
-            except WindowMissed:
-                out.see(f"try {tried}: the completion was recorded before the object was read")
-                surfaces.cluster.wait_for(ended(surfaces, job), LOST_HOLD_S + WAIT_FACTOR * value_s)
-                continue
-            injected = time.monotonic()
-            surfaces.cluster.delete_pod(SIMULATE, 0)
-            out.see(
-                f"try {tried}: {seen.detail}, pod {name} deleted "
-                f"{time.monotonic() - injected:.2f} s after the object was read"
-            )
-            again = running(surfaces, job, number)
-
-            def moved_on(again: State = again, job: Job = job) -> Observation:
-                seen = again.probe()
-                return seen if seen.satisfied else ended(surfaces, job).probe()
-
-            surfaces.cluster.wait_for(
-                State("a replacement attempt runs or the job ended", moved_on),
-                WAIT_FACTOR * value_s,
-            )
-            out.recovery_s = time.monotonic() - injected
-            surfaces.cluster.wait_for(ended(surfaces, job), LOST_HOLD_S + WAIT_FACTOR * value_s)
-            attempts = surfaces.attempts(job)
-            lost = attempts[0].ended != "completed"
-            if not lost:
-                out.see(f"try {tried}: the kill landed after the completion, {describe(attempts)}")
-                out.recovery_s = None
-                continue
-            kept = [k for k in surfaces.objects_of(job) if k.split("/")[-2] == first]
+        job = surfaces.submit(LOST_HOLD_S)
+        surfaces.cluster.wait_for(running(surfaces, job), schedule_to_start_s())
+        number, name = surfaces.running_pod(job)
+        first = attempt_identity(number, 0)
+        pod = old_pod(surfaces, name)
+        deleted = False
+        try:
+            out.see(f"attempt {first} running on pod {pod.name} uid {pod.uid} on {pod.node}")
+            out.see(cut_from_temporal(pod))
+            early = [k for k in surfaces.objects_of(job) if k.split("/")[-2] == first]
             out.expect(
-                bool(kept),
-                "the output object of the first attempt stays present",
-                f"output of {first} still present: {len(kept)} objects",
+                not early,
+                "the pod is cut from Temporal before the attempt writes its output",
+                f"output objects of {first} when cut: {len(early)}",
             )
+
+            def appeared() -> Observation:
+                made = [k for k in surfaces.objects_of(job) if k.split("/")[-2] == first]
+                if made:
+                    return Observation(True, f"output object {made[0]}")
+                return Observation(False, f"no output object of {first} yet")
+
+            seen = surfaces.cluster.wait_for(
+                State(entry.trigger.state, appeared), LOST_HOLD_S + schedule_to_start_s()
+            )
+            completed = [a.identity for a in surfaces.attempts(job) if a.ended == "completed"]
+            out.expect(
+                not completed,
+                "the output object exists and no completion is recorded",
+                f"{seen.detail}, completions recorded: {completed or 'none'}",
+            )
+            if not completed:
+                injected = time.monotonic()
+                surfaces.cluster.delete_pod(SIMULATE, 0)
+                deleted = True
+                out.see(f"pod {pod.name} force deleted")
+        finally:
+            if not deleted:
+                out.see(reconnect(pod))
+        if not deleted:
             settle(surfaces, entry, job, out)
-            break
-        else:
-            out.reachable = False
-            out.held = {name: True for name in entry.invariants}
-            out.see(f"the window was missed on all {LOST_TRIES} tries")
+            finish(entry, out, began)
+            return
+        try:
+            again = surfaces.cluster.wait_for(running(surfaces, job, number), WAIT_FACTOR * value_s)
+            out.recovery_s = time.monotonic() - injected
+            out.see(f"replacement: {again.detail} after {out.recovery_s:.1f} s")
+        except DeadlineExceeded as late:
+            out.failed.append(f"no replacement attempt: {late}")
+        out.see(reconnect(pod))
+        settle(surfaces, entry, job, out)
+        old = next((a for a in surfaces.attempts(job) if a.number == number), None)
+        out.expect(
+            old is not None and old.ended == "timed_out:TIMEOUT_TYPE_HEARTBEAT",
+            "a second attempt starts after the heartbeat timeout",
+            f"first attempt {first} ended {old.ended if old else 'absent'}",
+        )
+        kept = [k for k in surfaces.objects_of(job) if k.split("/")[-2] == first]
+        out.expect(
+            bool(kept),
+            "the output object of the first attempt stays present",
+            f"output of {first} still present: {len(kept)} objects",
+        )
     finish(entry, out, began)

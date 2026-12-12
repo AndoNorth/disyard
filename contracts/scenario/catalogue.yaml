@@ -114,17 +114,24 @@ entries:
     tier: T2
     obs: true
     test: packages/acceptance/tests/failures/execution/test_worker.py::test_worker_restart
+  # The worker reports its completion a fraction of a second after it writes the output object, too soon for a kill
+  # that polls the store and the history to land between them, so the pod is first cut from Temporal: the output is
+  # still written, the completion never arrives, and the window stays open until the delete.
   - id: lost_completion
     scenario: lost_completion
     issue: X.1
     injection:
       tool: kubectl
       target: the simulate pool worker pod
-      action: force delete after the output object exists and before the completion is reported
+      action: once the attempt runs, drop every packet the pod sends to the Temporal frontend port, by a rule in the
+        pod's own network namespace entered from its node, then force delete the pod after the output object exists
+        and before the completion is reported
     trigger:
       observe: object_store
       state: the output object of the attempt exists and no completion is recorded
     expected:
+      - the pod is cut from Temporal before the attempt writes its output
+      - the output object exists and no completion is recorded
       - the output object of the first attempt stays present
       - a second attempt starts after the heartbeat timeout
       - one completion is accepted
