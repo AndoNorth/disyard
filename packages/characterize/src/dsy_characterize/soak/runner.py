@@ -35,7 +35,7 @@ from ..harness import preflight
 from ..model import host_class
 from ..report.layout import RunFolder, data_dir
 from . import export, fault, patch, pause, timetable
-from .abort import SoakAbort, check_slots, live_monitor
+from .abort import SoakAbort, check_slots, live_monitor, read_pods
 
 ROOT = Path(__file__).resolve().parents[5]
 LOCK_FILE = Path("/tmp/dsy-cluster.lock")
@@ -157,7 +157,6 @@ class _Run:
         self.began = ports.now()
         self.started_at = ports.wall()
         self.started: list[str] = []
-        self.sampled: dict[str, list[tuple[float, dict]]] = {}
         self.exporter = ThreadPoolExecutor(max_workers=1, thread_name_prefix="soak-export")
         self.exported: list[tuple[float, Future]] = []
         self.loads: list[tuple[int, str]] = list(load_plan(mode, tt.max_load_window or (0, 0)))
@@ -193,7 +192,6 @@ class _Run:
         for component, sample in self.ports.monitor().items():
             samples = self.series.setdefault(component, [])
             samples.append(sample)
-            self.sampled.setdefault(component, []).append((self.elapsed(), asdict(sample)))
             found = limit_detector.first_limit(component, samples)
             if found and component not in self.limits:
                 self.limits[component] = found
@@ -220,7 +218,6 @@ class _Run:
             ],
             ledgers=[export.ledger_id(self.folder.path.name, name) for name in self.started],
             slots=dict(self.slots),
-            samples={c: list(s) for c, s in self.sampled.items()},
             pause=self.pause_record,
             notes=list(self.notes),
             final=final,
@@ -742,6 +739,7 @@ def live_readers(expiry: ScratchBucket | None = None) -> Iterator[export.Readers
             read_object=lambda uri: once("store", lambda: store_reader(STORE_ENDPOINT))(uri),
             workflows=lambda query: asyncio.run(_workflows(temporal(), query)),
             history=lambda job_id: asyncio.run(_history(temporal(), job_id)),
+            pods=read_pods,
             scratch=expiry.state if expiry else lambda: None,
         )
 

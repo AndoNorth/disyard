@@ -12,7 +12,7 @@ event rows, Temporal, and the loadgen fake API with real ledgers and a real `dsy
 import hashlib
 import json
 import re
-from dataclasses import asdict
+import shutil
 from datetime import UTC, date, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -20,9 +20,10 @@ from types import SimpleNamespace
 import pytest
 import yaml
 from dsy_broker.tenancy import load as load_tenancy
-from dsy_characterize.harness import limit, preflight
+from dsy_characterize.harness import preflight
 from dsy_characterize.model import Host
-from dsy_characterize.soak import export, runner
+from dsy_characterize.report.layout import RunFolder
+from dsy_characterize.soak import abort, export, runner
 from dsy_characterize.soak import timetable as tt
 from dsy_loadgen.control import ledger_jobs
 from dsy_loadgen.http import stream
@@ -175,7 +176,6 @@ PRESETS = ROOT / "packages/loadgen/src/dsy_loadgen/presets"
 STEADY, LONG, UNSTARTED = "soak-steady", "soak-long-30m", "soak-flood"
 TEMPLATE = {"schema": "urn:dsy:schema:job:1.0", "tasks": {}}
 TS = datetime(2026, 12, 11, 10, 0, tzinfo=UTC)
-COMPONENTS = ("workflow-worker", "temporal-frontend")
 TABLE = tt.generate(5, LENGTH, True)
 
 
@@ -208,7 +208,15 @@ SERIES = [
             ),
         ],
     ),
-    ("container_memory_working_set_bytes", [({}, lambda t: 3.1e8 + 1000 * (t % 600))]),
+    (
+        "container_memory_working_set_bytes",
+        [
+            ({"pod": "temporal-frontend-7d9f8b6c5d-x2k4m"}, lambda t: 3.1e8 + 1000 * (t % 600)),
+            ({"pod": "workflow-worker-6f8d9c7b5d-h4j5k"}, lambda t: 2e8 if t < 1820 else None),
+            ({"pod": "workflow-worker-7b9c6d5f8d-m4n6p"}, lambda t: 2e8 if t >= 1820 else None),
+            ({"pod": "node-reader-x7k2p"}, every(5e7)),
+        ],
+    ),
     ("last_terminated_reason", []),
     (
         "restarts_total",
@@ -392,8 +400,56 @@ PAUSE = {
 }
 
 
-def sample(t):
-    return asdict(limit.Sample(t, 100 + t // 60, 4, 0, False, {"data-appdb-0": 31}, timeouts_15m=0))
+def pod(pod_name, namespace, uid, **labels):
+    return {
+        "metadata": {
+            "name": pod_name,
+            "namespace": namespace,
+            "uid": uid,
+            "labels": {f"app.kubernetes.io/{k}": v for k, v in labels.items()},
+        },
+        "status": {},
+    }
+
+
+# Temporal's chart names a component by its part, the workflow worker's pod is replaced by the
+# rollout at 1820 s, the schema job of Temporal's chart completed before the run, and the node
+# readers are the monitor's own.
+FRONTEND = pod(
+    "temporal-frontend-7d9f8b6c5d-x2k4m", "dsy-infra", "u-fe", name="temporal", component="frontend"
+)
+FLOW = pod("workflow-worker-6f8d9c7b5d-h4j5k", "dsy-control", "u-wf1", name="workflow-worker")
+ROLLED = pod("workflow-worker-7b9c6d5f8d-m4n6p", "dsy-control", "u-wf2", name="workflow-worker")
+SCHEMA = pod(
+    "temporal-schema-1-8-0-1-q8z4t", "dsy-infra", "u-sch", name="temporal", component="database"
+)
+READER = pod("node-reader-x7k2p", "dsy-node-reader", "u-nr", name="node-reader")
+
+
+def pods_at(t):
+    return [FRONTEND, FLOW if t < 1820 else ROLLED, SCHEMA, READER]
+
+
+def watch(folder, events=lambda t: {}):
+    """Runs the soak's monitor over the fake hour, once a minute, as the runner does: it keeps its
+    readings of the host and of each component in the run folder."""
+    clock = iter(range(0, LENGTH + 1, STEP))
+    t = 0
+
+    def host():
+        nonlocal t
+        t = next(clock)
+        volumes = {"nodes": 40, "stores": 31, "evidence": 40}
+        return abort.HostReading(t, START + t, 8000.0, volumes, "1@1", True)
+
+    monitor = abort.Monitor(
+        RunFolder(folder.parent, folder.name),
+        host,
+        read_pods=lambda: pods_at(t),
+        read_events=lambda: ({"u-fe": 0, "u-wf1": 0, "u-wf2": 0} | events(t), []),
+    )
+    for _ in range(0, LENGTH + 1, STEP):
+        monitor()
 
 
 @pytest.fixture
@@ -421,9 +477,11 @@ def cluster(tmp_path, monkeypatch):
             read_object=api.store.get,
             workflows=lambda query: c.temporal.workflows(query),
             history=lambda job_id: c.temporal.history(job_id),
+            pods=lambda: pods_at(LENGTH),
             scratch=lambda: {"bucket": "dsy-scratch-expiry", "objects": ["probe"]},
         )
         c.source = export.LiveSource(c.folder, lambda: export.readers_of(c.readers))
+        watch(c.folder)
         yield c
 
 
@@ -440,7 +498,6 @@ def record(upto=LENGTH, final=True, **changes):
         ran=[e for e in entries if e["at_s"] <= upto],
         ledgers=[export.ledger_id(RUN, p) for p in (STEADY, LONG, UNSTARTED)],
         slots={"compile-worker": 2, "simulate-worker": 1},
-        samples={c: [(float(t), sample(t)) for t in range(0, upto + 1, 60)] for c in COMPONENTS},
         pause=PAUSE,
         notes=["scratch bucket at hour 27: present"],
         final=final,
@@ -477,6 +534,12 @@ def test_the_export_reads_what_the_run_did(cluster):
         ("pod_uid", "simulate-worker", 2720),
         ("pod_uid", "compile-worker", 2730),
     ]
+    c5 = evidence["C5"]
+    assert sorted(c5["components"]) == ["temporal-frontend", "workflow-worker"]
+    assert c5["unmeasured"] == ["temporal-database"]
+    flow = c5["components"]["workflow-worker"]
+    assert [t for t, _ in flow["memory_bytes"]] == list(range(0, LENGTH + 1, STEP))
+    assert flow["memory_events_max"][0] == [0, 0] and flow["memory_events_max"][-1] == [LENGTH, 0]
     assert [(a["name"], a["start_s"], a["end_s"]) for a in evidence["C10"]["alerts"]] == [
         ("DsyWatchdog", 0, LENGTH),
         ("DsyHeartbeatTimeoutStorm", 960, 1080),
@@ -491,6 +554,38 @@ def test_the_export_reads_what_the_run_did(cluster):
         "builds": {"5d41402abc4b2a76b9719d911017c592": 1, "7d793037a0760186574b0282f2f435e7": 1},
         "hash_failures": 0,
     }
+
+
+def test_c5_names_the_components_as_the_monitor_does_and_fails_on_a_memory_events_rise(cluster):
+    shutil.rmtree(cluster.folder / "monitor")
+    watch(cluster.folder, events=lambda t: {"u-fe": 3} if t >= 2400 else {})
+    outcomes, _ = export.compute(cluster.source.collect(record()).evidence)
+    assert outcomes["C5"].verdict == "fail"
+    assert "memory.events max rises temporal-frontend" in outcomes["C5"].detail
+
+
+def test_an_oom_kill_of_a_pod_replaced_since_fails_c5_naming_its_component(cluster):
+    cluster.prometheus.series_answers.insert(
+        0,
+        (
+            "last_terminated_reason",
+            [
+                (
+                    {"pod": "workflow-worker-6f8d9c7b5d-h4j5k"},
+                    lambda t: 1 if 1500 <= t < 1820 else None,
+                )
+            ],
+        ),
+    )
+    outcomes, _ = export.compute(cluster.source.collect(record()).evidence)
+    assert outcomes["C5"].verdict == "fail"
+    assert "OOMKilled workflow-worker" in outcomes["C5"].detail
+
+
+def test_with_no_kubelet_volume_gauge_c11_reads_the_stores_volume_the_monitor_read(cluster):
+    cluster.prometheus.series_answers.insert(0, ("kubelet_volume_stats", []))
+    evidence = cluster.source.collect(record()).evidence
+    assert evidence["C11"]["volumes"] == {"stores": [[t, 0.31] for t in range(0, LENGTH + 1, STEP)]}
 
 
 def test_the_manifest_names_every_file_of_the_export_with_its_size_and_time_range(cluster):
@@ -511,8 +606,15 @@ def test_the_manifest_names_every_file_of_the_export_with_its_size_and_time_rang
         kept = json.loads((folder / path).read_text())
         assert (kept["start"], kept["end"]) == (START + item["from_s"], START + item["to_s"])
         assert kept["query"] == item["query"]
-    memory = series["series/c05-memory-workflow-worker.json"]
+    memory = series["series/c05-memory.json"]
     assert (memory["from_s"], memory["to_s"]) == (0, LENGTH)
+    for path in ("monitor/components.jsonl", "monitor/host.jsonl"):
+        assert (items[path]["kind"], items[path]["from_s"], items[path]["to_s"]) == (
+            "monitor",
+            0,
+            LENGTH,
+        )
+    assert items["kube/pods.json"]["kind"] == "pods"
     assert manifest["run"] == RUN and manifest["final"] is True
     assert manifest["gaps"] == {} and manifest["missing"] == {}
 
@@ -617,7 +719,10 @@ def test_a_rehearsal_runs_no_pause_and_says_so_as_the_gap_of_c14(cluster):
 def test_an_export_before_the_max_load_window_ends_waits_for_c8_and_writes_no_run_evidence(cluster):
     collection = cluster.source.collect(record(upto=1800, final=False))
     assert collection.gaps == {"C8": "the max-load window ends at 2300 s, after this export"}
-    assert (cluster.folder / "exports" / "001800s" / "evidence.json").is_file()
+    folder = cluster.folder / "exports" / "001800s"
+    assert (folder / "evidence.json").is_file()
+    readings = (folder / "monitor/components.jsonl").read_text().splitlines()
+    assert json.loads(readings[-1])["t_s"] == 1800
     assert not (cluster.folder / "evidence.json").exists()
 
 
@@ -667,7 +772,7 @@ def test_soak_export_writes_the_last_hour_and_the_export_alone_gives_c1_the_same
     live = json.loads((folder / "soak-result.json").read_text())
     assert live["criteria"]["C1"]["verdict"] == "pass"
     assert (folder / "exports" / "003600s" / "manifest.json").is_file()
-    # An hour with no soak running has no monitor samples, max-load window or pause to read.
+    # An hour with no soak running has no monitor readings, max-load window or pause to read.
     assert code == runner.ABORTED
     assert [line.split(":")[0] for line in live["abort"]["evidence"]] == ["C5", "C8", "C14"]
     assert runner.main(["export", str(folder)]) == code

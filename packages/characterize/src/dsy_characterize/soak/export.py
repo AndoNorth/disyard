@@ -7,7 +7,7 @@ A criterion reads one slice of the evidence, keyed `C1` to `C15`. Where the slic
 
 An export is a folder `exports/<seconds>s/` of the run folder. It holds the evidence, every raw
 answer the evidence was computed from, a copy of each ledger with its reconcile, the Temporal
-workflow list and the histories the criteria name, the monitor's samples and a snapshot of the
+workflow list and the histories the criteria name, the monitor's readings and a snapshot of the
 version and config. Its `manifest.json` names each item with its size and the time range it covers,
 and the reason for each criterion it could not read.
 """
@@ -29,6 +29,7 @@ from typing import Any, Protocol
 
 from ..harness import preflight
 from . import timetable
+from .abort import COMPONENTS_LOG, HOST_LOG, component, component_evidence, watched
 from .criteria import bounds
 from .criteria.c01_c08 import CRITERIA as FIRST
 from .criteria.c01_c08 import JOB_TERMINAL, TASK_COMMIT, Outcome
@@ -74,6 +75,8 @@ DISTURBS = {
 }
 # A long job runs on the simulate pool, so a disruption of it can cost the job its progress.
 LONG_JOB_POOL = "simulate-worker"
+# The monitor's name for the host folder the stores' volumes are kept in.
+STORES_VOLUME = "stores"
 
 # A Deployment's pod is `<name>-<replica set hash>-<suffix>`, a StatefulSet's `<name>-<ordinal>`
 # and a DaemonSet's `<name>-<suffix>`, tried in that order. Kubernetes draws the hash and the suffix
@@ -125,8 +128,7 @@ class RunRecord:
 
     Times are seconds after the start of the run, except `started`, the wall-clock time of the
     start. `ran` holds the timetable entries whose disruption was run by then, `ledgers` the
-    `dsy-load` run id of each load started, and `samples` the monitor's samples of each component,
-    each with its time."""
+    `dsy-load` run id of each load started."""
 
     run_name: str
     started: float
@@ -138,7 +140,6 @@ class RunRecord:
     ran: Sequence[Mapping] = ()
     ledgers: Sequence[str] = ()
     slots: Mapping[str, int] = field(default_factory=dict)
-    samples: Mapping[str, Sequence[tuple[float, Mapping]]] = field(default_factory=dict)
     pause: Mapping | None = None
     notes: Sequence[str] = ()
     final: bool = False
@@ -322,7 +323,8 @@ class Readers:
     ledger kept under a folder and returns its document; `ledgers` is the folder `dsy-load` keeps
     its runs in. `job` reads a job's status, `read_object` an object of the store. `workflows`
     lists the Temporal workflows of a visibility query and `history` the history of a job's
-    workflow. `scratch` is the object state of the store's expiry check, or None when it has none.
+    workflow. `pods` lists the cluster's pods as `kubectl get pods -o json` lists them. `scratch` is
+    the object state of the store's expiry check, or None when it has none.
     """
 
     series: Callable[[str, float, float, int], list[dict]]
@@ -334,6 +336,7 @@ class Readers:
     read_object: Callable[[str], bytes]
     workflows: Callable[[str], list[dict]]
     history: Callable[[str], list[dict]]
+    pods: Callable[[], list[dict]]
     scratch: Callable[[], dict | None] = lambda: None
 
 
@@ -375,8 +378,9 @@ class _Export:
     """One export being written: the reads of the criteria, each raw answer kept as an item of the
     manifest with the time range it covers."""
 
-    def __init__(self, folder: Path, record: RunRecord, readers: Readers):
+    def __init__(self, folder: Path, record: RunRecord, readers: Readers, run_folder: Path):
         self.folder, self.record, self.readers = folder, record, readers
+        self.run_folder = run_folder
         self.items: list[dict] = []
         self.cache: dict[str, Any] = {}
 
@@ -493,6 +497,49 @@ class _Export:
                 )
             )
         return self.cache[key]
+
+    def monitor(self) -> None:
+        """Copies the monitor's readings up to the time of the export into the export, once, at
+        the paths the run folder keeps them at, so they are read like the run folder's. A line the
+        monitor is still writing has no newline yet and is left to the next export."""
+        if "monitor" in self.cache:
+            return
+        for path in (COMPONENTS_LOG, HOST_LOG):
+            source = self.run_folder / path
+            if not source.is_file():
+                continue
+            lines = source.read_text().split("\n")[:-1]
+            kept = [(json.loads(line)["wall_s"], line) for line in lines]
+            kept = [(t, line) for t, line in kept if t <= self.record.end]
+            if not kept:
+                continue
+            target = self.folder / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text("".join(f"{line}\n" for _, line in kept))
+            self.listed(path, "monitor", self.at(kept[0][0]), self.at(kept[-1][0]))
+        self.cache["monitor"] = True
+
+    def owners(self) -> dict[str, str]:
+        """The component of each workload, named from the labels of its pods as the monitor names
+        it. A pod replaced during the run belongs to the same workload as the pod that replaced it,
+        so the pods at the time of the export name the pods of the whole run."""
+        if "owners" not in self.cache:
+            pods = [p for p in self.readers.pods() if watched(p["metadata"]["namespace"])]
+            listed = [
+                {
+                    "name": p["metadata"]["name"],
+                    "namespace": p["metadata"]["namespace"],
+                    "labels": p["metadata"].get("labels", {}),
+                    "component": component(p),
+                }
+                for p in pods
+            ]
+            self.keep("kube/pods.json", listed, "pods", self.record.upto_s, self.record.upto_s)
+            self.cache["owners"] = {workload(p["name"]): p["component"] for p in listed}
+        return self.cache["owners"]
+
+    def owner(self, metric: Mapping) -> str | None:
+        return self.owners().get(workload(metric.get("pod", "")))
 
     def run(self) -> dict:
         return {"start_s": 0, "end_s": self.record.upto_s}
@@ -626,36 +673,43 @@ def _c4(x: _Export) -> dict:
 
 
 def _c5(x: _Export) -> dict:
-    if not x.record.samples:
-        raise Gap("the monitor sampled no component")
-    components = {}
-    for name, samples in sorted(x.record.samples.items()):
-        selector = f'{PLATFORM},container="{name}"'
-        memory = x.line(
-            f"c05-memory-{name}", f"max(container_memory_working_set_bytes{{{selector}}})"
-        )
-        if not memory:
-            raise Gap(f"cAdvisor has no working set series for container {name}")
-        reason = (
-            f'kube_pod_container_status_last_terminated_reason{{{selector},reason="OOMKilled"}}'
-        )
-        killed = x.series(f"c05-oom-{name}", f"max by (pod) ({reason})")
-        already = x.instant(
-            f"c05-oom-{name}-start", f"max by (pod) ({reason} @ {x.record.started:.0f})", 0
-        )
-        before = {s["metric"].get("pod") for s in already if float(s["value"][1]) >= 1}
-        oom = any(
-            float(v) >= 1
-            for s in killed
-            if s["metric"].get("pod") not in before
-            for _, v in s["values"]
-        ) or any(sample["oom_killed"] for _, sample in samples)
-        components[name] = {
-            "memory_bytes": memory,
-            "oom_killed": oom,
-            "memory_events_max": [[t, sample["memory_max"]] for t, sample in samples],
+    """The components the monitor read, each with the `memory.events` `max` and OOM kills it saw,
+    its memory from cAdvisor, the largest of its pods at each step, and the OOM kills
+    kube-state-metrics recorded. A component with no working set series, such as a completed job,
+    is listed as unmeasured."""
+    x.monitor()
+    seen = component_evidence(x.folder)
+    if not seen:
+        raise Gap("the monitor kept no component readings")
+    containers = f'{PLATFORM},container!="",container!="POD"'
+    working = f"sum by (pod) (container_memory_working_set_bytes{{{containers}}})"
+    memory: dict[str, dict[float, float]] = {}
+    for s in x.series("c05-memory", working):
+        steps = memory.setdefault(x.owner(s["metric"]) or "", {})
+        for t, v in x.points(s["values"]):
+            steps[t] = max(v, steps.get(t, v))
+    reason = f'kube_pod_container_status_last_terminated_reason{{{PLATFORM},reason="OOMKilled"}}'
+    killed = x.series("c05-oom", f"max by (pod) ({reason})")
+    already = x.instant("c05-oom-start", f"max by (pod) ({reason} @ {x.record.started:.0f})", 0)
+    before = {s["metric"].get("pod") for s in already if float(s["value"][1]) >= 1}
+    oom = {
+        x.owner(s["metric"])
+        for s in killed
+        if s["metric"].get("pod") not in before and any(float(v) >= 1 for _, v in s["values"])
+    }
+    measured = sorted(name for name in seen if name in memory)
+    if not measured:
+        raise Gap("cAdvisor has no working set series for a pod of any component the monitor read")
+    components = {
+        name: {
+            "memory_bytes": [[t, v] for t, v in sorted(memory[name].items())],
+            "oom_killed": seen[name]["oom_killed"] or name in oom,
+            "memory_events_max": [[x.at(t), n] for t, n in seen[name]["memory_events_max"]],
         }
-    return {"run": x.run(), "components": components}
+        for name in measured
+    }
+    unmeasured = sorted(set(seen) - set(measured))
+    return {"run": x.run(), "components": components, "unmeasured": unmeasured}
 
 
 def _c6(x: _Export) -> dict:
@@ -796,8 +850,8 @@ def _c10(x: _Export) -> dict:
 
 
 def _c11(x: _Export) -> dict:
-    """Volumes from the kubelet's gauges, or else from the monitor's samples: a volume of the
-    local-path provisioner has no kubelet gauge."""
+    """Volumes from the kubelet's gauges, or else the stores' volume as the monitor read it on the
+    host: a volume of the local-path provisioner has no kubelet gauge."""
     up = x.by_label("c11-up", "avg by (job) (up)", "job")
     if not up:
         raise Gap("Prometheus answered no up series")
@@ -809,12 +863,14 @@ def _c11(x: _Export) -> dict:
         "c11-volumes", f"max by (persistentvolumeclaim) ({ratio})", "persistentvolumeclaim"
     )
     if not volumes:
-        for samples in x.record.samples.values():
-            for t, sample in samples:
-                for name, pct in sample.get("volumes_pct", {}).items():
-                    volumes.setdefault(name, []).append([t, pct / 100])
+        x.monitor()
+        log = x.folder / HOST_LOG
+        for line in log.read_text().splitlines() if log.is_file() else []:
+            reading = json.loads(line)
+            if (pct := reading["volumes_pct"].get(STORES_VOLUME)) is not None:
+                volumes.setdefault(STORES_VOLUME, []).append([x.at(reading["wall_s"]), pct / 100])
     if not volumes:
-        raise Gap("no volume gauge was read: the kubelet has none and the monitor sampled none")
+        raise Gap("no volume was read: the kubelet has no gauge and the monitor no stores volume")
     return {"up": up, "volumes": volumes}
 
 
@@ -1027,16 +1083,6 @@ def _snapshot(x: _Export) -> None:
     )
 
 
-def _monitor(x: _Export) -> None:
-    x.keep(
-        "monitor.json",
-        {name: [[t, dict(s)] for t, s in samples] for name, samples in x.record.samples.items()},
-        "monitor",
-        0,
-        x.record.upto_s,
-    )
-
-
 def _failure(error: Exception) -> str:
     return error.args[0] if isinstance(error, Gap) else f"{type(error).__name__}: {error}"
 
@@ -1059,7 +1105,7 @@ class LiveSource:
         gaps: dict[str, str] = {}
         missing: dict[str, str] = {}
         with self.connect() as readers:
-            x = _Export(target, record, readers)
+            x = _Export(target, record, readers, self.folder)
             # An export must not stop a run of days: whatever one read raises is that read's gap.
             for name, collector in COLLECTORS.items():
                 try:
@@ -1070,7 +1116,7 @@ class LiveSource:
             for item, write in (
                 ("temporal/workflows.json", lambda: _workflow_list(x, max(record.started, since))),
                 ("temporal/history", lambda: _histories(x, evidence)),
-                ("monitor.json", lambda: _monitor(x)),
+                ("monitor", x.monitor),
                 ("snapshot.json", lambda: _snapshot(x)),
             ):
                 try:

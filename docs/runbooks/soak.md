@@ -83,7 +83,9 @@ Each export is a folder `exports/<seconds>s/` of the run folder, named by the se
 - `ledgers/<run id>/`, a copy of each `dsy-load` ledger with the `reconcile.json` of `dsy-load reconcile`, which runs on the copy so the ledger of a running load is only read.
 - `verify.json`, a seeded sample of up to 20 jobs of each load that writes a digest list, their summary against the digests their seeds give on this host.
 - `temporal/workflows.json`, the workflows closed since an hour before the previous export and those still open, and `temporal/history/<job id>.json` for the long jobs and the jobs C1 and C2 name.
-- `monitor.json`, the `memory.events` samples, and `snapshot.json`, the git sha, the hash of `deploy/versions.yaml`, the slot counts, the caps and quotas of the soak profile and the objects of the scratch bucket.
+- `monitor/components.jsonl` and `monitor/host.jsonl`, the monitor's readings up to the export, with the `memory.events` samples; C5 reads its components from them, and C11 reads the stores' volume from them when the kubelet has no volume gauge.
+- `kube/pods.json`, the pods and their labels, which name the component of each pod in the cAdvisor and kube-state-metrics series as the monitor names it. A component with no working set series, such as a completed job, is listed in C5's `unmeasured`.
+- `snapshot.json`, the git sha, the hash of `deploy/versions.yaml`, the slot counts, the caps and quotas of the soak profile and the objects of the scratch bucket.
 - `manifest.json`, each item with its size and the time range it covers in seconds since the start, `gaps` with the reason for each criterion it could not read, and `missing` for each other item it could not write.
 
 The final export also writes its `evidence.json` and `manifest.json` to the run folder, and `just soak export <run folder>` recomputes the result from those alone.
