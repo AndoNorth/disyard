@@ -12,6 +12,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 from datetime import date
 from pathlib import Path
 
@@ -62,11 +63,15 @@ class StubLoad:
 
 
 class Source:
+    """Recorded evidence, and the record of each export the runner asked for."""
+
     def __init__(self, evidence):
         self.evidence = evidence
+        self.records = []
 
-    def collect(self):
-        return self.evidence
+    def collect(self, record=None):
+        self.records.append(record)
+        return export.Collection(self.evidence)
 
 
 class Expiry:
@@ -188,6 +193,93 @@ def test_the_full_run_carries_the_60_hour_job_and_reads_the_scratch_bucket_at_ho
         is False
     )
     assert any(n == "scratch bucket at hour 27: present" for n in outcome.notes), outcome.notes
+
+
+def test_a_full_run_exports_every_6_hours_and_once_more_at_its_end(world):
+    full = runner.MODES["run"]
+    go(world, full)
+    records = world.ports.source.records
+    table = tt.generate(5, full.length_s, False)
+    hours = [r.upto_s / HOUR for r in records]
+    assert [int(h) for h in hours] == list(range(6, 73, 6))
+    assert all(
+        r.upto_s - h * HOUR < runner.TICK_S for r, h in zip(records, range(6, 73, 6), strict=True)
+    )
+    assert [r.final for r in records] == [False] * 11 + [True]
+    for r in records:
+        assert [e["at_s"] for e in r.ran] == [
+            e.at_s
+            for e in table.entries
+            if e.at_s <= r.upto_s and e.scenario in world.ports.injectors
+        ]
+    assert records[-1].ledgers[:4] == [export.ledger_id("run-1", n) for n in runner.ALWAYS]
+
+
+def test_an_export_that_fails_mid_run_is_a_note_and_the_run_completes(world):
+    class Flaky(Source):
+        def collect(self, record=None):
+            if not record.final:
+                raise OSError("prometheus is unreachable")
+            return super().collect(record)
+
+    world.ports.source = Flaky(world.ports.source.evidence)
+    outcome = go(world, runner.MODES["run"])
+    failed = [n for n in outcome.notes if n.endswith("failed: prometheus is unreachable")]
+    assert outcome.exit_code == runner.COMPLETED
+    assert len(failed) == 11
+    assert failed[0].startswith("export at 216")
+
+
+def test_the_run_goes_on_to_its_next_disruption_while_an_export_is_still_reading(world):
+    released = threading.Event()
+    finished = []
+
+    class Slow(Source):
+        def collect(self, record=None):
+            if not record.final and not self.records:
+                finished.append(released.wait(timeout=10))
+            return super().collect(record)
+
+    def inject(cluster, entry, seed):
+        world.fired.append((entry.id, seed, world.clock.t))
+        if world.clock.t > 6 * HOUR:
+            released.set()
+
+    world.ports.source = Slow(world.ports.source.evidence)
+    world.ports.injectors = dict.fromkeys(world.ports.injectors, inject)
+    outcome = go(world, runner.MODES["run"])
+    table = tt.generate(5, runner.MODES["run"].length_s, False)
+    assert finished == [True]
+    assert [t for _, _, t in world.fired] == [
+        e.at_s for e in table.entries if e.scenario in world.ports.injectors
+    ]
+    assert outcome.exit_code == runner.COMPLETED
+
+
+def test_a_final_export_that_fails_aborts_every_criterion_with_its_reason(world):
+    class Down(Source):
+        def collect(self, record=None):
+            raise OSError("prometheus is unreachable")
+
+    world.ports.source = Down({})
+    outcome = go(world)
+    document = json.loads((world.folder.path / "soak-result.json").read_text())
+    assert outcome.exit_code == runner.ABORTED
+    assert set(export.verdicts(document).values()) == {"abort"}
+    assert document["abort"]["evidence"][0] == (
+        "C1: no evidence was collected: the final export failed: OSError: prometheus is unreachable"
+    )
+
+
+def test_a_temporal_retention_not_longer_than_the_export_interval_refuses_the_run(
+    world, monkeypatch
+):
+    windows = preflight.read_retention() | {"temporal": 6 * HOUR}
+    monkeypatch.setattr(preflight, "read_retention", lambda: windows)
+    outcome = go(world)
+    assert outcome.exit_code == runner.REFUSED
+    assert "not shorter than the 6 h retention of temporal" in outcome.refusal
+    assert world.log == [] and world.fired == []
 
 
 def test_a_slot_that_drifts_aborts_as_infrastructure_stops_the_load_and_skips_later_entries(
