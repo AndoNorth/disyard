@@ -1,4 +1,5 @@
-"""Keep the stack of a test that pytest-timeout kills under pytest-xdist.
+"""Shared by every test: the stack of a test that pytest-timeout kills under pytest-xdist, and
+the private runtime directory of a test that runs Tilt.
 
 The thread method dumps stacks to a worker stderr that xdist discards, then os._exit()s,
 so the controller only reports a crashed worker.
@@ -60,3 +61,15 @@ def pytest_handlecrashitem(crashitem, report, sched):
 def pytest_sessionfinish(session):
     if not hasattr(session.config, "workerinput"):
         shutil.rmtree(_dump_path(os.getpid(), "").parent, ignore_errors=True)
+
+
+@pytest.fixture(scope="session")
+def private_tilt_runtime_dir(tmp_path_factory):
+    # Every Tilt on the default port writes the kubeconfig it hands to local commands to one file
+    # under XDG_RUNTIME_DIR. A test's fixture kubeconfig written there would replace the one a
+    # running `tilt up` or `tilt ci` gave its local resources, and the running Tilt's kubeconfig
+    # there would point the test's local commands at the live cluster, so a test's Tilt keeps a
+    # runtime directory of its own.
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("XDG_RUNTIME_DIR", str(tmp_path_factory.mktemp("xdg-runtime")))
+        yield

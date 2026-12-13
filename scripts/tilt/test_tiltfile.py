@@ -19,7 +19,10 @@ FIXTURES = ROOT / "scripts/tilt/fixtures"
 MODULES = ROOT / "deploy/tilt/fixtures/modules"
 PROFILES = yaml.safe_load((ROOT / "deploy/tilt/profiles.yaml").read_text())["profiles"]
 
-pytestmark = pytest.mark.skipif(shutil.which("tilt") is None, reason="tilt not on PATH")
+pytestmark = [
+    pytest.mark.skipif(shutil.which("tilt") is None, reason="tilt not on PATH"),
+    pytest.mark.usefixtures("private_tilt_runtime_dir"),
+]
 
 
 def tiltfile_result(profile="ci", kubeconfig="kubeconfig-dsy.yaml", modules=MODULES, obs="off"):
@@ -71,6 +74,12 @@ def fake(path, body):
     path.chmod(0o755)
 
 
+def path_without_tilt():
+    return os.pathsep.join(
+        d for d in os.environ["PATH"].split(os.pathsep) if shutil.which("tilt", path=d) is None
+    )
+
+
 def state_dir(tmp_path, record):
     state = tmp_path / "state"
     state.mkdir()
@@ -95,7 +104,10 @@ def test_run_enables_the_obs_group_for_ci_only_with_the_recorded_switch_on(
         [ROOT / "scripts/tilt/run.sh", "ci"],
         env={
             **os.environ,
-            "PATH": f"{tmp_path}:{os.environ['PATH']}",
+            # run.sh neither waits on the live cluster's lock nor finds a real tilt, so no run of
+            # this test, even one that outlives its fake, can start `tilt ci` on the live cluster.
+            "PATH": f"{tmp_path}:{path_without_tilt()}",
+            "DSY_CLUSTER_LOCK_HELD": "1",
             "KUBECONFIG": str(FIXTURES / "kubeconfig-dsy.yaml"),
             "DSY_STATE_DIR": str(state_dir(tmp_path, record)),
             "DSY_OBS": caller,
