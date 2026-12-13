@@ -219,9 +219,10 @@ The rule names its own threshold, and this page never restates it beyond what an
 
 ### DsyTemporalWorkerUnhealthy
 
-- Means: no worker polls a Temporal task queue (the `task_queue` label), so tasks on it wait.
-  The worker exports its metrics but has no poller.
-- Confirm: the queue shows no pollers (`temporal task-queue describe`, or the task queue page of a workflow in the Temporal UI), and `kubectl --context kind-dsy -n dsy-control get deploy`.
+- Means: no worker polls a Temporal task queue (the `task_queue` label) although one of its slots is free, so tasks on it wait.
+  A worker polls only while it has a free slot, so a pool whose every slot is busy has no poller and does not raise this alert, however long its tasks run.
+  A busy pool is [DsyPoolSaturated](#dsypoolsaturated) instead.
+- Confirm: the queue shows no pollers (`temporal task-queue describe`, or the task queue page of a workflow in the Temporal UI), `temporal_worker_task_slots_available` for the queue is above 0, and `kubectl --context kind-dsy -n dsy-control get deploy`.
 - Check first: the log of the owning service (`workflow-worker-<build id>` for `dsy-workflow` and its control queue, `<pool>-worker` in `dsy-workers` for a pool queue), and Temporal's own pods.
   A worker Deployment scaled to zero removes its queue's series instead of setting it to 0, so the alert does not fire for it: read `kubectl --context kind-dsy -n dsy-workers get deploy` and the `placement-pools` panel "Workers available by pool".
   When the Temporal frontend is down, the alert fires for Temporal's own queues (`default_worker_tq` and `temporal_sys_*`) and not for the queues of the platform.

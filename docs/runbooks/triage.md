@@ -30,7 +30,7 @@ The job's status does not change, or the job never ends.
    `admitted` or `running` means it has a workflow, so open it in the Temporal UI at `http://127.0.0.1:18233/namespaces/dsy/workflows/job-<job id>`.
 2. In the Temporal UI, a task that was scheduled and never started is waiting for a worker: open the `fleet` dashboard, panel "Task attempts by pool /s", and the `placement-pools` dashboard, whose panel "Workers available by pool" reads 0 for a pool whose worker is gone.
    No alert fires for a pool with no worker, so read that panel or `kubectl --context kind-dsy -n dsy-workers get deploy` first.
-   Run `max by (taskqueue) (approximate_backlog_age_seconds{task_type="Activity"})`: a growing value is [DsyPoolBacklogAgeHigh](alerts.md#dsypoolbacklogagehigh), and no pollers on the queue is [DsyTemporalWorkerUnhealthy](alerts.md#dsytemporalworkerunhealthy).
+   Run `max by (taskqueue) (approximate_backlog_age_seconds{task_type="Activity"})`: a growing value is [DsyPoolBacklogAgeHigh](alerts.md#dsypoolbacklogagehigh), and no pollers on a queue with a free slot is [DsyTemporalWorkerUnhealthy](alerts.md#dsytemporalworkerunhealthy).
 3. A task that started and keeps failing shows in the `workers` dashboard, panel "Attempts by pool and exit class".
    Compile failures are [DsyCompileFailuresHigh](alerts.md#dsycompilefailureshigh), aggregate failures [DsyAggregateFailuresHigh](alerts.md#dsyaggregatefailureshigh), and memory kills [DsyWorkerOOM](alerts.md#dsyworkeroom).
 4. A status of `paused` is [DsyJobPausedNeedsAttention](alerts.md#dsyjobpausedneedsattention), and a pause or cancel that does not take effect is [DsyControlOutboxOld](alerts.md#dsycontroloutboxold).

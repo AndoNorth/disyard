@@ -57,12 +57,22 @@ tests:
       - eval_time: 9m
         alertname: DsyHistoryLengthHigh
         exp_alerts: []
+  # Pod a is busy with its only slot and pod b has a free slot but no poller, so the queue pages although
+  # a is busy.
   - interval: 1m
-    name: temporal worker unhealthy fires with no poller and stays silent with one
+    name: temporal worker unhealthy fires for a free slot with no poller and stays silent with a poller
     input_series:
-      - series: 'temporal_num_pollers{task_queue="dsy-simulate",poller_type="activity_task"}'
+      - series: 'temporal_num_pollers{task_queue="dsy-simulate",poller_type="activity_task",pod="a"}'
         values: '0x10'
-      - series: 'temporal_num_pollers{task_queue="dsy-compile",poller_type="activity_task"}'
+      - series: 'temporal_worker_task_slots_available{task_queue="dsy-simulate",worker_type="ActivityWorker",pod="a"}'
+        values: '0x10'
+      - series: 'temporal_num_pollers{task_queue="dsy-simulate",poller_type="activity_task",pod="b"}'
+        values: '0x10'
+      - series: 'temporal_worker_task_slots_available{task_queue="dsy-simulate",worker_type="ActivityWorker",pod="b"}'
+        values: '1x10'
+      - series: 'temporal_num_pollers{task_queue="dsy-compile",poller_type="activity_task",pod="c"}'
+        values: '1x10'
+      - series: 'temporal_worker_task_slots_available{task_queue="dsy-compile",worker_type="ActivityWorker",pod="c"}'
         values: '1x10'
     alert_rule_test:
       - eval_time: 4m
@@ -75,8 +85,30 @@ tests:
             exp_annotations:
               runbook_url: >-
                 https://github.com/AndoNorth/disyard/blob/main/docs/runbooks/alerts.md#dsytemporalworkerunhealthy
-              summary: No worker polls Temporal task queue dsy-simulate.
-              description: The worker exports its metrics but has no poller, and tasks on the queue wait.
+              summary: No worker polls Temporal task queue dsy-simulate while a slot is free.
+              description: >-
+                The worker has a free slot but no poller, and tasks on the queue wait. A worker polls only for a
+                free slot, so a queue whose every slot is busy has no poller and does not raise this.
+  # Read from a soak shakedown on 2026-12-13: two 30-minute paced jobs held both simulate slots, and each
+  # pod read 0 pollers and 0 free slots for 29 minutes while Ready, with no restart, ending both tasks ok.
+  - interval: 1m
+    name: temporal worker unhealthy stays silent while every slot of the queue is busy
+    input_series:
+      - series: 'temporal_num_pollers{task_queue="dsy-simulate",poller_type="activity_task",pod="a"}'
+        values: '1 0x28 1'
+      - series: 'temporal_worker_task_slots_available{task_queue="dsy-simulate",worker_type="ActivityWorker",pod="a"}'
+        values: '1 0x28 1'
+      - series: 'temporal_num_pollers{task_queue="dsy-simulate",poller_type="activity_task",pod="b"}'
+        values: '1 0x28 1'
+      - series: 'temporal_worker_task_slots_available{task_queue="dsy-simulate",worker_type="ActivityWorker",pod="b"}'
+        values: '1 0x28 1'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: DsyTemporalWorkerUnhealthy
+        exp_alerts: []
+      - eval_time: 29m
+        alertname: DsyTemporalWorkerUnhealthy
+        exp_alerts: []
   - interval: 1m
     name: old build id fires once the build is over 7 days old beside a newer one
     input_series:
