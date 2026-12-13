@@ -102,22 +102,24 @@ def node_loss() -> None:
             return
         # A node holds one worker pod, so with two replicas the lost node's pod has no room on the
         # other node until the lost one returns. The scenario runs with one replica, the shape
-        # where the pod can move, and puts the count back.
+        # where the pod can move, and puts the count back whatever happens.
         replicas = deployment(surfaces)["spec"]["replicas"]
-        if replicas != 1:
-            surfaces.cluster.scale(SIMULATE_DEPLOYMENT, 1)
-            surfaces.cluster.wait_for(settled(surfaces, nodes, 1), RESTART_S)
-            out.see(f"simulate-worker scaled from {replicas} replicas to 1 for the run")
-        job = surfaces.submit(HOLD_S)
-        seen = surfaces.cluster.wait_for(running(surfaces, job), schedule_to_start_s())
-        first_number, first_pod = surfaces.running_pod(job)
-        pod = old_pod(surfaces, first_pod)
-        lost = pod.node or ""
-        other = next(n for n in nodes if n != lost)
-        out.see(f"{seen.detail}, pod {pod.name} uid {pod.uid} on {lost}; nodes {nodes}")
-        injected = time.monotonic()
-        surfaces.cluster.node_stop(lost)
+        stopped: str | None = None
         try:
+            if replicas != 1:
+                surfaces.cluster.scale(SIMULATE_DEPLOYMENT, 1)
+                surfaces.cluster.wait_for(settled(surfaces, nodes, 1), RESTART_S)
+                out.see(f"simulate-worker scaled from {replicas} replicas to 1 for the run")
+            job = surfaces.submit(HOLD_S)
+            seen = surfaces.cluster.wait_for(running(surfaces, job), schedule_to_start_s())
+            first_number, first_pod = surfaces.running_pod(job)
+            pod = old_pod(surfaces, first_pod)
+            lost = pod.node or ""
+            other = next(n for n in nodes if n != lost)
+            out.see(f"{seen.detail}, pod {pod.name} uid {pod.uid} on {lost}; nodes {nodes}")
+            injected = time.monotonic()
+            surfaces.cluster.node_stop(lost)
+            stopped = lost
             out.see(f"stopped node {lost}")
             try:
                 moved = surfaces.cluster.wait_for(
@@ -139,14 +141,17 @@ def node_loss() -> None:
                 f"first attempt {first.identity if first else first_number} ended "
                 f"{first.ended if first else 'missing'}",
             )
+        except DeadlineExceeded as late:
+            out.failed.append(f"the scenario could not reach its injection point: {late}")
         finally:
-            surfaces.cluster.node_start(lost)
             try:
-                surfaces.cluster.wait_for(settled(surfaces, nodes, 1), RESTART_S)
+                if stopped:
+                    surfaces.cluster.node_start(stopped)
+                    surfaces.cluster.wait_for(settled(surfaces, nodes, 1), RESTART_S)
                 if replicas != 1:
                     surfaces.cluster.scale(SIMULATE_DEPLOYMENT, replicas)
                 back = surfaces.cluster.wait_for(settled(surfaces, nodes, replicas), RESTART_S)
-                out.see(f"cleanup: node {lost} started again, replicas {replicas}: {back.detail}")
+                out.see(f"cleanup: node {stopped} started, replicas {replicas}: {back.detail}")
             except DeadlineExceeded as late:
                 out.failed.append(f"cleanup: the cluster was not put back: {late}")
     # `settle` also answers outputs_per_attempt, which this entry leaves to the scenarios that
