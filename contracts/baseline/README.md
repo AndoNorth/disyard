@@ -1,7 +1,7 @@
 # Baseline contract
 
 Owner epic: #16 (system characterization and soak tests).
-Version: 2, in [VERSION](VERSION).
+Version: 3, in [VERSION](VERSION).
 The [Consumers](#consumers) section names who reads each part.
 
 A baseline here is a measured report of the platform on one preset and one host class: the numbers, the settings they were measured under, and whether the platform stayed correct while they were taken.
@@ -78,7 +78,7 @@ The criteria code reads each bound from this table and does not repeat it.
 | C2 | jobs with a second completion plus tasks with a second committed attempt | max | 0 | count | event rows |
 | C3 | digests that differ on the host recompute of `verify=1` | max | 0 | count | the host recompute |
 | C4 | dead-letter messages that were not injected | max | 0 | count | broker dead-letter counts less the poison entries of the timetable |
-| C5 | late maximum memory over the mid-run median, worst long-lived component, with no `OOMKilled` and a flat `memory.events` `max` | max | 1.2 | ratio | cAdvisor, kube-state-metrics and the sampled `memory.events` |
+| C5 | late maximum working set over the mid-run median, worst long-lived component, with no `OOMKilled` | max | 1.2 | ratio | cAdvisor `container_memory_working_set_bytes`, and `OOMKilled` from kube-state-metrics and the monitor's pod reads |
 | C6 | restarts and pod UID changes that the timetable does not explain | max | 0 | count | kube-state-metrics and the timetable |
 | C7 | samples with live jobs above the global, tenant or class cap, paused jobs not counted | max | 0 | count | `dsy_admission_live_jobs`, `dsy_admission_cap_jobs`, `dsy_admission_paused_jobs` |
 | C8 | backlog age at the end of the run and in the max-load window | max | 1800 | seconds | `approximate_backlog_age_seconds`, `dsy_admission_wait_seconds`, `dsy_placement_place_seconds`; the bound is `schedule_to_start_s` of `contracts/temporal/pools.yaml` |
@@ -89,6 +89,10 @@ The criteria code reads each bound from this table and does not repeat it.
 | C13 | checkpoint loss over the checkpoint interval, worst disrupted long job, which also finishes with the right digest | max | 1.0 | ratio | the checkpoint events and the status of each job |
 | C14 | resume delay of the deliberate pause over its bound, with the slot released and the caps held | max | 1.0 | ratio | the live gauge, the ledger and the status |
 | C15 | builds of one compile key over the compile slots, with no cached wasm failing its hash check | max | 1.0 | ratio | the compile claims, the header's slot count and the hash checks |
+
+C5 judges memory pressure by working-set growth and OOM kills only.
+The `memory.events` `max` counter is sampled and kept in the run's evidence, but it does not fail C5: it rises each time a cgroup reaches its limit and reclaims, which a database or an object store does continuously once its page cache fills the limit.
+The working set counts anonymous memory and leaves out the inactive page cache, so a leak still shows in the ratio, and a component starved of memory shows in the throughput of C12 and the backlog age of C8.
 
 ## Timetable
 

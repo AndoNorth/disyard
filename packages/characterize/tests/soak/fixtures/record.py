@@ -6,6 +6,8 @@ function of the kernel that the `verify=1` recompute calls. C4 to C8 read series
 cluster (the broker, cAdvisor, kube-state-metrics, the cgroup, the admission and placement
 histograms); until the exporter of the runner records a cluster run, those are written here in the
 shape of the Prometheus HTTP API and marked `shaped` in their `provenance`.
+`c05_pass_store_reclaim` is the C5 slice of a shakedown's final export, copied from its run folder,
+so it is not written here.
 """
 
 import json
@@ -249,13 +251,6 @@ def record_c5() -> None:
     }
     components = {"temporal": flat, "admission": flat}
     write("c05_pass", SHAPED, {"run": RUN, "components": components})
-    # Temporal stays inside the growth bound and is never killed, but its cgroup counts limit hits.
-    rising = {**flat, "memory_events_max": sample([0, 0, 0, 1, 1, 2, 3, 3, 4])}
-    write(
-        "c05_fail_events_max",
-        SHAPED,
-        {"run": RUN, "components": {**components, "temporal": rising}},
-    )
     leaking = {
         **flat,
         "memory_bytes": sample(

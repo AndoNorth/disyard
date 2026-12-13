@@ -20,8 +20,6 @@ from dsy_characterize.soak.criteria.c01_c08 import (
     c6,
     c7,
     c8,
-    events_max_rises,
-    growth_ratio,
     oom_killed,
 )
 
@@ -145,23 +143,27 @@ def test_the_poison_entries_are_the_catalogue_entries_that_dead_letter():
     assert c01_c08.POISONING == dead_lettering
 
 
-def test_c5_passes_flat_memory_with_no_kill_and_a_flat_memory_events_max():
+def test_c5_passes_flat_memory_with_no_kill():
     result = c5(fixture("c05_pass"))
     assert (result.verdict, result.bound) == ("pass", readme_bound("C5"))
     assert result.value <= readme_bound("C5")
 
 
-def test_c5_fails_a_rising_memory_events_max_that_an_oom_only_reading_passes():
-    evidence = fixture("c05_fail_events_max")
-    assert not any(c["oom_killed"] for c in evidence["components"].values())
+def test_c5_passes_stores_whose_memory_events_max_rose_at_their_limit_with_no_kill():
+    """Intent: a shakedown whose Postgres and object store kept reaching their memory limit as their
+    page cache filled it passes C5, since their `max` rose but nothing was OOM killed and no
+    working set grew past the bound."""
+    evidence = fixture("c05_pass_store_reclaim")
+    rose = {
+        name: (parts["memory_events_max"][0][1], parts["memory_events_max"][-1][1])
+        for name, parts in evidence["components"].items()
+        if parts["memory_events_max"][-1][1] > parts["memory_events_max"][0][1]
+    }
+    assert rose == {"temporaldb": (23731, 27562), "objectstore": (6610, 8220)}
     assert oom_killed(evidence) == []
-    assert growth_ratio(evidence)[0] <= readme_bound("C5")
-    series = evidence["components"]["temporal"]["memory_events_max"]
-    assert series[-1][1] > series[0][1]
     result = c5(evidence)
-    assert result.verdict == "fail"
-    assert "memory.events max rises temporal" in result.detail
-    assert events_max_rises(evidence) == ["temporal"]
+    assert result.verdict == "pass"
+    assert result.value <= readme_bound("C5")
 
 
 def test_c5_fails_a_late_maximum_over_the_bound_of_the_mid_run_median():
