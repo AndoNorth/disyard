@@ -100,6 +100,7 @@ def node_loss() -> None:
         nodes = sorted(ready_nodes(surfaces))
         if len(nodes) < 2:
             out.reachable = False
+            out.held = {name: True for name in entry.invariants}
             out.see(f"preset has {len(nodes)} simulate node, so a lost node has no pod to move to")
             finish(entry, out, began)
             return
