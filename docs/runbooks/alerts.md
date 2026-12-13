@@ -166,7 +166,7 @@ The rule names its own threshold, and this page never restates it beyond what an
 - Confirm: `increase(dsy_broker_publish_total{outcome="unroutable"}[10m])` is above 0, and the `dispatch` log shows the routing key.
 - Check first: the queues the broker holds, `kubectl --context kind-dsy -n dsy-infra exec rabbitmq-0 -- rabbitmqctl list_queues name type policy messages`, against the tenants and classes of [contracts/tenancy/](../../contracts/tenancy/README.md).
   The broker imports its topology at boot and never deletes, so a tenant added to a profile needs a pod roll.
-- Resolve: render and apply the topology for the profile (the `rabbitmq` module does this on a Tilt run, `scripts/tilt/run.sh ci`), and delete `rabbitmq-0` if it never became ready.
+- Resolve: render and apply the topology for the profile (the `rabbitmq` module does this on a Tilt run, `scripts/tilt/run.sh` with the cluster's preset), and delete `rabbitmq-0` if it never became ready.
   The accepted jobs that did not publish are retried by the reconciler, see [DsyReconcilerBacklogOld](#dsyreconcilerbacklogold).
 
 ### DsyIntakeWaitHigh
