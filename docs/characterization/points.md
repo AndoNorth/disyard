@@ -4,14 +4,14 @@ What each point measures, how, and where it falls short. A point runs with `just
 
 ## throughput
 
-Level 0 and level 1 jobs offered at a ladder of rates, with the simulate pool scaled to 2 slots to show the second pod fits, then measured at 1 slot. At an earlier 410Mi slot the second pod's compile of the component under load exceeded the slot and the pod was killed, so 2 slots are recorded as a `not_run` row, not loaded; loading it at the current 640Mi slot is not measured.
+Level 0 and level 1 jobs offered at a ladder of rates, with the simulate pool scaled to 2 slots and then to 1, each loaded and measured, and the pool put back at 1 slot. Two slots were first shown Ready at rest only, after the second pod of an earlier 410Mi slot was killed for memory; the 640Mi slot is loaded.
 The first line of a run shows the pods Ready after the scale to 2 and the facts that decide whether a second pod fits a simulate node (the requests, any affinity, the node selector and the reason of a pod that stays Pending); the same facts are kept in `slot_fit.json` of the run folder.
 A slot count whose pods do not come up Ready within ten minutes is recorded as a `not_run` row and its steps are skipped; a replica count that differs at the end of the run raises `slots_drifted`.
 
 - Presets: `characterize-throughput-level0.yaml` and `characterize-throughput-level1.yaml`, one `points` entry per offered rate, seed 16.
 - The saturation point is the first offered rate at which the achieved rate rose by less than 5 percent over the rate below it. The achieved rate is the jobs ended divided by the time from the first acceptance to the last end, read from the ledger. Where no step flattened, the highest rate is reported and the measurement's query says so.
 - `burst-2k` drained 2,000 level 0 jobs in 2,235 s on `ci`, 1.12 s per job on one simulate slot; the report's `.detail.md` prints that figure beside the measured seconds per job at saturation. The two ran on different presets, so the comparison is informative only.
-- Per step, backlog age (`approximate_backlog_age_seconds`), CPU and memory of the simulate and compile pods (cAdvisor) over the step's window.
+- Per step, backlog age (`approximate_backlog_age_seconds`) and CPU and memory (cAdvisor) over the step's window of the simulate, compile and aggregate pods, of every container of the cluster (`cluster_pods`) and of the root cgroup of every node (`cluster_nodes`), which adds the kernel, kubelet and container runtime. CPU is a 2 minute rate.
 - A step's rate holds for about a minute at level 0 and about four minutes at level 1, so a rate that takes longer to drain is read from the whole drain.
 
 ## latency

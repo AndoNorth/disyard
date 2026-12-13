@@ -36,14 +36,9 @@ WARM_RATE = 4.0
 WARM_TRIES = 5
 PRESETS = Path(__file__).resolve().parents[4] / "loadgen/src/dsy_loadgen/presets"
 SLOT_COUNTS = (2, 1)
-# A second pod is shown Ready but not loaded: at the 410Mi slot of an earlier soak node its
-# compile of the component under load exceeded the slot, and the killed pod was not restarted.
-# Loading it at the 640Mi slot of the current node has not been measured.
-MEASURED_SLOTS = (1,)
-UNLOADED = (
-    "Ready at rest, not loaded: the second pod was killed for memory at an earlier 410Mi slot, "
-    "and loading it at the current 640Mi slot is not measured"
-)
+# A slot count that is not in MEASURED_SLOTS is shown Ready and not loaded, as a `not_run` row.
+MEASURED_SLOTS = (2, 1)
+UNLOADED = "Ready at rest, not loaded"
 LEVELS = ("characterize-throughput-level0", "characterize-throughput-level1")
 LATENCY = "characterize-latency"
 FIT_FILE = "slot_fit.json"
@@ -67,6 +62,8 @@ def range_series(key: str) -> list[Series]:
     def pool(name: str) -> str:
         return f'pod=~"{name}-worker-.*",container!=""'
 
+    # The CPU rate window is 2m: a 1m window holds fewer than two cAdvisor samples at times, and
+    # `rate` then answers nothing, which dropped the aggregate pod from a reading.
     series = [
         Series(
             f"{key}_backlog_age_s",
@@ -74,12 +71,12 @@ def range_series(key: str) -> list[Series]:
             'max(approximate_backlog_age_seconds{task_type="Activity",taskqueue=~"simulate.*"})',
         )
     ]
-    for name in ("simulate", "compile"):
+    for name in ("simulate", "compile", "aggregate"):
         series.append(
             Series(
                 f"{key}_{name}_cpu_cores",
                 "cores",
-                f"sum(rate(container_cpu_usage_seconds_total{{{pool(name)}}}[1m]))",
+                f"sum(rate(container_cpu_usage_seconds_total{{{pool(name)}}}[2m]))",
             )
         )
         series.append(
@@ -87,6 +84,26 @@ def range_series(key: str) -> list[Series]:
                 f"{key}_{name}_memory_mib",
                 "MiB",
                 f"sum(container_memory_working_set_bytes{{{pool(name)}}})/1048576",
+            )
+        )
+    # Every container of the cluster, then the root cgroup of every node, which adds what the
+    # containers do not carry: the kernel, kubelet and the container runtime.
+    for name, selector in (
+        ("cluster_pods", 'container!=""'),
+        ("cluster_nodes", 'id="/"'),
+    ):
+        series.append(
+            Series(
+                f"{key}_{name}_cpu_cores",
+                "cores",
+                f"sum(rate(container_cpu_usage_seconds_total{{{selector}}}[2m]))",
+            )
+        )
+        series.append(
+            Series(
+                f"{key}_{name}_memory_mib",
+                "MiB",
+                f"sum(container_memory_working_set_bytes{{{selector}}})/1048576",
             )
         )
     return series
