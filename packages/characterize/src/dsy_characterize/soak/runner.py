@@ -20,11 +20,12 @@ import time
 from collections.abc import Callable, Iterator, Mapping
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Protocol
 
+import yaml
 from dsy_faults.cluster import Cluster
 from dsy_faults.scenario import Entry
 from dsy_loadgen.control import Controller
@@ -128,9 +129,14 @@ class Outcome:
     notes: list[str] = field(default_factory=list)
 
 
-def header_for(mode: Mode, git_sha: str, host_class: str, day: date) -> export.Header:
+def header_for(
+    mode: Mode, git_sha: str, host_class: str, day: date, attempt: int = 1
+) -> export.Header:
+    """`attempt` numbers a later run of the same mode, commit and day, whose folder and ledgers
+    must not collide with the earlier run's."""
+    suffix = "" if attempt == 1 else f"-{attempt}"
     return export.Header(
-        run_id=f"{day.isoformat()}-{PRESET}-{git_sha[:8]}-{mode.name}",
+        run_id=f"{day.isoformat()}-{PRESET}-{git_sha[:8]}-{mode.name}{suffix}",
         day=day,
         git_sha=git_sha,
         preset=PRESET,
@@ -313,6 +319,8 @@ def run_soak(
     except export.ExportError as error:
         return Outcome(REFUSED, refusal=str(error))
     header = header_for(mode, git_sha, host_class(pre.host), day or datetime.now(UTC).date())
+    # The folder's name is the run id, so a numbered later run keeps the ledgers it was given.
+    header = replace(header, run_id=folder.path.name)
     tt = timetable.generate(seed, mode.length_s, mode.rehearsal, entries=ports.entries)
     folder.write_json("timetable.json", tt.as_document())
 
@@ -492,6 +500,48 @@ def read_replicas(runner=subprocess.run) -> dict[str, int]:
         for item in json.loads(done.stdout)["items"]
         if item["metadata"].get("labels", {}).get(WORKER_LABEL, "").endswith("-worker")
     }
+
+
+def preset_replicas(preset: str = PRESET) -> dict[str, int]:
+    """The replica count each pool Deployment has when the preset is rolled out: one pod per node
+    of the pool, as `deploy/workers/pool.star` renders it."""
+    nodes = yaml.safe_load((ROOT / f"deploy/presets/{preset}.yaml").read_text())["nodes"]
+    pools = {"compile", "simulate", "aggregate"}
+    counts: dict[str, int] = {}
+    for node in nodes:
+        if node["role"] in pools:
+            counts[f"{node['role']}-worker"] = (
+                counts.get(f"{node['role']}-worker", 0) + node["count"]
+            )
+    return counts
+
+
+READY_DEADLINE_S = 300
+
+
+def restore_replicas(runner=subprocess.run, preset: str = PRESET) -> list[str]:
+    """Scales each pool Deployment back to the preset's count and waits for its pods to be Ready,
+    returning what it changed. The characterization sweeps end with a pool at one pod, so a soak
+    that followed one would run its long jobs on a single slot and starve the rest of the load."""
+    have = read_replicas(runner)
+    changed = []
+    for name, want in preset_replicas(preset).items():
+        if have.get(name) == want:
+            continue
+        for command in (
+            ["scale", f"deployment/{name}", f"--replicas={want}"],
+            ["rollout", "status", f"deployment/{name}", f"--timeout={READY_DEADLINE_S}s"],
+        ):
+            done = runner(
+                ["kubectl", "--context", KUBE_CONTEXT, "-n", "dsy-workers", *command],
+                capture_output=True,
+                text=True,
+                timeout=READY_DEADLINE_S + 30,
+            )
+            if done.returncode != 0:
+                raise SoakAbort([f"{name} could not be scaled to {want}: {done.stderr.strip()}"])
+        changed.append(f"{name} {have.get(name)} -> {want}")
+    return changed
 
 
 class ScratchBucket:
@@ -695,7 +745,6 @@ def live_readers(expiry: ScratchBucket | None = None) -> Iterator[export.Readers
     import asyncio
 
     from dsy_faults.alerts import forwarded
-    from dsy_loadgen.commands.reconcile import STORE_ENDPOINT
     from dsy_loadgen.ledger import state_dir
     from dsy_loadgen.verify import store_reader
     from dsy_obs.query import prom
@@ -728,6 +777,18 @@ def live_readers(expiry: ScratchBucket | None = None) -> Iterator[export.Readers
                 ).removeprefix("http://"),
             )
 
+        def store() -> Callable[[str], bytes]:
+            # The cluster publishes no host port for the object store, so the reader goes through
+            # a forward of its own and not the loadgen's default address.
+            return once(
+                "store",
+                lambda: store_reader(
+                    stack.enter_context(
+                        forwarded(KUBE_CONTEXT, "dsy-infra", "svc/objectstore", 8333)
+                    )
+                ),
+            )
+
         reads = Reads(f"http://{dispatch_endpoint()}", f"http://{CONTROL_ENDPOINT}")
         yield export.Readers(
             series=lambda expr, start, end, step: live_fetch(prometheus())(expr, start, end, step),
@@ -736,7 +797,7 @@ def live_readers(expiry: ScratchBucket | None = None) -> Iterator[export.Readers
             reconcile=lambda run_id, root: reconcile_copy(run_id, root, CONTROL_ENDPOINT),
             ledgers=state_dir(),
             job=reads.job,
-            read_object=lambda uri: once("store", lambda: store_reader(STORE_ENDPOINT))(uri),
+            read_object=lambda uri: store()(uri),
             workflows=lambda query: asyncio.run(_workflows(temporal(), query)),
             history=lambda job_id: asyncio.run(_history(temporal(), job_id)),
             pods=read_pods,
@@ -749,6 +810,8 @@ def live_ports(
 ) -> Ports:
     from dsy_faults.kube import KubeCluster
 
+    for change in restore_replicas():
+        print(f"scaled {change}")
     cluster = KubeCluster()
     jobs = long_job_id = None
     expiry = scratch_bucket()
@@ -901,10 +964,17 @@ def main(argv: list[str] | None = None) -> int:
             return REFUSED
     sha = git_sha()
     day = datetime.now(UTC).date()
-    folder = RunFolder(data_dir(), header_for(mode, sha, host, day).run_id).create()
+    attempt = 1
+    while (data_dir() / header_for(mode, sha, host, day, attempt).run_id).exists():
+        attempt += 1
+    folder = RunFolder(data_dir(), header_for(mode, sha, host, day, attempt).run_id).create()
     current_pointer().write_text(f"{folder.path}\n")
     with ExitStack() as stack:
-        ports = live_ports(folder, stack, mode, resume)
+        try:
+            ports = live_ports(folder, stack, mode, resume)
+        except SoakAbort as stop:
+            print(f"refused: {'; '.join(stop.evidence)}", file=sys.stderr)
+            return REFUSED
         outcome = run_soak(mode, ports, folder, args.seed, sha, day)
     if outcome.refusal:
         print(f"refused: {outcome.refusal}", file=sys.stderr)

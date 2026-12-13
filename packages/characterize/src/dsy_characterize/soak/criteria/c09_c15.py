@@ -185,7 +185,9 @@ def c12(evidence: dict) -> Outcome:
         "early": _rate(growth, early["start_s"], early["end_s"]) * 3600,
         "late": _rate(growth, end - evidence["late_window_s"], end) * 3600,
     }
-    ratio = round(late_rate / early_rate, 4)
+    # No completion in the early window leaves nothing to hold the last day against, which is a
+    # failed criterion and not a division: the load never reached steady state.
+    ratio = round(late_rate / early_rate, 4) if early_rate > 0 else 0.0
     detail = [
         f"early {early_rate * 3600:.1f} jobs per hour, late {late_rate * 3600:.1f} jobs per hour",
         f"database growth early {drift['early']:.0f} B per hour, "
@@ -196,7 +198,7 @@ def c12(evidence: dict) -> Outcome:
         ratio,
         "the completion counter of the ledger and the database size series",
         detail,
-        failed=ratio < bound("C12"),
+        failed=early_rate <= 0 or ratio < bound("C12"),
     )
 
 
