@@ -729,4 +729,4 @@ Follow-ups found:
 
 Closure addenda, one dated line each, added after close when a `revisit` child issue is filed against this epic:
 
-- 2026-12-11: [#1064](https://github.com/AndoNorth/disyard/issues/1064): each pool Deployment's replica count follows the preset's node count for the pool, so `soak` runs two simulate and two compile pods and `ci` one each.
+- 2026-12-11: [#1064](https://github.com/AndoNorth/disyard/issues/1064): each pool Deployment's replica count follows the preset's node count for the pool, so `soak`, which has two simulate nodes and one compile and one aggregate node, runs two simulate pods and one of each other pool, and `ci` one each. The first wording of this line said two compile pods; the preset never gave the compile pool a second node, and the render test of the `soak` pool counts pins one.
