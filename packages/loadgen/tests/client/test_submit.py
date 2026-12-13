@@ -2,6 +2,7 @@
 error-line path and the resume of a run."""
 
 import hashlib
+import json
 import os
 import signal
 import subprocess
@@ -440,3 +441,46 @@ def test_a_client_killed_after_40k_answers_is_resumed_to_100k_without_a_second_j
     outcomes = Counter(e.outcome for e in resumed)
     assert outcomes == {"duplicate": committed, "accepted": BIG - committed}
     assert committed >= 40_000
+
+
+STEADY = (
+    "schema: urn:dsy:schema:load:1.0\nname: steady\nseed: 5\n"
+    "tenants: [{name: acme, shape: echo}]\nshapes: [{name: echo}]\n"
+    "arrival: {kind: steady, rate_per_s: 6, entries_per_call: 3, process: fixed,"
+    " calls_in_flight: 2}\n"
+    "jobs: 3000\n"
+)
+
+
+def test_a_run_stopped_by_sigterm_leaves_no_call_unknown_or_duplicated(state, tmp_path):
+    """The soak and the platform row end a load that is still sending with SIGTERM, then reconcile
+    its ledger, where a call the stop cut counts as unknown and its batch as duplicated."""
+    path = tmp_path / "steady.yaml"
+    path.write_text(STEADY)
+    with FakeApi(latency_s=0.3) as api:
+        child = subprocess.Popen(
+            [sys.executable, "-m", "dsy_loadgen", "run", str(path), "--run-id", "stop",
+             "--endpoint", api.dispatch_endpoint],
+            env=child_env(state), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        )  # fmt: skip
+        try:
+            ledger = RunDir("stop").ledger
+            deadline = time.monotonic() + 60
+            while not (ledger.exists() and ledger.read_bytes().count(b'"kind":"request"') >= 10):
+                assert time.monotonic() < deadline and child.poll() is None, "10 calls never went"
+                time.sleep(0.02)
+            child.send_signal(signal.SIGTERM)
+            # The 1,000 calls of the scenario take 167 s, so a run that kept sending fails here.
+            output, _ = child.communicate(timeout=10)
+        finally:
+            child.kill()
+        reconciled = main(["reconcile", "stop", "--control-endpoint", api.control_endpoint])
+    counts = json.loads((RunDir("stop").path / "reconcile.json").read_text())["counts"]
+    assert (counts["unknown"], counts["duplicated"], reconciled) == (0, 0, 0), counts
+    lines = lines_of("stop")
+    answered = {c.call_id for c in of_kind(lines, "call") if c.outcome == "answered"}
+    assert answered == {r.call_id for r in of_kind(lines, "request")}
+    assert (child.returncode, output.strip()) == (
+        0,
+        f"run stop: {len(answered)} calls sent, stopped by SIGTERM",
+    )

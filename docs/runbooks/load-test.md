@@ -74,6 +74,7 @@ nix develop -c just load-test reconcile demo --wait --verify 1.0
 ```
 
 `run` prints `run <id>: <n> calls sent` and exits 0 when every call was answered.
+A run stopped by SIGTERM sends no new call, waits until each call it sent is answered and written to the ledger, adds a `note` line, prints `run <id>: <n> calls sent, stopped by SIGTERM` and exits the same way; `--resume` then sends the scheduled calls it had not sent.
 `reconcile --wait` polls until no entry is `in_progress`, then prints one line for each class and exits 0 when the run is clean.
 
 `max-load` keeps sending for as long as the cluster takes to drain 4,000 one-minute jobs, which is about 69 hours of simulate work, so end it as in [Stop a run](#stop-a-run).
@@ -142,7 +143,9 @@ nix develop -c just load-test reconcile demo --wait
 The group of a preset is its tenant's name, `acme` here, and a batch key is `<scenario>-<run id>-<call index>`, such as `smoke-demo-0`.
 `--job` takes one job id, and `--sample 0.1 --seed 7` a share of the accepted jobs.
 `control` prints `applied`, `requested`, `noop` and `refused` counts, and a refusal of one job never stops the rest.
-A `run` that is still sending keeps sending, so stop it with `Ctrl-C` first and then `reconcile --wait --recover`, which resolves the call that was cut.
+A `run` that is still sending keeps sending, so stop it first.
+`kill <pid>` sends it SIGTERM, which leaves every call it sent answered in the ledger.
+`Ctrl-C` cuts the call that is open, and `reconcile --wait --recover` then resolves it.
 
 ## The client's own ceiling
 

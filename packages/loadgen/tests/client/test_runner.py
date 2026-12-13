@@ -12,7 +12,7 @@ from dsy_loadgen.arrival import Backlog, HoldDepthController, PlannedCall, plan,
 from dsy_loadgen.http import HttpError, request, stream
 from dsy_loadgen.ledger import LedgerWriter, Reading
 from dsy_loadgen.models import RequestLine
-from dsy_loadgen.runner import run_hold_depth, run_open_loop
+from dsy_loadgen.runner import Stop, run_hold_depth, run_open_loop
 from dsy_loadgen.summary import summarize, table
 from dsy_loadgen.testing import FakeApi
 
@@ -141,6 +141,39 @@ def test_a_failing_send_stops_the_run_and_raises_its_error():
     assert len(sent) < 6
 
 
+class Stopping(Sender):
+    """Sets the stop as its first call starts, the way SIGTERM lands while a call is open."""
+
+    def __init__(self, api: FakeApi, ledger, stop: Stop):
+        super().__init__(api, ledger)
+        self.stop = stop
+
+    def __call__(self, call: PlannedCall, planned_at: int, sent_at: int) -> None:
+        self.stop.set()
+        super().__call__(call, planned_at, sent_at)
+
+
+def ends_within(seconds: float, target, *args, **kwargs) -> bool:
+    runner = threading.Thread(target=target, args=args, kwargs=kwargs, daemon=True)
+    runner.start()
+    runner.join(seconds)
+    return not runner.is_alive()
+
+
+def test_a_stop_ends_the_wait_for_the_next_call_once_the_open_call_is_answered(ledger):
+    """The soak stops soak-flood in the 3 hours between two of its calls."""
+    calls = [
+        PlannedCall(0, "acme", "acme", 0, 3, 0, 0),
+        PlannedCall(1, "acme", "acme", 3_600_000_000, 3, 3, 0),
+    ]
+    stop = Stop()
+    with FakeApi(latency_s=0.2) as api:
+        send = Stopping(api, ledger, stop)
+        assert ends_within(5, run_open_loop, calls, send, calls_in_flight=1, stop=stop)
+        assert api.calls["submit"] == 1
+    assert list(send.answers) == [0] and send.answers[0][-1].get("summary")
+
+
 def test_a_burst_goes_out_at_once():
     calls = plan(scenario(jobs=300_000))
     starts = []
@@ -264,6 +297,18 @@ def test_a_hold_depth_run_records_the_starting_depth_and_sends_every_job(tmp_pat
     )
     assert sum(sizes) == 130
     assert max(sizes) <= K + HEADROOM
+
+
+def test_a_stop_ends_hold_depth_once_its_open_call_is_answered(ledger):
+    """The soak stops soak-maxload-short, which holds the depth until the soak ends."""
+    stop = Stop()
+    with FakeApi(latency_s=0.2) as api:
+        send = Stopping(api, ledger, stop)
+        assert ends_within(5, run_hold_depth, held(api), send, ledger=ledger, run_id=RUN, stop=stop)
+        assert api.calls["submit"] == 1
+    [answers] = send.answers.values()
+    assert sum(a.get("outcome") == "accepted" for a in answers) == K + HEADROOM
+    assert answers[-1].get("summary")
 
 
 def test_a_hold_depth_run_refuses_a_backlog_before_sending(ledger):

@@ -22,6 +22,7 @@ from .models import IDS_INLINE_MAX, ControlCounts, ControlLine, NoteLine, Scenar
 from .observe import observe_batch
 from .ports import Clock, Observer
 from .reconcile import Reads, SystemClock
+from .runner import Stop, sleep_until_stopped
 
 # A scheduled action reaches only jobs that have not started to end.
 SCHEDULED_STATES = frozenset({"accepted", "running"})
@@ -377,7 +378,7 @@ class Scheduler:
         self.fired: list[tuple[float, float]] = []
         self._paused: list[Job] = []
 
-    def run(self, start: float, stop: threading.Event | None = None) -> None:
+    def run(self, start: float, stop: Stop | None = None) -> None:
         """Waits for each control in the order of its offset and fires it, leaving out the
         controls the ledger already holds a `control` line for. `start` is the run clock's time
         at the start of the run, and a set `stop` ends the run before the next control."""
@@ -392,7 +393,7 @@ class Scheduler:
                 continue
             wait = start + control.at_s - self.clock.now()
             if wait > 0:
-                self.clock.sleep(wait)
+                sleep_until_stopped(self.clock, wait, stop)
             if stop is not None and stop.is_set():
                 return
             self.fired.append((control.at_s, self.clock.now() - start))
@@ -440,11 +441,11 @@ class Scheduler:
 class Running:
     """A scheduler on its own thread, for a run that sends calls while the controls fire.
 
-    `finish` waits for the last control and raises what ended the thread, and `stop` ends it
-    before its next control."""
+    `finish` waits for the last control and raises what ended the thread, and a set `stop`, the
+    run's own when it passes one, ends it before its next control."""
 
-    def __init__(self, scheduler: Scheduler, start: float):
-        self.stop = threading.Event()
+    def __init__(self, scheduler: Scheduler, start: float, stop: Stop | None = None):
+        self.stop = stop or Stop()
         self.error: Exception | None = None
         self._thread = threading.Thread(
             target=self._run, args=(scheduler, start), daemon=True, name="scheduled-controls"
