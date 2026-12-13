@@ -83,6 +83,16 @@ def test_the_throughput_report_passes_the_baseline_check_with_three_repeats(tmp_
     assert header.load.hash == header.scenario.hash
 
 
+def test_the_throughput_detail_gives_the_peak_of_each_part_per_slot_count(tmp_path):
+    # The fake Prometheus answers every series with 1 then 2, so each part peaks at 2.
+    _, text, _, _ = publish_point(
+        tmp_path, "throughput", sweep_throughput_quiet, measure_throughput
+    )
+    assert "## Where CPU and memory go" in text
+    assert "| 2 | 1 | aggregate pod | 1.500 | 2.000 | 2 |" in text
+    assert "| 1 | 0 | every node's root cgroup | 1.500 | 2.000 | 2 |" in text
+
+
 def test_the_latency_report_passes_the_baseline_check_and_says_what_is_not_a_series(tmp_path):
     _, text, code, _ = publish_point(tmp_path, "latency", sweep_latency, measure_latency)
     assert code == 0
