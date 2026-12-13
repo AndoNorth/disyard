@@ -64,6 +64,17 @@ The same minute reads each long-lived component in the `dsy-` namespaces: whethe
 An OOM kill is marked on Grafana as `limit: <component> oom_killed` and noted in the result.
 A component is named by its `app.kubernetes.io/name` label, with its `app.kubernetes.io/component` label when it has one, such as `temporal-history`.
 
+### After an abort
+
+An abort stops the load tools, so no job is submitted afterwards, but it cancels none of the jobs already submitted. The run of the live check, with the Docker daemon paused for 2 minutes, left about 1000 open jobs. A later run's preflight refuses an open job, so cancel each load's jobs before anything else runs on the cluster:
+
+```sh
+nix develop -c just load-test control <run folder name>-<preset> cancel --sample 1.0 --seed 1
+```
+
+Repeat it for each `dsy-load` preset of the run; each preset's ledger is named after the run folder, with the preset's name after it.
+A run also needs a green smoke no older than 24 h, which `scripts/characterize-preflight.sh --record-smoke` records.
+
 ## Where the output is
 
 A folder under `$DSY_CHARACTERIZE_DATA` (default `~/.local/share/disyard/characterize`) named by the run id (a later run of the same mode, commit and day gets `-2`, `-3` after it) holds `timetable.json`, `disruptions.json`, `pause-plan.json` and `pause.json` (full runs), `exports/`, `evidence.json` and `manifest.json` of the final export, `soak-result.json` and `soak-result.md` (from [the template](../characterization/templates/soak-results.md)).

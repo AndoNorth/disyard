@@ -83,6 +83,10 @@ class Prometheus:
         self.queries.append(expr)
         for name, value in self.values.items():
             if name in expr:
+                if isinstance(value, dict):
+                    # A counter read at instants: the value of the `@` time the query names. One
+                    # sample is enough, and a counter with no sample before the span is zero.
+                    value = next((v for t, v in value.items() if f"@ {t:.0f}" in expr), 0)
                 return [{"metric": {}, "value": [0, str(value)]}]
         return []
 
@@ -173,11 +177,25 @@ def test_a_resume_the_api_did_not_take_is_named_by_its_answer(tmp_path, counts, 
 
 
 def test_no_job_is_ahead_when_the_class_admitted_none_in_the_span(tmp_path):
-    prometheus = Prometheus(dsy_admission_admitted_total=0)
+    prometheus = Prometheus(dsy_admission_admitted_total={EPOCH + 100: 3, EPOCH + 400: 3})
     jobs = adapter(tmp_path, {}, prometheus)
     assert jobs.admitted_ahead("long", 100, 400) == []
-    assert "[300s]" in prometheus.queries[0]
-    assert f"@ {EPOCH + 400:.0f}" in prometheus.queries[0]
+    ends = [EPOCH + 400, EPOCH + 100]
+    assert all(f"@ {t:.0f}" in q for q, t in zip(prometheus.queries, ends, strict=True))
+
+
+def test_admissions_are_the_counter_at_the_end_less_the_counter_at_the_start(tmp_path):
+    """A resume lasts seconds, so the span holds fewer samples than increase() needs; the live
+    D.2 run read no series from it."""
+    counter = {EPOCH + 100: 4, EPOCH + 400: 5}
+    jobs = adapter(
+        tmp_path,
+        {LONG_ID: status("paused", created=0)},
+        Prometheus(dsy_admission_admitted_total=counter),
+    )
+    assert jobs.admitted_ahead("long", 100, 400) == [
+        "1 job(s) of class long, not named by a ledger"
+    ]
 
 
 def test_a_later_submitted_job_admitted_in_the_span_is_named_and_an_older_or_queued_one_is_not(
@@ -188,10 +206,10 @@ def test_a_later_submitted_job_admitted_in_the_span_is_named_and_an_older_or_que
         LATER_ID: status("running", created=50, updated=250),
         OTHER_ID: status("accepted", created=60, updated=60),
     }
-    jobs = adapter(tmp_path, reads, Prometheus(dsy_admission_admitted_total=1))
+    jobs = adapter(tmp_path, reads, Prometheus(dsy_admission_admitted_total={EPOCH + 400: 1}))
     assert jobs.admitted_ahead("long", 100, 400) == [LATER_ID]
     older = {**reads, LATER_ID: status("running", created=-50, updated=250)}
-    jobs = adapter(tmp_path, older, Prometheus(dsy_admission_admitted_total=1))
+    jobs = adapter(tmp_path, older, Prometheus(dsy_admission_admitted_total={EPOCH + 400: 1}))
     assert jobs.admitted_ahead("long", 100, 400) == [
         "1 job(s) of class long, not named by a ledger"
     ]
@@ -199,7 +217,7 @@ def test_a_later_submitted_job_admitted_in_the_span_is_named_and_an_older_or_que
 
 def test_an_admission_the_ledgers_cannot_name_still_counts_against_the_pause(tmp_path):
     reads = {LONG_ID: status("paused", created=0)}
-    jobs = adapter(tmp_path, reads, Prometheus(dsy_admission_admitted_total=2))
+    jobs = adapter(tmp_path, reads, Prometheus(dsy_admission_admitted_total={EPOCH + 400: 2}))
     assert jobs.admitted_ahead("long", 100, 400) == [
         "2 job(s) of class long, not named by a ledger"
     ]

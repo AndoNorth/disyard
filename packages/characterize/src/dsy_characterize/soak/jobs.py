@@ -147,13 +147,17 @@ class ControlJobs:
         The admission counter says how many were admitted; the ledgers and the control API name
         them. A count with no job to name it is returned as its own entry, so it still fails C14.
         """
-        span = max(1, round(until_s - since_s))
-        admitted = round(
-            self._gauge(
-                f'sum(increase({ADMITTED}{{job_class="{job_class}"}}[{span}s] '
-                f"@ {self.epoch + until_s:.0f}))"
+
+        # Two instants, not increase() over the span: the span is seconds long, often holds fewer
+        # than the two samples increase() needs, and then answers no series. A class that was
+        # never admitted has no series either, which counts as zero.
+        def total(at_s: float) -> float:
+            expr = (
+                f'sum({ADMITTED}{{job_class="{job_class}"}} @ {self.epoch + at_s:.0f}) or vector(0)'
             )
-        )
+            return self._gauge(expr)
+
+        admitted = round(total(until_s) - total(since_s))
         if admitted <= 0:
             return []
         paused = self._status(self.job.job_id)
