@@ -22,12 +22,16 @@ groups:
       - alert: DsyTemporalWorkerUnhealthy
         expr: |
           sum by (task_queue) (temporal_num_pollers{poller_type=~"workflow_task|activity_task"}) == 0
+          and on (task_queue)
+          sum by (task_queue) (temporal_worker_task_slots_available{worker_type=~"WorkflowWorker|ActivityWorker"}) > 0
         for: 5m
         labels:
           severity: critical
         annotations:
-          summary: No worker polls Temporal task queue {{ $labels.task_queue }}.
-          description: The worker exports its metrics but has no poller, and tasks on the queue wait.
+          summary: No worker polls Temporal task queue {{ $labels.task_queue }} while a slot is free.
+          description: >-
+            The worker has a free slot but no poller, and tasks on the queue wait. A worker polls only for a
+            free slot, so a queue whose every slot is busy has no poller and does not raise this.
           runbook_url: https://github.com/AndoNorth/disyard/blob/main/docs/runbooks/alerts.md#dsytemporalworkerunhealthy
       - alert: DsyOldBuildIdLingering
         expr: |
