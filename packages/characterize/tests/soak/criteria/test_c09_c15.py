@@ -181,6 +181,16 @@ def test_c12_fails_the_last_day_at_88_percent_of_the_early_rate():
     assert (result.verdict, result.value, result.bound) == ("fail", 0.88, 0.9)
 
 
+def test_c12_fails_a_run_that_completed_nothing_in_the_early_window_instead_of_dividing_by_zero():
+    """A shakedown on one simulate slot completed two jobs in its first 85 s and then none."""
+    evidence = fixture("c12_pass")
+    start = evidence["early_window"]["start_s"]
+    evidence["completed"] = [[t, 2.0 if t >= start else 0.0] for t, _ in evidence["completed"]]
+    result = c12(evidence)
+    assert (result.verdict, result.value) == ("fail", 0.0)
+    assert result.detail[0].startswith("early 0.0 jobs per hour")
+
+
 def test_c12_still_fails_88_percent_that_database_growth_explains_and_reports_the_growth():
     plain, explained = c12(fixture("c12_fail_88")), c12(fixture("c12_fail_88_drift"))
     assert (explained.verdict, explained.value) == ("fail", 0.88)

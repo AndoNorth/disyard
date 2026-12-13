@@ -15,6 +15,7 @@ import sys
 import threading
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from dsy_characterize.harness import limit as limit_detector
@@ -746,3 +747,64 @@ def test_export_recomputes_c14_from_the_pause_record_of_the_folder(world, record
     assert runner.recompute(world.folder.path) == runner.COMPLETED
     document = json.loads((world.folder.path / "soak-result.json").read_text())
     assert export.verdicts(document)["C14"] == "pass"
+
+
+def kubectl_with(replicas: dict[str, int]):
+    """A kubectl that serves the worker Deployments at `replicas` and records every other call."""
+    calls: list[list[str]] = []
+
+    def run(command, **_):
+        if "get" in command:
+            items = [
+                {
+                    "metadata": {"name": name, "labels": {runner.WORKER_LABEL: name}},
+                    "spec": {"replicas": count},
+                }
+                for name, count in replicas.items()
+            ]
+            return SimpleNamespace(returncode=0, stdout=json.dumps({"items": items}), stderr="")
+        calls.append(command[command.index("-n") + 2 :])
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    return run, calls
+
+
+def test_the_soak_preset_gives_the_simulate_pool_two_pods_and_the_others_one():
+    assert runner.preset_replicas("soak") == {
+        "compile-worker": 1,
+        "simulate-worker": 2,
+        "aggregate-worker": 1,
+    }
+
+
+def test_a_pool_left_at_one_pod_by_a_characterization_sweep_is_scaled_back_before_the_run():
+    run, calls = kubectl_with({"compile-worker": 1, "simulate-worker": 1, "aggregate-worker": 1})
+    changed = runner.restore_replicas(run, "soak")
+    assert changed == ["simulate-worker 1 -> 2"]
+    assert [c[:3] for c in calls] == [
+        ["scale", "deployment/simulate-worker", "--replicas=2"],
+        ["rollout", "status", "deployment/simulate-worker"],
+    ]
+
+
+def test_pools_already_at_the_preset_counts_are_left_alone():
+    run, calls = kubectl_with({"compile-worker": 1, "simulate-worker": 2, "aggregate-worker": 1})
+    assert runner.restore_replicas(run, "soak") == []
+    assert calls == []
+
+
+def test_a_second_run_of_the_same_mode_commit_and_day_is_numbered_not_collided():
+    first = runner.header_for(COMPRESSED, "a" * 40, "wsl-8c-23g", date(2026, 12, 12)).run_id
+    second = runner.header_for(COMPRESSED, "a" * 40, "wsl-8c-23g", date(2026, 12, 12), 2).run_id
+    assert (first, second) == (
+        f"2026-12-12-soak-aaaaaaaa-{COMPRESSED.name}",
+        f"2026-12-12-soak-aaaaaaaa-{COMPRESSED.name}-2",
+    )
+
+
+def test_the_result_carries_the_run_id_of_its_folder(world):
+    go(world)
+    assert (
+        json.loads((world.folder.path / "soak-result.json").read_text())["header"]["run_id"]
+        == "run-1"
+    )
