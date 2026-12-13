@@ -32,7 +32,8 @@ def test_a_run_at_the_two_slot_rate_ends_at_the_window_with_the_rest_cancelled()
     assert raw["cancelled"] == 100
     assert raw["reconcile"]["counts"]["stopped_expected"] == 100
     # The load stops before the cancel, so the cancel is the last word on the jobs it left.
-    assert cluster.events[:1] == ["load started"] and "load stopped" in cluster.events
+    assert cluster.events.index("load stopped") < cluster.events.index("finished")
+    assert cluster.events[0] == "load started"
     assert cluster.finished == [True]
 
 
@@ -84,13 +85,6 @@ def test_a_cluster_with_no_simulate_slot_is_refused():
     cluster.slots["simulate-worker"] = 0
     with pytest.raises(row.Refused, match="no simulate slot"):
         run(cluster)
-
-
-def test_the_export_runs_every_six_hours_and_once_at_the_end():
-    cluster = Cluster()
-    run(cluster)
-    assert [round(r.upto_s) for r in cluster.source.records] == [6 * 3600, 12 * 3600, 16 * 3600]
-    assert [r.final for r in cluster.source.records] == [False, False, True]
 
 
 def test_a_reading_that_fails_is_a_note_and_the_run_goes_on():
@@ -154,6 +148,47 @@ def test_the_two_slot_rate_is_read_from_the_newest_committed_throughput_report()
     assert rate == next(m["p50"] for m in committed if m["name"] == "s2_l0_saturation_jobs_per_s")
 
 
+def test_the_newest_of_two_throughput_reports_gives_the_rate(tmp_path):
+    for name, p50 in (
+        ("2026-12-10-soak-throughput-aaaa1111", 0.2),
+        ("2026-12-13-soak-throughput-bbbb2222", 0.3),
+    ):
+        report = {"measurements": [{"name": "s2_l0_saturation_jobs_per_s", "p50": p50}]}
+        (tmp_path / f"{name}.json").write_text(json.dumps(report))
+    assert row.two_slot_rate(tmp_path) == (0.3, "2026-12-13-soak-throughput-bbbb2222.json")
+
+
 def test_a_folder_with_no_throughput_report_has_no_two_slot_rate(tmp_path):
     with pytest.raises(FileNotFoundError):
         row.two_slot_rate(tmp_path)
+
+
+def test_the_readings_are_kept_in_the_run_folder_before_the_finish_runs(tmp_path):
+    cluster = Cluster()
+    ports = cluster.ports()
+
+    def finish_fails(clean):
+        raise OSError("the cancel's batch read failed")
+
+    ports.finish = finish_fails
+    with pytest.raises(OSError, match="batch read failed"):
+        row.run_platform(ports, tmp_path / "run", GIT)
+    kept = json.loads((tmp_path / "run" / row.READINGS).read_text())
+    assert kept["window"]["elapsed_s"] == row.WINDOW_S and kept["samples"]
+
+
+def test_an_error_in_the_loop_is_an_abort_and_the_finish_still_runs():
+    cluster = Cluster()
+    ports = cluster.ports()
+    ports.abort_requested = lambda: cluster.t >= 3600 and 1 / 0
+    raw = row.run_platform(ports, Path("run-folder"), GIT)
+    assert raw["window"]["ended_by"] == "abort"
+    assert raw["abort"] == ["ZeroDivisionError: division by zero"]
+    assert cluster.finished == [False] and "load stopped" in cluster.events
+
+
+def test_a_store_whose_size_cannot_be_read_is_a_note_and_the_others_are_kept():
+    cluster = Cluster()
+    raw = run(cluster)
+    assert set(raw["stores_mib"]) == {"appdb", "objectstore"}
+    assert any(n.startswith("temporaldb size at 0 s: KeyError") for n in raw["notes"])

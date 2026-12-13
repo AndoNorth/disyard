@@ -260,7 +260,7 @@ Every T2 acceptance line is run on a cluster the worker started, under the clust
 
 N.2 ([#1050](https://github.com/AndoNorth/disyard/issues/1050)) is one run on preset `soak` with observability on and no preset switch: a saturating level 0 scenario through the dispatch API, held at 100 jobs in flight, on the slots the preset sets, for 16 hours or 100,000 jobs, whichever ends first. At the end the run cancels what is left and the reconcile counts it `stopped_expected`.
 It takes the cluster lock for the whole 16 h and announces the run to the other tasks that need the cluster before it takes it.
-It reuses the soak runner's lock, preflight, slot check, component monitor and 6-hourly export, and adds no loop of its own.
+It takes the lock through `characterize.sh`, restores the pools to the preset's slots as the soak runner does, and reuses the soak runner's preflight, slot check, component monitor and readers; it runs none of the soak's criteria export, because the 16 hours sit inside Temporal's 24 hour retention, and its own loop only reads the figures the report needs.
 The report records the jobs completed, the jobs per second, the peak memory and disk of each long-lived component, each store's growth per 10,000 jobs projected to 100,000 (marked estimate), `first_limit` or none, the slot counts, the flags, and the throughput of the last quarter beside the first with the host load of each quarter; its reconcile shows no lost, duplicated or unknown job.
 The jobs completed are compared with 16 h times the two-slot saturation rate of the throughput report, and the report explains a difference over 25 percent.
 A run that ends as an infrastructure abort is recorded as such and is no row.

@@ -72,8 +72,7 @@ def run(ctx: Context) -> Any:
             host_load=load_sample,
             memory_by_pod=_memory_by_pod,
             ended=_ended_since,
-            store_sizes=_store_sizes,
-            source=export.LiveSource(folder.path, runner.live_readers),
+            store_size=_store_size,
             finish=lambda wait: _finish(run_id, wait),
             annotate=cluster.annotate,
             abort_requested=lambda: (folder.path / "abort.requested").exists(),
@@ -88,10 +87,10 @@ def _memory_by_pod() -> dict[str, float]:
     from dsy_faults.alerts import forwarded
     from dsy_obs.query import prom
 
-    expr = (
-        'sum by (pod) (container_memory_working_set_bytes{namespace=~"dsy-.*",'
-        'namespace!="dsy-node-reader",container!=""})'
-    )
+    from ..soak import export
+
+    # The platform of the soak export, so an observability pod is never the row's peak.
+    expr = f'sum by (pod) (container_memory_working_set_bytes{{{export.PLATFORM},container!=""}})'
     with forwarded(CONTEXT, "dsy-obs", "svc/prometheus", 9090) as address:
         return {r["metric"]["pod"]: float(r["value"][1]) / 1048576 for r in prom(address, expr)}
 
@@ -105,25 +104,32 @@ def _ended_since(wall_s: float) -> int:
     )
 
 
-def _store_sizes() -> dict[str, float]:
+def _store_size(pod: str) -> float:
     import json
 
-    from .platform_row import STORES
+    got = subprocess.run(
+        ["kubectl", "--context", CONTEXT, "-n", "dsy-infra", "get", "pod", pod, "-o", "json"],
+        capture_output=True, text=True, timeout=60, check=True,
+    )  # fmt: skip
+    container, path = store_mount(json.loads(got.stdout))
+    du = subprocess.run(
+        ["kubectl", "--context", CONTEXT, "-n", "dsy-infra", "exec", pod, "-c", container,
+         "--", "du", "-sk", path],
+        capture_output=True, text=True, timeout=600, check=True,
+    )  # fmt: skip
+    return parse_du_kib(du.stdout)
 
-    sizes = {}
-    for store, pod in STORES.items():
-        got = subprocess.run(
-            ["kubectl", "--context", CONTEXT, "-n", "dsy-infra", "get", "pod", pod, "-o", "json"],
-            capture_output=True, text=True, timeout=60, check=True,
-        )  # fmt: skip
-        container, path = store_mount(json.loads(got.stdout))
-        du = subprocess.run(
-            ["kubectl", "--context", CONTEXT, "-n", "dsy-infra", "exec", pod, "-c", container,
-             "--", "du", "-sk", path],
-            capture_output=True, text=True, timeout=600, check=True,
-        )  # fmt: skip
-        sizes[store] = parse_du_kib(du.stdout)
-    return sizes
+
+def reconcile_command(run_id: str, endpoint: str, wait: bool) -> list[str]:
+    """`--recover` resolves the call a SIGTERM caught between the load's once-a-second writes of its
+    ledger, which would otherwise read as unknown jobs and duplicated ones."""
+    from ..soak.jobs import CONTROL_ENDPOINT
+
+    return [
+        sys.executable, "-m", "dsy_loadgen", "reconcile", run_id, "--times",
+        "--endpoint", endpoint, "--control-endpoint", CONTROL_ENDPOINT, "--recover",
+        *(["--wait"] if wait else []),
+    ]  # fmt: skip
 
 
 def _finish(run_id: str, wait: bool):
@@ -154,12 +160,8 @@ def _finish(run_id: str, wait: bool):
         outcome = Scheduler(scenario, executor).fire(
             Control(at_s=0, action="cancel", selector=Selector())
         )
-    command = [
-        sys.executable, "-m", "dsy_loadgen", "reconcile", run_id, "--times",
-        "--endpoint", dispatch_endpoint(), "--control-endpoint", CONTROL_ENDPOINT,
-    ]  # fmt: skip
     done = subprocess.run(
-        [*command, *(["--wait"] if wait else [])],
+        reconcile_command(run_id, dispatch_endpoint(), wait),
         capture_output=True, text=True, timeout=RECONCILE_WAIT_S, check=False,
     )  # fmt: skip
     if done.returncode not in (0, 1):

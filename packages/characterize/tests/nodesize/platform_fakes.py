@@ -5,21 +5,11 @@ from dsy_characterize.harness import limit as limit_detector
 from dsy_characterize.harness import preflight
 from dsy_characterize.model import Host
 from dsy_characterize.nodesize.platform_row import Finish, Ports
-from dsy_characterize.soak import export
 
 HOST = Host(cpu_model="test cpu", cores=8, ram_mib=24034, kernel="6.6", wsl=True)
 # The two-slot level 0 saturation of docs/characterization/2026-12-13-soak-throughput-d5465aa7.json.
 RATE = 0.2742513
 SLOTS = {"compile-worker": 1, "simulate-worker": 2, "aggregate-worker": 1}
-
-
-class Source:
-    def __init__(self):
-        self.records = []
-
-    def collect(self, record=None):
-        self.records.append(record)
-        return export.Collection({}, {})
 
 
 class Cluster:
@@ -32,7 +22,6 @@ class Cluster:
         self.abort_at: tuple[float, list[str]] | None = None
         self.load_exits_at: float | None = None
         self.events: list[str] = []
-        self.source = Source()
         self.finished: list[bool] = []
 
     def sleep(self, seconds):
@@ -65,6 +54,7 @@ class Cluster:
 
     def finish(self, clean: bool) -> Finish:
         self.finished.append(clean)
+        self.events.append("finished")
         done = int(self.t * self.rate)
         flight = 100
         return Finish(
@@ -87,6 +77,9 @@ class Cluster:
             terminal_at=[1_000.0 + (i + 1) / self.rate for i in range(done)],
         )
 
+    def store_size(self, pod):
+        return {"appdb-0": 900.0 + self.t * 0.01, "objectstore-0": 40.0}[pod]
+
     def ports(self) -> Ports:
         return Ports(
             preflight=self.preflight,
@@ -99,8 +92,7 @@ class Cluster:
                 "appdb-0": 300.0,
             },
             ended=lambda since: int(self.t * self.rate),
-            store_sizes=lambda: {"appdb": 900.0 + self.t * 0.01, "objectstore": 40.0},
-            source=self.source,
+            store_size=self.store_size,
             finish=self.finish,
             annotate=self.events.append,
             now=lambda: self.t,

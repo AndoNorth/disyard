@@ -112,3 +112,14 @@ def test_the_detail_puts_the_last_quarter_beside_the_first_and_marks_the_project
     assert "(estimate)" in detail and "MiB at 100,000 jobs" in detail
     assert f"{gap['expected']:,.0f} jobs [estimate]" in detail
     assert "stopped_expected" in detail
+
+
+def test_the_detail_names_the_classes_that_fail_a_row_and_titles_an_explanation_by_the_gap(
+    tmp_path,
+):
+    summary = leave(tmp_path, Cluster())
+    built, raw, gap = report.build(summary, tmp_path, "a quiet host")
+    detail = report.render_detail(built, raw, gap)
+    assert "lost 0, duplicated 0, unknown 0 (any of these above zero fails the row)" in detail
+    assert "each of them zero" not in detail
+    assert "Note on the gap: a quiet host" in detail and "Why the gap is over" not in detail

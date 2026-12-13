@@ -2,10 +2,11 @@
 preset's own slots, for 16 hours or 100,000 jobs, whichever ends first.
 
 `run_platform` is the loop and touches the world only through `Ports`, as the soak runner does, and
-reuses the soak runner's preflight, slot check, component monitor and 6-hourly export. Nothing here
-changes the cluster's preset or its slot counts: a count that moves ends the run as an
-infrastructure abort. What the run read is kept as `raw`, from which `measure` and the report are
-made again after the cluster is gone.
+reuses the soak runner's preflight, slot check and component monitor. The 16 hours sit inside
+Temporal's 24 hour retention and nothing here reads the soak's criteria export, so the row runs
+none. Nothing here changes the cluster's preset or its slot counts: a count that moves ends the
+run as an infrastructure abort. What the run read is kept as `raw`, from which `measure` and the
+report are made again after the cluster is gone.
 """
 
 import json
@@ -14,10 +15,10 @@ import re
 import statistics
 import time
 from collections.abc import Callable, Mapping, Sequence
-from concurrent.futures import Future, ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any
 
 from ..harness import limit as limit_detector
 from ..harness import preflight
@@ -25,6 +26,7 @@ from ..model import Measurement
 from ..report.collect import describe
 from ..soak import export
 from ..soak.abort import SoakAbort, check_slots
+from ..soak.runner import Load
 
 POINT = "nodesize-platform"
 PRESET = "soak"
@@ -37,6 +39,8 @@ TICK_S = 60
 ENDED_EVERY_S = 300
 STORES_EVERY_S = 900
 QUARTERS = 4
+# What the loop read, kept in the run folder before the cancel and the reconcile run.
+READINGS = "readings.json"
 # A difference from the expected jobs beyond this share needs a stated reason in the report.
 GAP_EXPLAIN_PCT = 25.0
 PROJECTED_JOBS = 100_000
@@ -46,12 +50,6 @@ STORES = {
     "objectstore": "objectstore-0",
     "rabbitmq": "rabbitmq-0",
 }
-
-
-class Load(Protocol):
-    def stop(self) -> None: ...
-
-    def failed(self) -> str | None: ...
 
 
 @dataclass(frozen=True)
@@ -76,8 +74,8 @@ class Ports:
     memory_by_pod: Callable[[], dict[str, float]]
     # Jobs ended since the wall-clock second given.
     ended: Callable[[float], int]
-    store_sizes: Callable[[], dict[str, float]]
-    source: export.EvidenceSource
+    # MiB used on the volume of the store in the named pod.
+    store_size: Callable[[str], float]
     finish: Callable[[bool], Finish]
     annotate: Callable[[str], None]
     abort_requested: Callable[[], bool] = lambda: False
@@ -88,11 +86,6 @@ class Ports:
 
 class Refused(Exception):
     """The run did not start: the preflight failed or the slots are not what the row measures."""
-
-
-def workload(pod: str) -> str:
-    """The long-lived component a pod belongs to, from the pod's name."""
-    return export.workload(pod)
 
 
 def _slug(name: str) -> str:
@@ -195,9 +188,6 @@ class _Loop:
         self.series: dict[str, list[limit_detector.Sample]] = {}
         self.limit: limit_detector.Limit | None = None
         self.notes: list[str] = []
-        self.exports = export.schedule(WINDOW_S)[:-1]
-        self.exporter = ThreadPoolExecutor(max_workers=1, thread_name_prefix="platform-export")
-        self.exported: list[tuple[float, Future]] = []
 
     def elapsed(self) -> float:
         return self.ports.now() - self.began
@@ -232,7 +222,8 @@ class _Loop:
         by_pod = self.read("pod memory", self.ports.memory_by_pod, {})
         totals: dict[str, float] = {}
         for pod, mib in by_pod.items():
-            totals[workload(pod)] = totals.get(workload(pod), 0.0) + mib
+            name = export.workload(pod)
+            totals[name] = totals.get(name, 0.0) + mib
         for name, mib in totals.items():
             self.memory.setdefault(name, []).append(mib)
         if t - self.last_ended >= ENDED_EVERY_S:
@@ -242,17 +233,14 @@ class _Loop:
             )
         if t - self.last_stores >= STORES_EVERY_S:
             self.last_stores = t
-            for name, mib in self.read("store sizes", self.ports.store_sizes, {}).items():
-                self.stores.setdefault(name, []).append((self.ended, mib))
+            for name, pod in STORES.items():
+                mib = self.read(f"{name} size", partial(self.ports.store_size, pod), None)
+                if mib is not None:
+                    self.stores.setdefault(name, []).append((self.ended, mib))
         failure = load.failed()
         if failure and failure not in self.notes:
             self.notes.append(failure)
             raise SoakAbort([failure])
-        while self.exports and t >= self.exports[0]:
-            self.exports.pop(0)
-            record = self.record(final=False)
-            future = self.exporter.submit(self.ports.source.collect, record)
-            self.exported.append((record.upto_s, future))
 
     def read_available(self) -> float | None:
         try:
@@ -261,23 +249,6 @@ class _Loop:
             return read_available_mib()
         except (OSError, ValueError):
             return None
-
-    def record(self, final: bool) -> export.RunRecord:
-        from ..soak import timetable
-
-        upto = self.elapsed()
-        return export.RunRecord(
-            run_name=self.folder.name,
-            started=self.began_wall,
-            upto_s=upto,
-            length_s=WINDOW_S,
-            rehearsal=True,
-            git_sha=self.git_sha,
-            timetable=timetable.Timetable(WINDOW_S, True, None, ()).as_document(),
-            ledgers=[export.ledger_id(self.folder.name, LOAD_PRESET)],
-            notes=list(self.notes),
-            final=final,
-        )
 
 
 def run_platform(ports: Ports, folder: Path, git_sha: str) -> dict:
@@ -309,17 +280,15 @@ def run_platform(ports: Ports, folder: Path, git_sha: str) -> dict:
     except SoakAbort as stop:
         ended_by, abort = "abort", stop.evidence
         ports.annotate(f"nodesize-platform: abort, {'; '.join(abort)}")
+    except Exception as error:
+        # Hours of readings are worth keeping, and the cancel must still run on what the load left.
+        ended_by, abort = "abort", [f"{type(error).__name__}: {error}"]
+        ports.annotate(f"nodesize-platform: abort, {abort[0]}")
     finally:
         load.stop()
     elapsed = loop.elapsed()
     ports.annotate(f"nodesize-platform: end, {ended_by}")
-    loop.exporter.shutdown(wait=True)
-    for upto, future in loop.exported:
-        if (error := future.exception()) is not None:
-            loop.notes.append(f"export at {upto:g} s failed: {error}")
-    finish = ports.finish(ended_by != "abort")
-    loop.read("final export", lambda: ports.source.collect(loop.record(final=True)), None)
-    return {
+    raw = {
         "git_sha": git_sha,
         "window": {
             "start": loop.began_wall,
@@ -336,13 +305,20 @@ def run_platform(ports: Ports, folder: Path, git_sha: str) -> dict:
             if loop.limit
             else None
         ),
-        "cancelled": finish.cancelled,
-        "reconcile": finish.reconcile,
-        "terminal_at": finish.terminal_at,
         "samples": loop.samples,
         "memory_mib": loop.memory,
         "stores_mib": {name: [list(p) for p in pts] for name, pts in loop.stores.items()},
         "notes": loop.notes,
+    }
+    # The finish talks to the cluster and can fail, and these hours cannot be taken again.
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / READINGS).write_text(json.dumps(raw))
+    finish = ports.finish(ended_by != "abort")
+    return {
+        **raw,
+        "cancelled": finish.cancelled,
+        "reconcile": finish.reconcile,
+        "terminal_at": finish.terminal_at,
     }
 
 
@@ -441,22 +417,3 @@ def measure(raw: Mapping) -> list[Measurement]:
                 )
             )
     return out
-
-
-@dataclass
-class Account:
-    """What the report says of a run that the measurements do not: how it ended and how its jobs
-    fared."""
-
-    ended_by: str
-    completed: int
-    stopped_expected: int
-    non_clean: dict[str, int] = field(default_factory=dict)
-
-
-def account(raw: Mapping) -> Account:
-    counts = raw["reconcile"]["counts"]
-    bad = {
-        k: counts[k] for k in ("lost", "duplicated", "unknown", "unexpected", "stuck") if counts[k]
-    }
-    return Account(raw["window"]["ended_by"], counts["completed"], counts["stopped_expected"], bad)

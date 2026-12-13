@@ -17,6 +17,8 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
+import yaml
+
 from ..model import (
     Allocatable,
     Config,
@@ -161,7 +163,7 @@ def build(summary_dir: Path, data: Path, explanation: str | None) -> tuple[Repor
                 heartbeat_s=60,
                 checkpoint_interval_s=600,
             ),
-            scenario=ScenarioRef(hash=digest, seeds=[16050]),
+            scenario=ScenarioRef(hash=digest, seeds=[yaml.safe_load(scenario_bytes)["seed"]]),
             cache_state=pre["cache_state"] or "cold",
             quiet_check=QuietCheck(
                 passed=bool(pre["quiet_check"]["passed"]),
@@ -206,9 +208,9 @@ def render_detail(report: Report, raw: dict, gap: dict) -> str:
         "",
         f"- Completed: {counts['completed']:,} at {_by(ms, 'jobs_per_s').p50:.4f} jobs per second.",
         f"- Cancelled at the end and counted `stopped_expected`: {counts['stopped_expected']:,}.",
-        "- Reconcile classes that fail a row, each of them zero: "
-        f"lost {counts['lost']}, duplicated {counts['duplicated']}, unknown {counts['unknown']}, "
-        f"unexpected {counts['unexpected']}, stuck {counts['stuck']}.",
+        f"- Reconcile: lost {counts['lost']}, duplicated {counts['duplicated']}, unknown "
+        f"{counts['unknown']} (any of these above zero fails the row); unexpected "
+        f"{counts['unexpected']}, stuck {counts['stuck']}.",
         "",
         "## Against the two-slot rate",
         "",
@@ -218,7 +220,9 @@ def render_detail(report: Report, raw: dict, gap: dict) -> str:
         f"{gap['gap_pct']:+.1f}%.",
     ]
     if gap["explanation"]:
-        lines += ["", f"Why the gap is over {row.GAP_EXPLAIN_PCT:g}%: {gap['explanation']}"]
+        over = abs(gap["gap_pct"]) > row.GAP_EXPLAIN_PCT
+        title = f"Why the gap is over {row.GAP_EXPLAIN_PCT:g}%" if over else "Note on the gap"
+        lines += ["", f"{title}: {gap['explanation']}"]
     lines += [
         "",
         "## Quarters",

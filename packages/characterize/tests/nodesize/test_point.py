@@ -35,7 +35,13 @@ POD = {
             {"name": "identities", "secret": {"secretName": "s"}},
         ],
         "containers": [
-            {"name": "store", "volumeMounts": [{"name": "data", "mountPath": "/data"}]},
+            {
+                "name": "store",
+                "volumeMounts": [
+                    {"name": "identities", "mountPath": "/etc/identities"},
+                    {"name": "data", "mountPath": "/data"},
+                ],
+            },
             {"name": "admin", "volumeMounts": [{"name": "data", "mountPath": "/admin"}]},
         ],
     },
@@ -93,3 +99,35 @@ def test_a_refused_point_is_exit_4_with_its_reason(monkeypatch, tmp_path, capsys
     )
     assert code == runner.EXIT_REFUSED
     assert "refused: preflight failed: disk: no room" in capsys.readouterr().err
+
+
+def test_the_reconcile_recovers_the_call_the_stop_cut_off_and_waits_only_when_clean():
+    clean = point.reconcile_command("run-1", "dispatch:8080", wait=True)
+    assert "--recover" in clean and "--wait" in clean
+    assert clean[clean.index("--endpoint") + 1] == "dispatch:8080"
+    aborted = point.reconcile_command("run-1", "dispatch:8080", wait=False)
+    assert "--recover" in aborted and "--wait" not in aborted
+
+
+def test_pod_memory_is_asked_of_the_platform_namespaces_and_never_the_observability_stack(
+    monkeypatch,
+):
+    import contextlib
+
+    import dsy_faults.alerts
+    import dsy_obs.query
+
+    asked = []
+    monkeypatch.setattr(
+        dsy_faults.alerts, "forwarded", lambda *a: contextlib.nullcontext("127.0.0.1:9090")
+    )
+    monkeypatch.setattr(
+        dsy_obs.query,
+        "prom",
+        lambda address, expr: (
+            asked.append(expr) or [{"metric": {"pod": "tempo-0"}, "value": [0, "1048576"]}]
+        ),
+    )
+    assert point._memory_by_pod() == {"tempo-0": 1.0}
+    assert 'namespace=~"dsy-(control|infra|workers|node-reader)"' in asked[0]
+    assert "dsy-obs" not in asked[0]
