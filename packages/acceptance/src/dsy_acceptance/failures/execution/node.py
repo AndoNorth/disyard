@@ -6,6 +6,7 @@ A preset with fewer than two simulate nodes has no node for the pod to move to, 
 records `not_reachable` there and touches nothing.
 """
 
+import contextlib
 import json
 import time
 
@@ -20,6 +21,7 @@ from .worker import (
     HOLD_S,
     WAIT_FACTOR,
     Outcome,
+    ended,
     entry_of,
     finish,
     old_pod,
@@ -35,6 +37,7 @@ POOL_LABEL = "dsy.dev/pool=simulate"
 EVICTION_S = 300.0
 # A started node container needs its kubelet to post ready status again.
 RESTART_S = 300.0
+JOB_END_S = 1800.0
 
 
 def ready_nodes(surfaces: Surfaces) -> dict[str, bool]:
@@ -133,6 +136,10 @@ def node_loss() -> None:
                 out.see(f"replacement: {again.detail} after {out.recovery_s:.1f} s")
             except DeadlineExceeded as late:
                 out.failed.append(f"the pod did not move and run the task again: {late}")
+            # The job's aggregate task queues behind any work the pool still holds, which this
+            # scenario does not bound, so the wait for the job's end is its own and generous.
+            with contextlib.suppress(DeadlineExceeded):
+                surfaces.cluster.wait_for(ended(surfaces, job), JOB_END_S)
             settle(surfaces, entry, job, out)
             first = next((a for a in surfaces.attempts(job) if a.number == first_number), None)
             out.expect(
