@@ -1,6 +1,10 @@
 """Intent: the soak presets of lane S validate, name only tenants and classes of the soak profile of
 contracts/tenancy, and keep their calls within the tenant's quota (spec 24, S.1)."""
 
+import json
+import re
+from pathlib import Path
+
 import pytest
 import yaml
 from dsy_broker.tenancy import load as load_tenancy
@@ -70,10 +74,30 @@ def test_the_flood_call_reaches_the_quota_of_the_flood_tenant():
     assert soak.load("soak-flood").arrival.entries_per_call == tenancy.tenants["flood"].quota.value
 
 
-def test_the_steady_rate_is_half_of_the_measured_saturation_of_one_slot():
-    # 2,000 level 0 jobs drained in 2,235 s on one simulate slot (spec 24, section 1.2).
-    saturation = 2000 / 2235
-    assert soak.load("soak-steady").arrival.rate_per_s == pytest.approx(saturation / 2, abs=0.005)
+def saturation_of_the_baseline() -> float:
+    """Level 0 saturation of the throughput report that baselines.md accepts for `soak`."""
+    root = Path(__file__).resolve().parents[5] / "docs/characterization"
+    row = next(
+        r for r in (root / "baselines.md").read_text().splitlines() if r.startswith("| soak")
+    )
+    report = root / re.search(r"\(([^)]*throughput[^)]*)\.md\)", row).group(1)
+    measured = json.loads(report.with_suffix(".json").read_text())["measurements"]
+    return max(
+        m["p50"] for m in measured if re.fullmatch(r"s[12]_l0_saturation_jobs_per_s", m["name"])
+    )
+
+
+def test_the_steady_rate_is_half_of_the_measured_saturation_of_the_soak_preset():
+    saturation = saturation_of_the_baseline()
+    assert soak.load("soak-steady").arrival.rate_per_s == pytest.approx(saturation / 2, abs=0.002)
+
+
+def test_the_flood_and_the_steady_tenant_together_stay_below_the_measured_saturation():
+    # An average above the drain rate would grow the backlog for the whole run.
+    flood = soak.load("soak-flood").arrival
+    mean = flood.rate_per_s * flood.entries_per_call
+    total = mean + soak.load("soak-steady").arrival.rate_per_s
+    assert total < saturation_of_the_baseline()
 
 
 def test_the_max_load_window_holds_the_depth_above_the_global_cap():

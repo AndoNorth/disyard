@@ -167,6 +167,49 @@ def build(summary_dir: Path, data: Path) -> tuple[Report, dict]:
     return report, raw
 
 
+PEAK_PARTS = (
+    ("simulate", "simulate pods"),
+    ("compile", "compile pod"),
+    ("aggregate", "aggregate pod"),
+    ("cluster_pods", "every container"),
+    ("cluster_nodes", "every node's root cgroup"),
+)
+
+
+def peak_table(report: Report) -> list[str]:
+    """The highest reading of each part of the cluster over every step of a slot count and level:
+    the sustained CPU (the greatest p50 of a step) and the peaks of CPU and memory."""
+    lines = [
+        "",
+        "## Where CPU and memory go",
+        "",
+        "Highest reading over the steps of a slot count and level; `p50` is the greatest median "
+        "of a step, `max` the greatest peak.",
+        "",
+        "| slots | level | part | CPU p50 (cores) | CPU max (cores) | memory max (MiB) |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
+    for slots in (1, 2):
+        for level in (0, 1):
+            for part, label in PEAK_PARTS:
+                prefix = f"s{slots}_l{level}_r"
+                cpu, mem = (
+                    [
+                        m
+                        for m in report.measurements
+                        if m.name.startswith(prefix) and m.name.endswith(f"_{part}_{what}")
+                    ]
+                    for what in ("cpu_cores", "memory_mib")
+                )
+                if not cpu or not mem:
+                    continue
+                lines.append(
+                    f"| {slots} | {level} | {label} | {max(m.p50 for m in cpu):.3f} "
+                    f"| {max(m.max for m in cpu):.3f} | {max(m.max for m in mem):.0f} |"
+                )
+    return lines
+
+
 def render_detail(report: Report, raw: dict) -> str:
     h = report.header
     lines = [
@@ -208,6 +251,7 @@ def render_detail(report: Report, raw: dict) -> str:
         ]
         for n in raw.get("not_run", []):
             lines += ["", f"Not run at {n['slots']} slots: {n['reason']}"]
+        lines += peak_table(report)
     else:
         lines += [
             "## Percentiles",
