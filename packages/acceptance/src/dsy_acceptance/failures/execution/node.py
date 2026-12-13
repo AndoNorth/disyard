@@ -14,8 +14,8 @@ from dsy_faults.bounds import bound_s
 from dsy_faults.cluster import Observation, State
 from dsy_faults.errors import DeadlineExceeded
 
-from .memory import kubectl
-from .surfaces import SIMULATE, Surfaces, live
+from .memory import deployment, kubectl
+from .surfaces import SIMULATE, SIMULATE_DEPLOYMENT, Surfaces, live
 from .worker import (
     HOLD_S,
     WAIT_FACTOR,
@@ -73,15 +73,17 @@ def pod_ready_on(surfaces: Surfaces, node: str) -> State:
     return State(f"the simulate pod is Ready on node {node}", probe)
 
 
-def both_ready(surfaces: Surfaces, nodes: list[str]) -> State:
+def settled(surfaces: Surfaces, nodes: list[str], pods: int) -> State:
+    """Every listed node is Ready and exactly `pods` simulate pods are Ready."""
+
     def probe() -> Observation:
         seen = ready_nodes(surfaces)
         return Observation(
-            all(seen.get(n) for n in nodes) and len(ready_pods(surfaces)) == 1,
+            all(seen.get(n) for n in nodes) and len(ready_pods(surfaces)) == pods,
             f"simulate nodes ready: {seen}; ready simulate pods: {list(ready_pods(surfaces))}",
         )
 
-    return State("both simulate nodes are Ready and one simulate pod is Ready", probe)
+    return State(f"every simulate node is Ready and {pods} simulate pods are Ready", probe)
 
 
 def node_loss() -> None:
@@ -98,6 +100,14 @@ def node_loss() -> None:
             out.see(f"preset has {len(nodes)} simulate node, so a lost node has no pod to move to")
             finish(entry, out, began)
             return
+        # A node holds one worker pod, so with two replicas the lost node's pod has no room on the
+        # other node until the lost one returns. The scenario runs with one replica, the shape
+        # where the pod can move, and puts the count back.
+        replicas = deployment(surfaces)["spec"]["replicas"]
+        if replicas != 1:
+            surfaces.cluster.scale(SIMULATE_DEPLOYMENT, 1)
+            surfaces.cluster.wait_for(settled(surfaces, nodes, 1), RESTART_S)
+            out.see(f"simulate-worker scaled from {replicas} replicas to 1 for the run")
         job = surfaces.submit(HOLD_S)
         seen = surfaces.cluster.wait_for(running(surfaces, job), schedule_to_start_s())
         first_number, first_pod = surfaces.running_pod(job)
@@ -132,8 +142,11 @@ def node_loss() -> None:
         finally:
             surfaces.cluster.node_start(lost)
             try:
-                back = surfaces.cluster.wait_for(both_ready(surfaces, nodes), RESTART_S)
-                out.see(f"cleanup: node {lost} started again, {back.detail}")
+                surfaces.cluster.wait_for(settled(surfaces, nodes, 1), RESTART_S)
+                if replicas != 1:
+                    surfaces.cluster.scale(SIMULATE_DEPLOYMENT, replicas)
+                back = surfaces.cluster.wait_for(settled(surfaces, nodes, replicas), RESTART_S)
+                out.see(f"cleanup: node {lost} started again, replicas {replicas}: {back.detail}")
             except DeadlineExceeded as late:
                 out.failed.append(f"cleanup: the cluster was not put back: {late}")
     # `settle` also answers outputs_per_attempt, which this entry leaves to the scenarios that
