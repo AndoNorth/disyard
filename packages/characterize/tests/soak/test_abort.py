@@ -377,34 +377,35 @@ def test_a_replaced_pod_keeps_its_count_so_a_rise_is_not_hidden(folder):
     assert [monitor()["admission"].memory_max for _ in range(3)] == [2, 5, 5]
 
 
-def test_the_kept_readings_give_c5_its_memory_events_series_and_fail_it_on_a_rise(folder, recorded):
-    counters = iter([{BURSTABLE: 0}, {BURSTABLE: 0}, {BURSTABLE: 4}])
+def test_the_kept_readings_give_c5_its_series_and_fail_it_on_a_kill_the_monitor_saw(
+    folder, recorded
+):
+    counters = iter([{LIMITED: 0}, {LIMITED: 0}, {LIMITED: 4}])
     readings = iter(RECORDED)
     monitor = abort.Monitor(
         folder,
         lambda: next(readings),
-        read_pods=lambda: [HISTORY],
+        read_pods=lambda: [ADMISSION],
         read_events=lambda: (next(counters), ["memory.events: dsy-worker4: no running reader"]),
     )
     for _ in range(3):
         monitor()
     seen = abort.component_evidence(folder.path)
     assert seen == {
-        "temporal-history": {
+        "admission": {
             "memory_events_max": [
                 [1797029980.6918914, 0],
                 [1797029995.696508, 0],
                 [1797030010.697616, 4],
             ],
-            "oom_killed": False,
+            "oom_killed": True,
         }
     }
     evidence = recorded("c05_pass")
-    flat = evidence["components"]["temporal"]
-    evidence["components"]["temporal"] = flat | seen["temporal-history"]
+    evidence["components"]["admission"] |= seen["admission"]
     outcome = c5(evidence)
     assert outcome.verdict == "fail"
-    assert "memory.events max rises temporal" in outcome.detail
+    assert "OOMKilled admission" in outcome.detail
     errors = [
         json.loads(line)["errors"]
         for line in (folder.path / abort.COMPONENTS_LOG).read_text().splitlines()

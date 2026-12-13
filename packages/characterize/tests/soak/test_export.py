@@ -556,12 +556,15 @@ def test_the_export_reads_what_the_run_did(cluster):
     }
 
 
-def test_c5_names_the_components_as_the_monitor_does_and_fails_on_a_memory_events_rise(cluster):
+def test_c5_names_the_components_as_the_monitor_does(cluster):
     shutil.rmtree(cluster.folder / "monitor")
     watch(cluster.folder, events=lambda t: {"u-fe": 3} if t >= 2400 else {})
-    outcomes, _ = export.compute(cluster.source.collect(record()).evidence)
-    assert outcomes["C5"].verdict == "fail"
-    assert "memory.events max rises temporal-frontend" in outcomes["C5"].detail
+    components = cluster.source.collect(record()).evidence["C5"]["components"]
+    rises = {
+        name: [t for t, n in parts["memory_events_max"] if n == 3][:1]
+        for name, parts in components.items()
+    }
+    assert rises == {"temporal-frontend": [2400], "workflow-worker": []}
 
 
 def test_an_oom_kill_of_a_pod_replaced_since_fails_c5_naming_its_component(cluster):

@@ -143,29 +143,22 @@ def oom_killed(evidence: dict) -> list[str]:
     return sorted(n for n, parts in evidence["components"].items() if parts["oom_killed"])
 
 
-def events_max_rises(evidence: dict) -> list[str]:
-    """The components whose sampled `memory.events` `max` is higher at the end than at the start."""
-    rising = []
-    for name, parts in evidence["components"].items():
-        series = parts["memory_events_max"]
-        if series[-1][1] > series[0][1]:
-            rising.append(name)
-    return sorted(rising)
-
-
 def c5(evidence: dict) -> Outcome:
-    """Memory growth of the worst long-lived component, failed also by an OOM kill or by a rise of
-    its `memory.events` `max`, which an out-of-memory reading alone would miss."""
+    """Working-set growth of the worst long-lived component, failed also by an OOM kill.
+
+    The sampled `memory.events` `max` counter stays in the evidence and is not judged. It counts
+    each time a cgroup reaches its limit and reclaims, which a database or an object store does
+    continuously once its page cache fills the limit. The working set leaves out the inactive page
+    cache, and on cgroup v2 the kubelet groups a container's OOM kills, so a kill of any of its
+    processes ends the container and is read as `OOMKilled`."""
     ratio, worst = growth_ratio(evidence)
-    killed, rising = oom_killed(evidence), events_max_rises(evidence)
-    detail = [f"worst {worst}"]
-    detail += [f"OOMKilled {n}" for n in killed] + [f"memory.events max rises {n}" for n in rising]
+    killed = oom_killed(evidence)
     return _outcome(
         "C5",
         round(ratio, 4),
-        "cAdvisor, kube-state-metrics OOMKilled and the sampled memory.events max",
-        detail,
-        failed=ratio > bound("C5") or bool(killed) or bool(rising),
+        "cAdvisor working set and the OOMKilled of kube-state-metrics and of the monitor",
+        [f"worst {worst}", *(f"OOMKilled {n}" for n in killed)],
+        failed=ratio > bound("C5") or bool(killed),
     )
 
 
