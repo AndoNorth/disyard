@@ -12,9 +12,13 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[4]
 
-pytestmark = pytest.mark.skipif(
-    shutil.which("tilt") is None or shutil.which("helm") is None, reason="tilt or helm not on PATH"
-)
+pytestmark = [
+    pytest.mark.skipif(
+        shutil.which("tilt") is None or shutil.which("helm") is None,
+        reason="tilt or helm not on PATH",
+    ),
+    pytest.mark.usefixtures("private_tilt_runtime_dir"),
+]
 
 MODULE = ROOT / "deploy/temporal"
 
