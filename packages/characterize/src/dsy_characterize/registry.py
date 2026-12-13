@@ -68,14 +68,7 @@ def register_stub(name: str, *, owner: int) -> Point:
 
 
 # Building a point replaces its stub with a register call.
-for _name, _owner in [
-    ("compile", 1046),
-    ("aggregate", 1046),
-    ("caps", 1047),
-    ("controlplane", 1047),
-    ("footprint", 1048),
-    ("nodesize-platform", 1050),
-]:
+for _name, _owner in [("nodesize-platform", 1050)]:
     register_stub(_name, owner=_owner)
 
 

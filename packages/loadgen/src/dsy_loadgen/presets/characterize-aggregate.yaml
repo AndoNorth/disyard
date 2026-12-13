@@ -1,0 +1,13 @@
+# The scenario that names the tenant and the aggregate of the aggregate point. The point builds its
+# results from generated fixtures, so no job of this file is submitted.
+schema: urn:dsy:schema:load:1.0
+name: characterize-aggregate
+seed: 16
+platform: soak
+tenants:
+  - {name: acme, shape: echo, job_class: short}
+shapes:
+  - {name: echo, level: 0, chains: 1, aggregate: digest_list}
+arrival: {kind: burst}
+jobs: 1
+verify: 0

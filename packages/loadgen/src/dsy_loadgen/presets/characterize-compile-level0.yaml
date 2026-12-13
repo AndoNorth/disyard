@@ -1,0 +1,18 @@
+# One call of 100 level 0 jobs that share one source bundle, so the compile pool builds the
+# component once and the other jobs hit the cache. The point gives the bundle a name of its own for
+# each run, so the first batch of a run is cold and the second, over the same bundle, is warm.
+schema: urn:dsy:schema:load:1.0
+name: characterize-compile-level0
+seed: 16
+platform: soak
+tenants:
+  - {name: acme, shape: echo, job_class: short}
+shapes:
+  - name: echo
+    level: 0
+    chains: 1
+    aggregate: digest_list
+    bundle: {name: p2-compile-level0, variants: 1}
+arrival: {kind: burst}
+jobs: 100
+verify: 0

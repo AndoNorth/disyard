@@ -1,0 +1,23 @@
+# One call of level 0 jobs per size, to measure what the dispatch API and the state behind it do
+# with a batch of that depth: accept time, control at depth, event rows, ingest lag. The batch is
+# cancelled and drained at the end. The sizes are selected with DSY_CONTROLPLANE_SIZES; 100,000 is
+# the epic's batch size, and the load CLI evidence accepted it in 145 to 149 s.
+schema: urn:dsy:schema:load:1.0
+name: characterize-controlplane
+seed: 16301
+platform: soak
+tenants:
+  - {name: acme, shape: echo, job_class: short}
+shapes:
+  - name: echo
+    level: 0
+    chains: 1
+    aggregate: digest_list
+    bundle: {name: controlplane, variants: 1}
+arrival: {kind: burst}
+jobs: 1000
+verify: 0
+points:
+  - {name: n1000, jobs: 1000}
+  - {name: n10000, jobs: 10000}
+  - {name: n100000, jobs: 100000}

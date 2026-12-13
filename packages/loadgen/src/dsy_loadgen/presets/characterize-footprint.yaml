@@ -1,0 +1,17 @@
+# The load of the footprint point: level 0 echo jobs at half of the capacity the latency point
+# measured, run twice with the same seed, once with the Pyroscope agent on and once off. The point
+# replaces the rate and job count of `load` with the measured half rate held for ten minutes, so
+# the values below only keep the file valid.
+schema: urn:dsy:schema:load:1.0
+name: characterize-footprint
+seed: 16
+platform: soak
+tenants:
+  - {name: acme, shape: echo, job_class: short}
+shapes:
+  - {name: echo, level: 0, chains: 1, aggregate: digest_list}
+arrival: {kind: steady, rate_per_s: 0.1, entries_per_call: 1, process: fixed}
+jobs: 60
+verify: 0
+points:
+  - {name: load, rate_per_s: 0.1, jobs: 60}

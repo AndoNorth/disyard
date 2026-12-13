@@ -11,6 +11,8 @@ import hashlib
 import json
 import subprocess
 import sys
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -59,8 +61,27 @@ def tenancy(preset: str) -> tuple[dict[str, int], dict[str, int]]:
     return caps, {k: v["quota"]["value"] for k, v in profile["tenants"].items()}
 
 
+@dataclass(frozen=True)
+class Profile:
+    """What `build` cannot read from a point's raw data: the load presets it ran, the slot counts
+    it ran at and how its raw data decides the invariants, the rows and the detail account.
+    A point that is neither throughput nor latency registers one in `PROFILES`."""
+
+    presets: tuple[str, ...]
+    slots: dict[str, int]
+    invariants: Callable[[dict], Invariants]
+    detail: Callable[[Report, dict], list[str]]
+    rows: Callable[[dict, list[Measurement]], list[Row]] = lambda raw, measurements: []
+
+
+PROFILES: dict[str, Profile] = {}
+
+
 def scenario_ref(point: str) -> ScenarioRef:
-    names = [*LEVELS] if point == "throughput" else [LATENCY]
+    if point in PROFILES:
+        names = [*PROFILES[point].presets]
+    else:
+        names = [*LEVELS] if point == "throughput" else [LATENCY]
     presets = ROOT / "packages/loadgen/src/dsy_loadgen/presets"
     digest = hashlib.sha256()
     seed = 16
@@ -120,8 +141,11 @@ def build(summary_dir: Path, data: Path) -> tuple[Report, dict]:
     host = Host.model_validate(pre["host"])
     preset = "soak"
     caps, quotas = tenancy(preset)
+    profile = PROFILES.get(point)
     slots = (
-        {"compile": 1, "simulate_low": 1, "simulate_high": 2}
+        profile.slots
+        if profile
+        else {"compile": 1, "simulate_low": 1, "simulate_high": 2}
         if point == "throughput"
         else {"compile": 1, "simulate": 1}
     )
@@ -129,7 +153,7 @@ def build(summary_dir: Path, data: Path) -> tuple[Report, dict]:
     preset_hash, nodes = preset_file(preset)
     scenario = scenario_ref(point)
     findings = [f["detail"] for f in pre["findings"] if f["status"] in ("warn", "fail")]
-    broken = invariants_for(raw)
+    broken = profile.invariants(raw) if profile else invariants_for(raw)
     report = Report(
         kind="baseline" if all(broken.model_dump().values()) else "failure",
         header=Header(
@@ -161,7 +185,7 @@ def build(summary_dir: Path, data: Path) -> tuple[Report, dict]:
         repeats=Repeats.model_validate(summary["repeats"]),
         flags=summary["flags"],
         comparison=None,
-        rows=rows_for(raw, measurements),
+        rows=profile.rows(raw, measurements) if profile else rows_for(raw, measurements),
         invariants=broken,
     )
     return report, raw
@@ -225,7 +249,9 @@ def render_detail(report: Report, raw: dict) -> str:
         "",
     ]
     by_name = {m.name: m for m in report.measurements}
-    if h.point == "throughput":
+    if h.point in PROFILES:
+        lines += PROFILES[h.point].detail(report, raw)
+    elif h.point == "throughput":
         lines += [
             "## Saturation",
             "",
@@ -280,7 +306,14 @@ def render_detail(report: Report, raw: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def register_profiles() -> None:
+    """Imports the point modules, which add their profile to `PROFILES`; done here and not at
+    import, since a point module imports this one."""
+    from . import aggregate, caps, compile, controlplane, footprint  # noqa: F401
+
+
 def main(argv: list[str]) -> int:
+    register_profiles()
     if len(argv) != 2:
         print("usage: publish <summary folder> <output folder>", file=sys.stderr)
         return 2
