@@ -1,8 +1,15 @@
-"""Submit a scenario to the dispatch API and write its ledger."""
+"""Submit a scenario to the dispatch API and write its ledger.
+
+SIGTERM stops a run: it sends no new call, and it exits once every call it sent is answered and
+written to the ledger, so a run stopped this way leaves no call cut."""
 
 import argparse
 import secrets
+import signal
 import sys
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -15,6 +22,7 @@ from ..http import HttpError
 from ..ledger import LedgerError, RunDir
 from ..models import BATCH_KEY_MAX, Scenario
 from ..observe import RunObserver
+from ..runner import Stop
 from ..scenario import parse, read
 from ..validate import check
 
@@ -65,12 +73,14 @@ def run(args: argparse.Namespace, sources: Sources | None = None) -> int:
         print(f"refused: {error}", file=sys.stderr)
         return REFUSED
     try:
-        result = execute(
-            scenario, run_id, args.endpoint, directory,
-            resume=bool(args.resume), allow_backlog=args.allow_backlog,
-            control_endpoint=args.control_endpoint,
-            observe=lambda writer: RunObserver(scenario.observers, writer), sources=sources,
-        )  # fmt: skip
+        with stopped_by_sigterm() as stop:
+            result = execute(
+                scenario, run_id, args.endpoint, directory,
+                resume=bool(args.resume), allow_backlog=args.allow_backlog,
+                control_endpoint=args.control_endpoint,
+                observe=lambda writer: RunObserver(scenario.observers, writer), sources=sources,
+                stop=stop,
+            )  # fmt: skip
     except Backlog as error:
         print(f"refused: {error}", file=sys.stderr)
         return REFUSED
@@ -83,7 +93,8 @@ def run(args: argparse.Namespace, sources: Sources | None = None) -> int:
     except (ClientError, HttpError, LedgerError) as error:
         print(f"refused: {error}", file=sys.stderr)
         return REFUSED
-    print(f"run {result.run_id}: {result.calls} calls sent")
+    stopped = ", stopped by SIGTERM" if result.stopped else ""
+    print(f"run {result.run_id}: {result.calls} calls sent{stopped}")
     for mismatch in result.mismatches[:SHOWN]:
         print(f"unexpected: {mismatch}", file=sys.stderr)
     if len(result.mismatches) > SHOWN:
@@ -91,6 +102,21 @@ def run(args: argparse.Namespace, sources: Sources | None = None) -> int:
     if result.unresolved:
         print(f"unresolved calls, see `reconcile`: {result.unresolved}", file=sys.stderr)
     return CHECK_FAILED if result.unresolved or result.mismatches else OK
+
+
+@contextmanager
+def stopped_by_sigterm() -> Iterator[Stop]:
+    """A stop that SIGTERM sets while the block runs, in place of the default handler that ends the
+    process at once. Only the main thread can set a handler, so elsewhere it is never set."""
+    stop = Stop()
+    if threading.current_thread() is not threading.main_thread():
+        yield stop
+        return
+    previous = signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    try:
+        yield stop
+    finally:
+        signal.signal(signal.SIGTERM, previous)
 
 
 def _scenario(args: argparse.Namespace, directory: RunDir) -> Scenario | int:

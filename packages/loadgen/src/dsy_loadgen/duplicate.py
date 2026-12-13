@@ -13,6 +13,7 @@ from dataclasses import dataclass
 
 from .arrival import PlannedCall
 from .models import Duplicates, EntryLine
+from .runner import Stop
 
 MICROS = 1_000_000
 
@@ -66,11 +67,20 @@ def first_number(calls: Sequence[PlannedCall]) -> int:
     return max((c.call_index for c in calls), default=-1) + 1
 
 
-def send_duplicates(submitter, calls: Sequence[PlannedCall], duplicates: Duplicates, begun: float):
-    """Sends the duplicate calls one after another, numbered after the run's own calls."""
+def send_duplicates(
+    submitter,
+    calls: Sequence[PlannedCall],
+    duplicates: Duplicates,
+    begun: float,
+    stop: Stop | None = None,
+):
+    """Sends the duplicate calls one after another, numbered after the run's own calls, and none
+    once `stop` is set."""
     for number, (call, entries, conflict) in enumerate(
         plan(calls, duplicates), first_number(calls)
     ):
+        if stop is not None and stop.is_set():
+            return
         at = max(round((submitter.clock.now() - begun) * MICROS), 0)
         again = Again(number, conflict, conflict_expect if conflict else resend_expect)
         submitter.send(call, at, at, (0, entries - 1), again)

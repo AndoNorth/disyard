@@ -7,6 +7,7 @@ from dsy_loadgen.control import Controller, Executor, Job, Scheduler
 from dsy_loadgen.ledger import LedgerWriter, RunDir, read
 from dsy_loadgen.models import IDS_INLINE_MAX, ControlLine, NoteLine, Scenario
 from dsy_loadgen.reconcile import Reads
+from dsy_loadgen.runner import STOP_STEP_S, Stop
 
 
 class FakeClock:
@@ -62,6 +63,25 @@ def test_a_control_at_300_s_fires_at_300_s_of_the_run_clock(schedule):
     [line] = [x for x in read(directory.ledger)[0] if x.kind == "control"]
     assert line.counts.applied == 3
     assert line.ts == datetime.fromtimestamp(start + 300, UTC)
+
+
+def test_a_stop_ends_the_wait_for_a_control_without_firing_it(schedule):
+    """A run stopped by SIGTERM waits for no control that is still to come."""
+    scheduler, clock, _, writer = schedule(
+        "t9", [{"at_s": 300, "action": "cancel", "selector": {}}]
+    )
+    stop = Stop()
+    sleep = clock.sleep
+
+    def stopped_after(seconds):
+        sleep(seconds)
+        stop.set()
+
+    clock.sleep = stopped_after
+    scheduler.run(clock.now(), stop)
+    writer.close()
+    assert scheduler.fired == []
+    assert clock.slept == [STOP_STEP_S]
 
 
 def test_controls_fire_in_the_order_of_their_offsets(schedule):

@@ -40,7 +40,7 @@ from .models import (
 )
 from .ports import Clock, Observer
 from .reconcile import Reads
-from .runner import SystemClock, run_hold_depth, run_open_loop
+from .runner import Stop, SystemClock, run_hold_depth, run_open_loop
 from .shapes import NO_RUN_ENTRY, bundle_bytes, template
 from .verify import seed_of
 
@@ -537,6 +537,7 @@ class Result:
     calls: int
     unresolved: list[int]
     mismatches: list[str] = field(default_factory=list)
+    stopped: bool = False
 
 
 def execute(
@@ -552,6 +553,7 @@ def execute(
     backoff_s: Sequence[float] = BACKOFF_S,
     control_endpoint: str | None = None,
     sources: Sources | None = None,
+    stop: Stop | None = None,
 ) -> Result:
     """Runs a scenario: writes its `scenario.json` copy and its `run` line before the first
     request, uploads the bundles, sends the calls, and writes the ledger as it goes. With `resume`
@@ -561,10 +563,15 @@ def execute(
     The `controls` of the scenario fire at their offsets from the start of the run, while the calls
     go, through the control listener at `control_endpoint`, and the run returns after the last.
 
-    `observe` builds the run's observer on the ledger writer, so its notes join the ledger."""
+    `observe` builds the run's observer on the ledger writer, so its notes join the ledger.
+
+    A set `stop` ends the run early: no call, duplicate or control starts after it, every call that
+    started is answered and written, a `note` line records the stop and the ledger is flushed before
+    the observer's end, and `calls` counts the calls that were sent."""
     if scenario.controls and control_endpoint is None:
         raise ClientError("the scenario has controls, so a control endpoint is needed")
     clock = clock or SystemClock()
+    stop = stop or Stop()
     templates = Templates(scenario, sources)
     planned = _planned(scenario)
     document = scenario.model_dump(mode="json", by_alias=True)
@@ -619,33 +626,35 @@ def execute(
                 observers=[observer] if observer else (), clock=clock,
             )  # fmt: skip
             elapsed = (started - run_line.started).total_seconds()
-            running = Running(Scheduler(scenario, executor, clock=clock), begun - elapsed)
+            running = Running(Scheduler(scenario, executor, clock=clock), begun - elapsed, stop)
         try:
             if resume:
                 work, spans, everything = _resume_work(
                     scenario, templates, lines, planned, submitter, ledger
                 )
-                _send_all(submitter, work, spans, scenario)
+                _send_all(submitter, work, spans, scenario, stop)
                 total = len(work)
                 if not any(
                     x.kind == "request" and x.call_index >= first_number(everything) for x in lines
                 ):
-                    send_duplicates(submitter, everything, scenario.duplicates, begun)
+                    send_duplicates(submitter, everything, scenario.duplicates, begun, stop)
             elif planned is None:
-                total = _hold(scenario, submitter, ledger, run_id, allow_backlog, clock)
+                total = _hold(scenario, submitter, ledger, run_id, allow_backlog, clock, stop)
             else:
                 for tenant, variant in templates.uploads(planned):
                     submitter.upload(tenant, variant)
                 for group in matrix.in_turn(planned):
+                    if stop.is_set():
+                        break
                     run_open_loop(
                         group, submitter.send, calls_in_flight=scenario.arrival.calls_in_flight,
-                        clock=clock,
+                        clock=clock, stop=stop,
                     )  # fmt: skip
                 total = len(planned)
             if not resume:
                 send_duplicates(
                     submitter, sorted(submitter.sent, key=lambda c: c.call_index),
-                    scenario.duplicates, begun,
+                    scenario.duplicates, begun, stop,
                 )  # fmt: skip
         except BaseException:
             if running:
@@ -653,15 +662,27 @@ def execute(
             raise
         if running:
             running.finish()
+        if stopped := stop.is_set():
+            total = len(submitter.sent)
+            ledger.append(
+                NoteLine(
+                    kind="note", ts=now(), run_id=run_id,
+                    text=f"stopped: {total} calls sent, none after the stop",
+                )
+            )  # fmt: skip
+        # The observer's end can take minutes, and whoever stopped the run may kill it meanwhile.
+        writer.flush()
         if observer:
             ended = {}
             if submitter.last_entry_at is not None:
                 ended["last_entry_at"] = submitter.last_entry_at
             observer.after_run(run_line.model_dump(mode="json") | ended)
-    return Result(run_id, total, sorted(submitter.unresolved), submitter.mismatches)
+    return Result(run_id, total, sorted(submitter.unresolved), submitter.mismatches, stopped)
 
 
-def _send_all(submitter: Submitter, work: list[PlannedCall], spans, scenario: Scenario) -> None:
+def _send_all(
+    submitter: Submitter, work: list[PlannedCall], spans, scenario: Scenario, stop: Stop
+) -> None:
     for tenant, variant in submitter.templates.uploads(work):
         submitter.upload(tenant, variant)
     if not work:
@@ -671,11 +692,14 @@ def _send_all(submitter: Submitter, work: list[PlannedCall], spans, scenario: Sc
         submitter.send(call, planned_at, sent_at, spans.get(call.call_index))
 
     for group in matrix.in_turn(work):
+        if stop.is_set():
+            return
         start = min(c.offset_us for c in group)
         rebased = [replace(c, offset_us=c.offset_us - start) for c in group]
         run_open_loop(
-            rebased, send, calls_in_flight=scenario.arrival.calls_in_flight, clock=submitter.clock
-        )
+            rebased, send, calls_in_flight=scenario.arrival.calls_in_flight,
+            clock=submitter.clock, stop=stop,
+        )  # fmt: skip
 
 
 def _resume_work(scenario, templates, lines, planned, submitter, ledger):
@@ -716,7 +740,7 @@ def _resume_work(scenario, templates, lines, planned, submitter, ledger):
     return work, spans, calls
 
 
-def _hold(scenario, submitter, ledger, run_id, allow_backlog, clock) -> int:
+def _hold(scenario, submitter, ledger, run_id, allow_backlog, clock, stop) -> int:
     base = submitter.base
     classes = {t.name: (t.priority_class,) for t in scenario.tenants}
     controller = HoldDepthController(
@@ -732,6 +756,6 @@ def _hold(scenario, submitter, ledger, run_id, allow_backlog, clock) -> int:
         submitter.upload(tenant, variant)
     run_hold_depth(
         controller, submitter.send, ledger=ledger, run_id=run_id, allow_backlog=allow_backlog,
-        clock=clock,
+        clock=clock, stop=stop,
     )  # fmt: skip
     return len(submitter.attempts)
