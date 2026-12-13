@@ -176,8 +176,8 @@ def load_sample() -> tuple[float, int]:
 
 
 class _Loop:
-    def __init__(self, ports: Ports, folder: Path, git_sha: str):
-        self.ports, self.folder, self.git_sha = ports, folder, git_sha
+    def __init__(self, ports: Ports):
+        self.ports = ports
         self.began = ports.now()
         self.began_wall = ports.wall()
         self.samples: list[dict] = []
@@ -259,7 +259,7 @@ def run_platform(ports: Ports, folder: Path, git_sha: str) -> dict:
     slots = ports.read_slots()
     if slots.get("simulate-worker", 0) < 1:
         raise Refused(f"the cluster has no simulate slot: {slots}")
-    loop = _Loop(ports, folder, git_sha)
+    loop = _Loop(ports)
     load = ports.start_load()
     ports.annotate(f"nodesize-platform: start, slots {slots}")
     ended_by, abort = "window", []

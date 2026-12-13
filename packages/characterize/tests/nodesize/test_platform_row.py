@@ -141,7 +141,7 @@ def test_the_gap_is_the_signed_percent_of_the_expected_jobs():
     assert row.gap_pct(7_500, 10_000) == -25.0
 
 
-def test_the_two_slot_rate_is_read_from_the_newest_committed_throughput_report():
+def test_the_two_slot_rate_is_the_s2_level_0_saturation_of_a_committed_report():
     rate, source = row.two_slot_rate(CHARACTERIZATION)
     committed = json.loads((CHARACTERIZATION / source).read_text())["measurements"]
     assert source.endswith(".json") and "soak-throughput" in source
@@ -192,3 +192,14 @@ def test_a_store_whose_size_cannot_be_read_is_a_note_and_the_others_are_kept():
     raw = run(cluster)
     assert set(raw["stores_mib"]) == {"appdb", "objectstore"}
     assert any(n.startswith("temporaldb size at 0 s: KeyError") for n in raw["notes"])
+
+
+def test_a_host_sample_on_a_quarter_boundary_belongs_to_the_later_quarter():
+    samples = [
+        {"t_s": 100.0, "load1": 2.0, "cores": 2, "available_mib": 1000.0},
+        {"t_s": 99.0, "load1": 4.0, "cores": 2, "available_mib": 3000.0},
+    ]
+    first, second, *rest = row.quarter_host(samples, 400.0)
+    assert (first["load_per_cpu"], first["available_mib"]) == (2.0, 3000.0)
+    assert (second["load_per_cpu"], second["available_mib"]) == (1.0, 1000.0)
+    assert rest == [{"load_per_cpu": None, "available_mib": None}] * 2

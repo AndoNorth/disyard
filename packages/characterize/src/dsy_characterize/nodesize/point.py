@@ -64,7 +64,7 @@ def run(ctx: Context) -> Any:
         run_id = export.ledger_id(folder.path.name, LOAD_PRESET)
         ports = Ports(
             preflight=lambda: preflight.evaluate(
-                preflight.read_probe(PRESET, JOB_CAP, WINDOW_S, export.INTERVAL_S)
+                preflight.read_probe(PRESET, JOB_CAP, WINDOW_S, WINDOW_S)
             ),
             read_slots=runner.read_replicas,
             start_load=lambda: runner.start_dsy_load(LOAD_PRESET, folder.path),
