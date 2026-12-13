@@ -1,5 +1,8 @@
-# The three 30-minute paced jobs of the long-job tenant, which run beside the 60 h job. Each
-# checkpoints, so a 30-minute run writes a few checkpoints at the contract's interval.
+# The three 30-minute paced jobs of the long-job tenant. Each checkpoints, so a 30-minute run writes
+# a few checkpoints at the contract's interval. They start an hour apart, twice a job's length, so
+# at most one holds a simulate slot even when a job starts or ends late, and the short jobs keep the
+# other slot of preset `soak`: a burst of the three held both slots for a whole shakedown, and no
+# short job completed in it.
 schema: urn:dsy:schema:load:1.0
 name: soak-long-30m
 seed: 16107
@@ -15,6 +18,6 @@ shapes:
     nominal_duration_s: 1800
     checkpoint: true
     bundle: {name: soak-long, variants: 1}
-arrival: {kind: burst}
+arrival: {kind: steady, rate_per_s: 0.000277, entries_per_call: 1, process: fixed}
 jobs: 3
 verify: 0

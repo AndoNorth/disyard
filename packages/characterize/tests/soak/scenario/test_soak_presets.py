@@ -9,6 +9,7 @@ import pytest
 import yaml
 from dsy_broker.tenancy import load as load_tenancy
 from dsy_characterize.soak import scenario as soak
+from dsy_loadgen.arrival import plan
 from dsy_loadgen.cli import main
 
 NAMES = soak.preset_names()
@@ -167,6 +168,19 @@ def test_the_long_tenant_runs_checkpointed_paced_jobs(name, jobs, hours):
     assert (shape.workload, shape.checkpoint) == ("paced_sim", True)
     assert shape.nominal_duration_s == hours * 3600
     assert scenario.jobs == jobs
+
+
+def test_the_thirty_minute_jobs_start_one_at_a_time_twice_their_length_apart():
+    """Spec 24 section 0.2: at most one 30-minute job holds a simulate slot, so the short jobs keep
+    the other. Twice a job's length apart, a job that starts or ends up to its own length late
+    still ends before the next one starts."""
+    scenario = soak.load("soak-long-30m")
+    (shape,) = scenario.shapes
+    calls = plan(scenario)
+    assert [call.entries for call in calls] == [1, 1, 1]
+    starts_s = [call.offset_us / 1e6 for call in calls]
+    gaps_s = [later - earlier for earlier, later in zip(starts_s, starts_s[1:], strict=False)]
+    assert min(gaps_s) >= 2 * shape.nominal_duration_s
 
 
 @pytest.mark.parametrize("name", LONG)
