@@ -136,4 +136,7 @@ def node_loss() -> None:
                 out.see(f"cleanup: node {lost} started again, {back.detail}")
             except DeadlineExceeded as late:
                 out.failed.append(f"cleanup: the cluster was not put back: {late}")
+    # `settle` also answers outputs_per_attempt, which this entry leaves to the scenarios that
+    # exercise attempts.
+    out.held = {name: ok for name, ok in out.held.items() if name in entry.invariants}
     finish(entry, out, began)
