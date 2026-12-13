@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The characterization points: runs one point of dsy_characterize, or every point, against the running cluster.
-#   characterize.sh [--repeats N] [<point>]   a point, three repeats by default; no point runs them all
+#   characterize.sh [--repeats N] [<point>]   a point, three repeats by default; no point runs them all, except nodesize-platform:
+#                                             it runs once for 16 hours, holds the lock that long and starts only when named
 #   characterize.sh --list                    every registered point; needs no cluster
 #   characterize.sh render <report.json>      writes the Markdown of a report beside it; needs no cluster
 #   characterize.sh check [<folder>]          checks the committed reports (scripts/check-characterization.sh)

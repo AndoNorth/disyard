@@ -2,7 +2,8 @@
 
 Temporal-only rows: the memory a Temporal and a Postgres container need for 100,000 jobs, measured on the harness (`python -m dsy_characterize.nodesize`) with 100 jobs in flight, 512 history shards, one run per row, Temporal at 1 CPU and Postgres at 1 CPU.
 Each row links to its report in the [baseline contract](../../contracts/baseline/README.md) format.
-The last row is the whole platform on preset `soak`, which is not run yet.
+The whole-platform row is the one `nodesize-platform` run, a 16 hour window at full load on preset `soak` that ends earlier at 100,000 jobs; the table generator ([N.3](../delivery/epics/24-characterization-soak.md#4-issues)) adds it from its report with these cells: the variant names the preset, the simulate slots and the window; the result is `completed`, or `stopped` with a first limit; jobs per second is the jobs completed over the run; the two peak cells are the highest peak of any one long-lived component's memory and of any one store's disk (the Temporal-only rows' cells are Temporal's memory and Postgres's disk), and the report's `.detail.md` names each component and store with its growth per 10,000 jobs, projected to 100,000 jobs and marked estimate.
+The host statement is added by the later node-size issues.
 
 | Variant | Result | Jobs per second | Peak Temporal memory (MiB) | Peak Postgres disk (MiB) | First limit | Report | Spike S3b, other host |
 | --- | --- | --- | --- | --- | --- | --- | --- |
