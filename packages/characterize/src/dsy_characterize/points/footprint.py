@@ -274,7 +274,9 @@ def usage_series(key: str, selector: str) -> list[Series]:
 def phase_series(components: list[Component]) -> list[Series]:
     series = usage_series("total", regex(components))
     for role in sorted({c.role for c in components}):
-        series += usage_series(f"role_{role}", regex([c for c in components if c.role == role]))
+        series += usage_series(
+            f"role_{role.replace('-', '_')}", regex([c for c in components if c.role == role])
+        )
     for c in components:
         series += usage_series(c.slug, c.pods)
     return series
@@ -375,9 +377,11 @@ def window_of(phase: dict) -> Window:
 
 def phase_measurements(phase: dict) -> dict[str, Measurement]:
     out = {}
-    for name, entry in phase["series"].items():
+    for raw_name, entry in phase["series"].items():
         if "error" in entry:
             continue
+        # A role such as control-plane has a hyphen, which a measurement name refuses.
+        name = raw_name.replace("-", "_")
         try:
             out[name] = measure_series(
                 Series(name, entry["unit"], entry["query"]), entry["answer"], window_of(phase)
@@ -526,11 +530,12 @@ def detail(report: Report, raw: dict) -> list[str]:
 
     for role in sorted({c["role"] for c in raw["components"]}):
         a = allotted.get(role)
+        key = role.replace("-", "_")
         lines.append(
-            f"| {role} | {a['cpu'] if a else 'n/a'} | {cell('idle', f'role_{role}_cpu_cores')} "
-            f"| {cell('load', f'role_{role}_cpu_cores')} | {a['memory'] if a else 'n/a'} "
-            f"| {cell('idle', f'role_{role}_memory_mib')} "
-            f"| {cell('load', f'role_{role}_memory_mib')} |"
+            f"| {role} | {a['cpu'] if a else 'n/a'} | {cell('idle', f'role_{key}_cpu_cores')} "
+            f"| {cell('load', f'role_{key}_cpu_cores')} | {a['memory'] if a else 'n/a'} "
+            f"| {cell('idle', f'role_{key}_memory_mib')} "
+            f"| {cell('load', f'role_{key}_memory_mib')} |"
         )
     lines.append(
         f"| whole cluster | {sum(a['cpu'] for a in allotted.values()):g} "

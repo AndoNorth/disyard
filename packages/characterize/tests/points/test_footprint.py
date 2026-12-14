@@ -187,3 +187,24 @@ def test_a_lost_job_makes_the_invariants_fail(tmp_path):
     assert invariants(raw).no_job_lost
     raw["phases"]["load"]["ledger"]["succeeded"] -= 1
     assert not invariants(raw).no_job_lost
+
+
+def test_a_series_of_a_role_with_a_hyphen_is_measured_under_a_name_the_report_accepts():
+    """Recorded from the first live run: the role control-plane made the report refuse the
+    measurement name role_control-plane_cpu_cores."""
+    from dsy_characterize.points.footprint import phase_measurements
+
+    values = [[1000 + 15 * i, str(0.09 + 0.001 * i)] for i in range(5)]
+    phase = {
+        "window": [1000, 1060],
+        "series": {
+            "role_control-plane_cpu_cores": {
+                "unit": "cores",
+                "query": "sum(rate(container_cpu_usage_seconds_total[1m]))",
+                "answer": [{"metric": {}, "values": values}],
+            }
+        },
+    }
+    measured = phase_measurements(phase)
+    assert list(measured) == ["role_control_plane_cpu_cores"]
+    assert measured["role_control_plane_cpu_cores"].max == pytest.approx(0.094)
