@@ -59,6 +59,11 @@ def run(fakes: Path, args: list[str]) -> tuple[subprocess.CompletedProcess, list
 
 @pytest.mark.parametrize("args", LOCKED, ids=" ".join)
 def test_a_lock_timeout_is_a_refusal(fakes, args):
+    # run.sh waits for the lock only on a cluster recorded for the profile it applies, and the
+    # other scripts act on the default preset, ci.
+    state = fakes.parent / "state"
+    state.mkdir()
+    (state / "cluster.owner").write_text(("soak" if "soak" in args else "ci") + "\n")
     result, calls = run(fakes, args)
     assert (result.returncode, result.stderr.strip().splitlines()[-1]) == (4, REFUSAL)
     assert calls == ["flock -w 900 9"]
