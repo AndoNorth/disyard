@@ -58,7 +58,6 @@ class Cluster:
         done = int(self.t * self.rate)
         flight = 100
         return Finish(
-            cancelled=flight,
             reconcile={
                 "counts": {
                     "completed": done,

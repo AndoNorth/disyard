@@ -54,10 +54,9 @@ STORES = {
 
 @dataclass(frozen=True)
 class Finish:
-    """What the end of the load left: the jobs cancelled, the reconcile of the ledger and the end
-    time of each job it saw ended."""
+    """What the end of the load left: the reconcile of the ledger, whose `stopped_expected` counts
+    what the cancel reached, and the end time of each job it saw ended."""
 
-    cancelled: int
     reconcile: dict
     terminal_at: list[float]
 
@@ -137,10 +136,11 @@ def drift_pct(rates: Sequence[float]) -> float | None:
     return (rates[-1] - rates[0]) / rates[0] * 100 if rates and rates[0] else None
 
 
-def growth_per_10k(points: Sequence[tuple[float, float]]) -> tuple[float, float] | None:
+def growth_per_10k(points: Sequence[tuple[float, float]]) -> tuple[float, float | None] | None:
     """`(MiB per 10,000 jobs, projected MiB at 100,000 jobs)` of a store from `(jobs ended, MiB)`
     readings, by least squares over them; None when the jobs did not change between readings. The
-    projection continues the fitted line from the last reading, so it is an estimate."""
+    projection continues the fitted line from the last reading, so it is an estimate, and it is
+    None for a store that shrank: a falling line says nothing of the size it would reach."""
     if len(points) < 2:
         return None
     xs = [p[0] for p in points]
@@ -150,7 +150,8 @@ def growth_per_10k(points: Sequence[tuple[float, float]]) -> tuple[float, float]
     if spread == 0:
         return None
     slope = sum((x - mean_x) * (y - mean_y) for x, y in points) / spread
-    return slope * 10_000, ys[-1] + slope * (PROJECTED_JOBS - xs[-1])
+    projected = ys[-1] + slope * (PROJECTED_JOBS - xs[-1]) if slope >= 0 else None
+    return slope * 10_000, projected
 
 
 def gap_pct(completed: int, expected: float) -> float:
@@ -316,7 +317,6 @@ def run_platform(ports: Ports, folder: Path, git_sha: str) -> dict:
     finish = ports.finish(ended_by != "abort")
     return {
         **raw,
-        "cancelled": finish.cancelled,
         "reconcile": finish.reconcile,
         "terminal_at": finish.terminal_at,
     }
@@ -407,13 +407,14 @@ def measure(raw: Mapping) -> list[Measurement]:
                     query=f"least-squares slope of {store}'s size against jobs ended, times 10,000",
                 )
             )
-            out.append(
-                describe(
-                    f"projected_mib_at_100k_jobs_{_slug(store)}",
-                    "MiB (estimate)",
-                    [projected],
-                    warmup_discarded=0,
-                    query=f"{store}'s last size plus the slope times the jobs left to 100,000",
+            if projected is not None:
+                out.append(
+                    describe(
+                        f"projected_mib_at_100k_jobs_{_slug(store)}",
+                        "MiB (estimate)",
+                        [projected],
+                        warmup_discarded=0,
+                        query=f"{store}'s last size plus the slope times the jobs left to 100,000",
+                    )
                 )
-            )
     return out

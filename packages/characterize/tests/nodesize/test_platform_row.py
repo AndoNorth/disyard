@@ -29,7 +29,6 @@ def test_a_run_at_the_two_slot_rate_ends_at_the_window_with_the_rest_cancelled()
     assert raw["window"]["ended_by"] == "window"
     assert raw["window"]["elapsed_s"] == row.WINDOW_S
     assert row.completed(raw) == int(row.WINDOW_S * RATE)
-    assert raw["cancelled"] == 100
     assert raw["reconcile"]["counts"]["stopped_expected"] == 100
     # The load stops before the cancel, so the cancel is the last word on the jobs it left.
     assert cluster.events.index("load stopped") < cluster.events.index("finished")
@@ -130,6 +129,23 @@ def test_growth_is_the_fitted_slope_per_10000_jobs_and_a_line_to_100000():
     per_10k, projected = row.growth_per_10k(readings)
     assert per_10k == pytest.approx(20.0)
     assert projected == pytest.approx(100 + 100_000 * 0.002)
+
+
+def test_a_store_that_shrank_has_its_slope_and_no_projection():
+    # Rises 48 MiB, then falls 62 MiB: the least-squares slope is -12,000 / 625,000 MiB per job.
+    readings = [(0, 1106.0), (250, 1130.0), (500, 1154.0), (750, 1110.0), (1000, 1092.0)]
+    per_10k, projected = row.growth_per_10k(readings)
+    assert per_10k == pytest.approx(-192.0)
+    assert projected is None
+
+
+def test_a_report_gives_no_projection_row_for_a_shrinking_store():
+    raw = run(Cluster())
+    raw["stores_mib"]["temporaldb"] = [[0, 1106.0], [500, 1154.0], [1000, 1092.0]]
+    names = [m.name for m in row.measure(raw)]
+    assert "growth_mib_per_10k_jobs_temporaldb" in names
+    assert "projected_mib_at_100k_jobs_temporaldb" not in names
+    assert "projected_mib_at_100k_jobs_appdb" in names
 
 
 def test_growth_needs_two_readings_at_different_job_counts():

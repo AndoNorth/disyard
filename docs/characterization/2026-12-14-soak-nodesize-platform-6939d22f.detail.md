@@ -14,7 +14,7 @@ Slots: {'compile': 1, 'simulate': 2, 'aggregate': 1}. Caps: {'open': 2000, 'glob
 
 The throughput report `2026-12-13-soak-throughput-d5465aa7.json` records 0.2743 jobs per second at two simulate slots on level 0, which for 16 h is 15,797 jobs [estimate]. The run completed 1,051, -93.3%.
 
-Why the gap is over 25%: The run stopped at its first limit after 73 minutes, 7.6% of the window: the objectstore store container reached its 160 MiB memory limit and was OOM-killed, as it had at 00:55 and again at 02:55 UTC, two hours apart, just after its S3 lifecycle worker subscribed to the bucket metadata. The jobs completed are those of the 73 minutes, at 0.240 jobs per second, 12% under the two-slot rate.
+Why the gap is over 25%: The run stopped at its first limit after 73 minutes, 7.6% of the window: the objectstore store container was OOM-killed at its 384 MiB limit, as it had been at 00:55 and again at 02:55 UTC, two hours apart, just after its S3 lifecycle worker subscribed to the bucket metadata. The jobs completed are those of the 73 minutes, at 0.240 jobs per second, 12% under the two-slot rate.
 
 ## Quarters
 
@@ -64,7 +64,7 @@ Growth per 10,000 jobs is the slope of the store's size against jobs ended. The 
 | appdb | 516 | 323.5 | 3,723 |
 | objectstore | 430 | 568.4 | 6,064 |
 | rabbitmq | 25 | 40.1 | 423 |
-| temporaldb | 1,154 | -351.5 | -2,391 |
+| temporaldb | 1,154 | -351.5 | n/a |
 
 ## First limit
 

@@ -785,20 +785,6 @@
       "mean": -351.4863584552613,
       "stdev": 0.0,
       "query": "least-squares slope of temporaldb's size against jobs ended, times 10,000"
-    },
-    {
-      "name": "projected_mib_at_100k_jobs_temporaldb",
-      "unit": "MiB (estimate)",
-      "n": 1,
-      "warmup_discarded": 0,
-      "min": -2391.3469160359405,
-      "p50": -2391.3469160359405,
-      "p90": -2391.3469160359405,
-      "p99": -2391.3469160359405,
-      "max": -2391.3469160359405,
-      "mean": -2391.3469160359405,
-      "stdev": 0.0,
-      "query": "temporaldb's last size plus the slope times the jobs left to 100,000"
     }
   ],
   "repeats": {

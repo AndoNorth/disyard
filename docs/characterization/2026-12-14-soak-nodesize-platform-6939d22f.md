@@ -78,7 +78,6 @@ Kind: **baseline**. Flags: `cpu_throttled`, `single_run`.
 | projected_mib_at_100k_jobs_rabbitmq | MiB (estimate) | 1 | 422.665474 | 422.665474 | 422.665474 | 422.665474 | `rabbitmq's last size plus the slope times the jobs left to 100,000` |
 | disk_mib_temporaldb | MiB | 5 | 1107.554688 | 1154.310937 | 1154.319375 | 1154.320312 | ``du` of the volume of temporaldb, every 15 minutes; max is the peak` |
 | growth_mib_per_10k_jobs_temporaldb | MiB (estimate) | 1 | -351.486358 | -351.486358 | -351.486358 | -351.486358 | `least-squares slope of temporaldb's size against jobs ended, times 10,000` |
-| projected_mib_at_100k_jobs_temporaldb | MiB (estimate) | 1 | -2391.346916 | -2391.346916 | -2391.346916 | -2391.346916 | `temporaldb's last size plus the slope times the jobs left to 100,000` |
 
 ## Repeats
 

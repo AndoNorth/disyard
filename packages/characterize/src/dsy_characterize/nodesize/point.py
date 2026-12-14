@@ -157,9 +157,7 @@ def _finish(run_id: str, wait: bool):
             lines, writer, directory, Controller(control),
             Reads(f"http://{dispatch_endpoint()}", control),
         )  # fmt: skip
-        outcome = Scheduler(scenario, executor).fire(
-            Control(at_s=0, action="cancel", selector=Selector())
-        )
+        Scheduler(scenario, executor).fire(Control(at_s=0, action="cancel", selector=Selector()))
     done = subprocess.run(
         reconcile_command(run_id, dispatch_endpoint(), wait),
         capture_output=True, text=True, timeout=RECONCILE_WAIT_S, check=False,
@@ -170,7 +168,7 @@ def _finish(run_id: str, wait: bool):
         )
     reconcile = json.loads((Path(directory.path) / "reconcile.json").read_text())
     step = read_step(run_id, scenario.jobs)
-    return Finish(outcome.counts["applied"], reconcile, step.terminal_at)
+    return Finish(reconcile, step.terminal_at)
 
 
 def measure(raw: Any) -> list[Measurement]:
