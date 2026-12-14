@@ -337,4 +337,8 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    # Run as a script this module is `__main__`, and the point modules register their profiles in
+    # the imported module of the same file, so main is taken from that one.
+    from dsy_characterize.points.publish import main as imported_main
+
+    sys.exit(imported_main(sys.argv[1:]))
