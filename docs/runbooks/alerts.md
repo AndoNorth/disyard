@@ -227,7 +227,8 @@ The rule names its own threshold, and this page never restates it beyond what an
   A worker Deployment scaled to zero removes its queue's series instead of setting it to 0, so the alert does not fire for it: read `kubectl --context kind-dsy -n dsy-workers get deploy` and the `placement-pools` panel "Workers available by pool".
   When the Temporal frontend is down, the alert fires for Temporal's own queues (`default_worker_tq` and `temporal_sys_*`) and not for the queues of the platform.
 - Resolve: restart the deployment (`kubectl --context kind-dsy -n dsy-control rollout restart deploy/workflow-worker-<build id>`).
-  A fresh cluster has no current build, so the first job waits until `just smoke` or the workflow harness makes the deployed build current.
+  A deploy makes its build current in its last step, the Tilt resource `workflow-worker`.
+  A deploy that stopped before that step leaves new jobs on the build current before, or on no build on a fresh cluster, until `nix develop -c uv run --frozen python -m dsy_workflow.builds --kube-context kind-dsy promote <build id>` makes the deployed build current.
 
 ### DsyOldBuildIdLingering
 
@@ -236,7 +237,7 @@ The rule names its own threshold, and this page never restates it beyond what an
 - Confirm: `kubectl --context kind-dsy -n dsy-control get deploy --sort-by=.metadata.creationTimestamp` lists two or more `workflow-worker-<build id>` Deployments, and `kube_deployment_created` ranks them.
 - Check first: the open workflows pinned to the old build, the Temporal UI workflow list filtered to running workflows (or `temporal workflow list --query 'ExecutionStatus="Running"'`), oldest first.
 - Resolve: end or fix the stuck job.
-  Delete the old Deployment only once no job is pinned to it, because a job finishes on the build that started it.
+  Then `nix develop -c uv run --frozen python -m dsy_workflow.builds --kube-context kind-dsy retire` deletes each build other than the current one that no open job is pinned to, and prints `kept: <build id> pinned <n>` for a build it leaves, because a job finishes on the build that started it.
 
 ### DsyPoolBacklogAgeHigh
 

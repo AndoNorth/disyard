@@ -74,11 +74,16 @@ def tiltfile_result(root: Path, build_id: str | None):
 
 
 @pytest.fixture(scope="module")
-def rendered(tmp_path_factory):
+def result(tmp_path_factory):
     root = tmp_path_factory.mktemp("render")
     run = tiltfile_result(root, "exit-a")
     assert run.returncode == 0, run.stderr
-    result = json.loads(run.stdout)
+    return json.loads(run.stdout), root
+
+
+@pytest.fixture(scope="module")
+def rendered(result):
+    result, root = result
     manifests = {m["Name"]: m for m in result["Manifests"]}
     objects = {
         (o["kind"], o["metadata"]["name"]): o
@@ -96,7 +101,7 @@ def test_one_deployment_per_build_id(rendered):
     assert deployment["spec"]["strategy"] == {"type": "Recreate"}
     labels = deployment["spec"]["template"]["metadata"]["labels"]
     assert labels == {"app.kubernetes.io/name": "workflow-worker", "dsy.dev/build-id": "exit-a"}
-    [image] = manifests["workflow-worker"]["ImageTargets"]
+    [image] = manifests["workflow-worker-exit-a"]["ImageTargets"]
     assert image["BuildDetails"]["env"] == ["DSY_BUILD_ID=exit-a"]
     assert image["BuildDetails"]["args"][-1].endswith("deploy/workflow/image.sh")
 
@@ -138,10 +143,28 @@ def test_store_secret_holds_the_three_service_identities_only(rendered):
 
 def test_waits_for_logins_and_its_dependencies(rendered):
     manifests, _, _ = rendered
-    assert sorted(manifests["workflow-worker"]["ResourceDependencies"]) == sorted(
+    assert sorted(manifests["workflow-worker-exit-a"]["ResourceDependencies"]) == sorted(
         DEPENDS + ["workflow-worker-logins"]
     )
     assert manifests["workflow-worker-logins"]["ResourceDependencies"] == ["appdb-migrate"]
+
+
+def test_the_deploy_ends_by_promoting_its_build(result):
+    """A deploy made the build's Deployment and nothing more, so Temporal kept new jobs on the
+    build made current before and every older build stayed on the infra node. The module's own
+    resource, the one a profile enables, promotes the build once its Deployment is ready."""
+    result, _ = result
+    assert "workflow-worker" in result["EnabledManifests"]
+    [promote] = [m for m in result["Manifests"] if m["Name"] == "workflow-worker"]
+    assert promote["ResourceDependencies"] == ["workflow-worker-exit-a"]
+    assert promote["DeployTarget"]["UpdateCmdSpec"]["args"][-6:] == [
+        "-m",
+        "dsy_workflow.builds",
+        "--kube-context",
+        "kind-dsy",
+        "promote",
+        "exit-a",
+    ]
 
 
 def test_no_build_id_outside_a_checkout_refused(tmp_path):

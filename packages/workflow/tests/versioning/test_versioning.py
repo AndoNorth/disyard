@@ -1,6 +1,6 @@
 """Worker versioning on a dev server: the current build at the first deploy and at a rollout, a job
-pinned to the build that started it, the drained count, the move of an open job to a fixed build
-and back, and the one versioned queue of the service.
+pinned to the build that started it, the drained count, the promotion that ends a deploy, the move
+of an open job to a fixed build and back, and the one versioned queue of the service.
 
 Each test has a dev server of its own, since the worker deployment, its current build and its
 counts belong to the server. Every build runs in this process with StaticPlacer, one control worker
@@ -403,6 +403,49 @@ def test_drain_detects_no_pinned(server):
     assert (retired.build_id, retired.pinned) == ("exit-a", 0)
     assert deleted == ["exit-a"]
     assert on_b.pinned == 1
+
+
+def test_promote_retires_the_drained_builds_and_keeps_a_busy_one(server):
+    """The promotion that ends a deploy, for the case found on a long-lived cluster where each
+    deploy only added a Deployment: the new build becomes current, a build that polled but was
+    never current and one that never polled are deleted, and the build current before is kept while
+    a job is pinned to it, until a later retire once that job ended."""
+    deleted: list[str] = []
+
+    async def body():
+        client = await connect(server)
+        control = Rows()
+        async with running(
+            build_worker(client, "exit-a", control),
+            build_worker(client, "exit-c", control),
+            control_worker(client, control),
+            FakePool(client, "compile", succeed),
+        ):
+            await versioning.set_current(client, "exit-a")
+            await versioning.wait_pollers(client, "exit-c")
+            open_job = await start_job(client, control, plan())
+            await waiting_on(open_job, SIMULATE)
+            await counted(client, "exit-a", 1)
+            async with running(build_worker(client, "exit-b", control)):
+                deployed = ["exit-a", "exit-b", "exit-c", "exit-d"]
+                promoted = await versioning.promote(
+                    client, "exit-b", deployed, deleted.append, settle_s=1
+                )
+                async with running(FakePool(client, "simulate", succeed)):
+                    status = await open_job.result()
+                await counted(client, "exit-a", 0)
+                left = [b for b in deployed if b not in deleted]
+                later = await versioning.retire_drained(client, left, deleted.append)
+                return promoted, status, later, await versioning.current(client)
+
+    promoted, status, (retired, kept), now = asyncio.run(asyncio.wait_for(body(), LIMIT_S))
+    assert (promoted.current, promoted.previous) == ("exit-b", "exit-a")
+    assert [d.build_id for d in promoted.retired] == ["exit-c", "exit-d"]
+    assert [(d.build_id, d.pinned) for d in promoted.kept] == [("exit-a", 1)]
+    assert status == "succeeded"
+    assert ([d.build_id for d in retired], kept) == (["exit-a"], ())
+    assert deleted == ["exit-c", "exit-d", "exit-a"]
+    assert now == "exit-b"
 
 
 def test_override_procedure(server):

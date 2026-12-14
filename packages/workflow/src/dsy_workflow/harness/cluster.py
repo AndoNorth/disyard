@@ -43,7 +43,8 @@ from dsy_jobstate import (
 from temporalio.client import Client, WorkflowHandle, WorkflowQueryFailedError
 from temporalio.service import RPCError
 
-from .. import versioning
+from .. import builds, versioning
+from ..builds import WORKER_LABEL
 from ..contract import naming
 from ..models import ControlSignal, ResumeSignal, StatusQuery, TaskInput
 from . import (
@@ -67,7 +68,6 @@ FORWARDS = {
     "objectstore": (INFRA, "svc/objectstore", 8333),
 }
 TERMINAL = status_vocabulary().terminal
-WORKER_LABEL = f"app.kubernetes.io/name={WORKFLOW_WORKER}"
 REGISTRY = "localhost:5001"
 IMAGE = f"dsy-{WORKFLOW_WORKER}"
 # Run from the root of the tree whose image a rollout builds.
@@ -90,18 +90,7 @@ async def make_deployed_current(
     """Makes the deployed build current when no build is, as a first deploy needs, since a
     deployment with no current build gives a new job to no worker. Refuses a current build that is
     not deployed, and, when no build is current, any number of deployed builds but one."""
-    listed = await asyncio.to_thread(
-        kubectl,
-        context,
-        f"--namespace={CONTROL}",
-        "get",
-        "deployments",
-        "-l",
-        WORKER_LABEL,
-        "-o",
-        "jsonpath={.items[*].metadata.labels.dsy\\.dev/build-id}",
-    )
-    deployed = tuple(listed.split())
+    deployed = tuple(await asyncio.to_thread(builds.deployed, context))
     current = await versioning.current(client)
     made = None
     if current is None:

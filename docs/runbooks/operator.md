@@ -200,6 +200,7 @@ The stock deployments ran with no timers and no copy, so the figures include not
    ```
 
    `tilt ci` builds the images, deploys every module of the profile and exits when all resources are ready, or non-zero when one fails.
+   Its last step makes the workflow worker build of the tree current and deletes the older builds that no open job is pinned to, as [the workflow worker module](../../deploy/workflow/README.md#promotion) says.
    `just up` creates the cluster and does not deploy anything, so a cluster that passed step 3 holds no workload until this step.
    `scripts/tilt/run.sh` takes the observability value from the cluster's record, so it needs no `DSY_OBS`.
 

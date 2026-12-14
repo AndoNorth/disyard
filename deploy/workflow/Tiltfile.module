@@ -1,7 +1,8 @@
 # Workflow worker module: the service image of one build, run as its own Deployment workflow-worker-<build id> on the
 # infra pool, so a second build can run beside it during a rollout. The host-side resource workflow-worker-logins
 # creates the service logins in the app database before the service starts, and two generated Secrets carry their DSNs
-# and the store identities of the service.
+# and the store identities of the service. The resource workflow-worker itself is host-side too: it makes the build
+# current once its Deployment is ready.
 load("../tilt/obs.star", "obs_env")
 
 module = read_yaml("module.yaml")
@@ -115,8 +116,21 @@ k8s_yaml(encode_yaml({
 
 k8s_resource(
     deployment,
-    new_name = name,
     objects = ["%s-%s:secret:%s" % (name, s, namespace) for s in ["logins", "store"]],
     labels = [module["group"]],
     resource_deps = [d.split("/")[1] for d in module.get("depends_on", [])] + [name + "-logins"],
+)
+
+# A new Deployment alone leaves Temporal giving new jobs to the build made current before, and leaves every older
+# build on the infra node, which holds two builds at most. So the module's own resource, the one a profile enables,
+# is the last step of the deploy: once the build's Deployment is ready, it makes the build current and deletes the
+# older builds that no open job is pinned to.
+local_resource(
+    name,
+    cmd = [
+        "uv", "run", "--frozen", "--quiet", "python", "-m", "dsy_workflow.builds",
+        "--kube-context", k8s_context(), "promote", build_id,
+    ],
+    resource_deps = [deployment],
+    labels = [module["group"]],
 )
