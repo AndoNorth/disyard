@@ -6,6 +6,7 @@ trigger is needed."""
 from types import SimpleNamespace
 
 import pytest
+from dsy_characterize.points import aggregate as aggregate_point
 from dsy_characterize.points.aggregate import (
     LOOKUPS,
     READ_100K_S,
@@ -98,11 +99,19 @@ def test_a_limit_stops_the_sweep_names_it_and_leaves_the_rest_not_run(tmp_path):
     assert invariants(raw).no_job_lost
 
 
-def test_a_job_that_fails_with_no_limit_is_a_limit_and_not_a_lost_job(tmp_path):
-    raw = sweep(tmp_path, AggregateCluster(), failing=1_000)
-    assert raw["steps"][0]["limit"]["signal"] == "throughput_stall"
-    assert [n["results"] for n in raw["not_run"]] == [10_000, 100_000]
+def test_a_job_that_fails_with_no_oom_kill_is_a_failure_of_the_point_and_no_limit(tmp_path):
+    with pytest.raises(StepFailed, match="ended failed"):
+        sweep(tmp_path, AggregateCluster(), failing=1_000)
     assert classify({"status": "succeeded"}, oom=False) is None
+
+
+def test_a_result_fixture_is_a_document_the_aggregate_pool_parses():
+    from io import BytesIO
+
+    from dsy_kernel.format import check_document
+    from dsy_kernel.writer import KINDS
+
+    check_document(BytesIO(aggregate_point.result_document(7)), KINDS)
 
 
 def test_a_selected_subset_records_the_other_sizes_as_not_run(tmp_path):

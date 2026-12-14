@@ -33,6 +33,7 @@ class CompileCluster(Cluster):
         self.built: set[str] = set()
         self.tasks = 10.0
         self.claims = 4
+        self.entries = 4
 
     def run_step(self, scenario, run_id):
         self.events.append(f"step {run_id}")
@@ -41,6 +42,7 @@ class CompileCluster(Cluster):
             self.built.add(bundle)
             self.tasks += self.cold_builds
             self.claims += 1
+            self.entries += self.cold_builds
         start = self.clock
         ends = [start + 1 + i * 0.5 for i in range(BATCH)]
         self.clock = ends[-1]
@@ -63,7 +65,7 @@ class CompileCluster(Cluster):
 def probes(cluster):
     return SimpleNamespace(
         claim_rows=lambda: cluster.claims,
-        cache_entries=lambda: cluster.claims,
+        cache_entries=lambda: cluster.entries,
         wasm_bytes=lambda: [19_203_383],
     )
 

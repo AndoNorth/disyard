@@ -71,11 +71,12 @@ def sizes_to_run(env: dict[str, str] | None = None) -> tuple[int, ...]:
 
 def classify(job: dict, oom: bool) -> dict | None:
     """The first limit of an aggregate job, by the vocabulary of the limit detector: the pod killed
-    for memory, or a job that did not end well inside its timeout."""
+    for memory. A job that ends in any other status is not a limit but a broken fixture or a
+    broken pool, so it raises and no report is made."""
     if oom:
         return {"component": "aggregate", "signal": "oom_killed"}
     if job["status"] != "succeeded":
-        return {"component": "aggregate", "signal": "throughput_stall"}
+        raise StepFailed(f"the aggregate job ended {job['status']}, which is no limit of the pool")
     return None
 
 
@@ -277,6 +278,18 @@ def detail(report, raw: dict) -> list[str]:
 # The real seams.
 
 
+def result_document(i: int) -> bytes:
+    """A small result the aggregate pool accepts: the pool parses each one as dsy.sim.v1, which
+    the random bytes of the artifact client's own bench are not."""
+    from io import BytesIO
+
+    from dsy_kernel.writer import write
+
+    sink = BytesIO()
+    write(sink, i, [{"id": "main", "kind": "scalar", "rows": [{"name": "n", "value": i}]}])
+    return sink.getvalue()
+
+
 def put_results_through(client, count: int, tenant: str) -> tuple[list[dict], float]:
     from concurrent.futures import ThreadPoolExecutor
 
@@ -287,7 +300,7 @@ def put_results_through(client, count: int, tenant: str) -> tuple[list[dict], fl
 
     def put(i: int):
         return client.put_attempt(
-            bench.payload(i), "result", bench.NAME, bench.producer(i, width), tenant,
+            result_document(i), "result", bench.NAME, bench.producer(i, width), tenant,
             bench.BATCH, i,
         )  # fmt: skip
 

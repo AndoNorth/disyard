@@ -3,10 +3,11 @@ of jobs over one shared bundle starts.
 
 A batch is one call of 100 jobs over a bundle that carries a name of this run, so its compile key
 has never been built: the first batch is cold. The second batch over the same bundle is warm, so
-its builds are the cache's. Builds are counted as the rise of `dsy_worker_task_seconds_count` of
-the compile pool, since `dsy_state_cache_misses` is an unlabelled gauge. Per key, `compile_claim`
-holds one row for each key a compile claimed, which says how many distinct keys the batch built and
-not how many times one key was built, so no source counts builds per key.
+its builds are the cache's. The compile pool exports no `dsy_worker_task_seconds` series and
+`dsy_state_cache_misses` is an unlabelled gauge, so the builds of a batch are the compile cache
+entries it added. `compile_claim` holds one row for each key a compile claimed, which says how many
+distinct keys the batch built and not how many times one key was built, so no source counts builds
+per key.
 """
 
 from collections.abc import Callable
@@ -28,11 +29,11 @@ from .sweeps import PRESETS, _histogram_measurement, _series_measurements, histo
 SETS = (("level0", "characterize-compile-level0"), ("level1", "characterize-compile-level1"))
 STATES = ("cold", "warm")
 SOURCE_LINE = (
-    "builds per cache key: no source counts them. `dsy_state_cache_misses` has no label, so a "
-    'batch\'s builds are the rise of `dsy_worker_task_seconds_count{pool="compile"}`, and '
-    "`compile_claim` holds one row per claimed key, so it gives the distinct keys of a batch, not "
-    "the builds of one key: a labelled builds counter is a revisit of the workflow lane (#12) and "
-    "the cache-collapse criterion of the soak waits for it"
+    "builds per cache key: no source counts them. `dsy_state_cache_misses` has no label and the "
+    "compile pool exports no `dsy_worker_task_seconds` series, so a batch's builds are the compile "
+    "cache entries it added, and `compile_claim` holds one row per claimed key, so it gives the "
+    "distinct keys of a batch, not the builds of one key: a labelled builds counter is a revisit "
+    "of the workflow lane (#12) and the cache-collapse criterion of the soak waits for it"
 )
 POOL = 'pool="compile",exit_class="ok"'
 
@@ -144,7 +145,7 @@ def sweep_compile(
 
 
 def builds(step: dict) -> float:
-    return sum(step["builds_by_pod"].values())
+    return float(step["cache_entries_added"])
 
 
 def measure_compile(raw: dict) -> list[Measurement]:
