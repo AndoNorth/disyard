@@ -40,7 +40,7 @@ def test_every_preset_holds_its_modules(preset):
 def test_ci_infra_node_figures():
     run = budget("ci")
     assert "node infra requests cpu: 1781m of 1900m, free 119m, fits" in run.stdout
-    assert "node infra requests memory: 5390Mi of 5504Mi, free 114Mi, fits" in run.stdout
+    assert "node infra requests memory: 5774Mi of 5984Mi, free 210Mi, fits" in run.stdout
     assert "workflow-worker (workflow-worker, second build)" in run.stdout
     assert "temporal-schema (temporal)" in run.stdout
     assert "appdb-migrate" not in run.stdout
@@ -55,11 +55,11 @@ def test_ci_infra_node_figures():
 
 def test_infra_node_of_5120_mib_is_over(tree_copy):
     target = tree_copy / "deploy/presets/ci.yaml"
-    main = target.read_text().replace("memory_mib: 11904", "memory_mib: 10880")
-    target.write_text(main.replace("memory_mib: 6144", "memory_mib: 5120"))
+    main = target.read_text().replace("memory_mib: 12544", "memory_mib: 11008")
+    target.write_text(main.replace("memory_mib: 6656", "memory_mib: 5120"))
     run = budget("ci", root=tree_copy)
     assert run.returncode == 1
-    assert "node infra requests memory: 5390Mi of 4544Mi, OVER by 846Mi" in run.stdout
+    assert "node infra requests memory: 5774Mi of 4544Mi, OVER by 1230Mi" in run.stdout
 
 
 def test_node_reader_requests_count_on_every_node(tree_copy, monkeypatch):

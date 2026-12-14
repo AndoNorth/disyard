@@ -32,8 +32,8 @@ fuser -v /tmp/dsy-cluster.lock
 
 | Preset | Memory needed | With `DSY_OBS=on` | Nodes | Use |
 | --- | --- | --- | --- | --- |
-| `ci` | 12,032 MiB | 15,488 MiB | one each of control plane, infra, obs, compile, simulate and aggregate | the default |
-| `dev` | 12,288 MiB | not available | the same six, with more CPU | iterating with live update, `scripts/tilt/run.sh dev` |
+| `ci` | 12,544 MiB | 16,000 MiB | one each of control plane, infra, obs, compile, simulate and aggregate | the default |
+| `dev` | 12,800 MiB | not available | the same six, with more CPU | iterating with live update, `scripts/tilt/run.sh dev` |
 | `soak` | 16,384 MiB | 18,944 MiB | 6 CPUs with one compile and two simulate nodes | long runs; it deploys the `ci` modules, so `just smoke` accepts it as it accepts `ci` |
 
 The figures are the `memory_mib` and `obs_memory_mib` keys of [deploy/presets/](../../deploy/presets/), and `just doctor` compares them with the host (`memory-vs-preset`).

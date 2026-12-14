@@ -9,9 +9,12 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 OFF_MIB, ON_MIB = 640, 4096
+CI = yaml.safe_load((ROOT / "deploy/presets/ci.yaml").read_text())
+NEED_MIB, OBS_NEED_MIB = CI["memory_mib"], CI["obs_memory_mib"]
 
 
 def run(args, tmp_path, **env):
@@ -126,15 +129,15 @@ def doctor_memory(tmp_path, mib, **env):
     return next(line for line in out.stdout.splitlines() if " memory-vs-preset: " in line)
 
 
-@pytest.mark.parametrize("mib", [12032, 13000, 15487])
+@pytest.mark.parametrize("mib", [NEED_MIB, (NEED_MIB + OBS_NEED_MIB) // 2, OBS_NEED_MIB - 1])
 def test_doctor_passes_off_and_warns_on_between_the_two_sums(mib, tmp_path):
     assert doctor_memory(tmp_path, mib).startswith("ok memory-vs-preset:")
     assert doctor_memory(tmp_path, mib, DSY_OBS="on").startswith("warn memory-vs-preset:")
 
 
 def test_doctor_reads_obs_memory_mib_with_the_switch_on(tmp_path):
-    assert doctor_memory(tmp_path, 15488, DSY_OBS="on").startswith("ok memory-vs-preset:")
-    assert doctor_memory(tmp_path, 12031, DSY_OBS="on").startswith("fail memory-vs-preset:")
+    assert doctor_memory(tmp_path, OBS_NEED_MIB, DSY_OBS="on").startswith("ok memory-vs-preset:")
+    assert doctor_memory(tmp_path, NEED_MIB - 1, DSY_OBS="on").startswith("fail memory-vs-preset:")
     assert doctor_memory(tmp_path, 16000, DSY_OBS="on", DSY_PRESET="dev").startswith(
         "fail memory-vs-preset:"
     )

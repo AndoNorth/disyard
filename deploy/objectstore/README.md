@@ -20,8 +20,12 @@ Lifecycle rules are accepted by the store alone, but nothing expires without the
 
 ## Sizing
 
-Requests and limits come from `docs/delivery/spikes/S8/state-footprint.md`, and the pod budget of `module.yaml` is split across the three containers in `Tiltfile.module`, which refuses a split that does not add up.
-The `store` container has a soft Go heap limit below its container limit, so a growing heap is collected before the kernel kills the process.
+The CPU figures and the memory of the `admin` and `worker` containers come from `docs/delivery/spikes/S8/state-footprint.md`, and the pod budget of `module.yaml` is split across the three containers in `Tiltfile.module`, which refuses a split that does not add up.
+The `store` container is sized for the lifecycle worker's replay of the filer metadata log.
+At each detection interval of [contracts/store/lifecycle.yaml](../../contracts/store/lifecycle.yaml) the worker reads the log of `/buckets` from its oldest event not yet due, which goes back as far as the longest expiry window there, and the filer holds up to 256 MiB of that log decoded on top of its own buffers.
+A replay of a 740 MB log with `weed filer.meta.tail` under a steady write load was killed within a minute at the earlier 384 MiB, and peaked at 650 MiB of anonymous memory at 768 MiB.
+The filer's eight leveldb stores take a 4 MiB write buffer and an 8 MiB block cache each, set by `WEED_LEVELDB2_WRITE_BUFFER_SIZE_MB` and `WEED_LEVELDB2_BLOCK_CACHE_SIZE_MB` instead of the 16 and 32 MiB defaults, so their memory stays fixed as the metadata grows.
+The `store` container has a soft Go heap limit of 640 MiB below its container limit, so a growing heap is collected before the kernel kills the process.
 The CPU limit of the whole pod is what is left of the `dsy-infra` quota of CPU limits, which equals the allocatable CPU of the infra node, after the other modules of the namespace.
 A change to the CPU limit of any module in `dsy-infra` is checked against that quota by running `scripts/tilt/run.sh ci` and reading the events of the namespace.
 

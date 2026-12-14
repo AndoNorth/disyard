@@ -130,13 +130,13 @@ It prints one summary line per pass and a pass count, and stops at the first fai
 
 ### Where it runs
 
-The e2e needs the observability stack for its query step, so its home is preset `ci` with `DSY_OBS=on`, which needs a host `MemTotal` of 15,488 MiB (`obs_memory_mib` in `deploy/presets/ci.yaml`).
+The e2e needs the observability stack for its query step, so its home is preset `ci` with `DSY_OBS=on`, which needs a host `MemTotal` of 16,000 MiB (`obs_memory_mib` in `deploy/presets/ci.yaml`).
 Nothing else may use memory heavily during a run, and a `just itest` beside the cluster risks an out-of-memory kill of a node.
 Changing the preset or the stack value costs a `just nuke`, a `just up` and a module deploy, so a session does not alternate configurations.
 
 No CI job runs the e2e, and this is decided from the measured run, see [Measured](#measured).
 The inputs are a pass of about 205 s on a warm deploy (smoke gate 27 s, scenarios 174 s) and about 6 minutes on a fresh one, after a bring-up of about 5.5 minutes (`just up` 48 to 58 s, then Tilt 264 to 308 s).
-The preset needs 15,488 MiB of host memory with the stack on and 12,032 MiB with it off, on a hosted runner of about 15,983 MiB, and the stack is never deployed on a hosted runner (decision 22 of [the observability epic](delivery/epics/18-observability.md)).
+The preset needs 16,000 MiB of host memory with the stack on and 12,544 MiB with it off, on a hosted runner of about 15,983 MiB, and the stack is never deployed on a hosted runner (decision 22 of [the observability epic](delivery/epics/18-observability.md)).
 No runner has deployed the services, and the measured run does not change that: the bring-up alone is about 6 minutes of a runner that has nothing else to do, and the query step needs the stack.
 It runs nightly or locally.
 A nightly job on `ci` with the stack off that skips H2 is the one option the numbers leave open, and nothing is added to the workflows until the captain asks for it.

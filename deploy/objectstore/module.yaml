@@ -8,10 +8,10 @@ resources:
   objectstore:
     requests:
       cpu: 150m
-      memory: 704Mi
+      memory: 1088Mi
     limits:
       cpu: 440m
-      memory: 704Mi
+      memory: 1088Mi
 readiness:
   resource: statefulset/objectstore
   condition: Ready
