@@ -19,7 +19,7 @@ volume_limit_mb = claim_mib * 8 // (10 * 7 * len(buckets))
 
 # The pod budget of module.yaml split across its containers, as (memory MiB, CPU millicores) of the request and limit.
 split = {
-    "store": {"memory": 384, "cpu_request": 70, "cpu_limit": 300},
+    "store": {"memory": 768, "cpu_request": 70, "cpu_limit": 300},
     "admin": {"memory": 160, "cpu_request": 40, "cpu_limit": 70},
     "worker": {"memory": 160, "cpu_request": 40, "cpu_limit": 70},
 }
@@ -80,8 +80,16 @@ k8s_yaml(encode_yaml({
                             "-master.volumeSizeLimitMB=%d" % volume_limit_mb,
                             "-metricsPort=9328",
                         ],
-                        # A soft limit below the container limit keeps the Go heap from growing into an OOM kill.
-                        "env": [{"name": "GOMEMLIMIT", "value": "320MiB"}],
+                        # The lifecycle worker's replay of the filer metadata log adds up to 256 MiB of decoded
+                        # log, plus the entries being read, to the filer's fixed buffers. A soft limit below the
+                        # container limit keeps the Go heap from growing into an OOM kill. The filer's leveldb
+                        # stores take smaller write buffers and block caches than the 16 and 32 MiB defaults, so
+                        # their memory stays fixed as the metadata grows.
+                        "env": [
+                            {"name": "GOMEMLIMIT", "value": "640MiB"},
+                            {"name": "WEED_LEVELDB2_WRITE_BUFFER_SIZE_MB", "value": "4"},
+                            {"name": "WEED_LEVELDB2_BLOCK_CACHE_SIZE_MB", "value": "8"},
+                        ],
                         "ports": [{"name": "s3", "containerPort": 8333}, {"name": "metrics", "containerPort": 9328}],
                         "readinessProbe": {"httpGet": {"path": "/healthz", "port": "s3"}, "periodSeconds": 5},
                         "resources": sized(split["store"]),
