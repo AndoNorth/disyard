@@ -1,0 +1,22 @@
+# The quiet tenant of the caps point: standard priority level 0 jobs. `alone` is the tenant's own
+# admission wait with nothing else live, below the rate of the simulate slot; `contended` offers
+# more than the slot serves so the standard class keeps a backlog while the flooding tenant's bulk
+# jobs wait too, which is where the 1 in 5 reserve decides the split of the grants.
+schema: urn:dsy:schema:load:1.0
+name: characterize-caps-steady
+seed: 16202
+platform: soak
+tenants:
+  - {name: steady, shape: echo, job_class: short}
+shapes:
+  - name: echo
+    level: 0
+    chains: 1
+    aggregate: digest_list
+    bundle: {name: caps-steady, variants: 1}
+arrival: {kind: steady, rate_per_s: 0.15, entries_per_call: 1, process: fixed}
+jobs: 60
+verify: 0
+points:
+  - {name: alone, rate_per_s: 0.15, jobs: 60}
+  - {name: contended, rate_per_s: 0.6, jobs: 150}

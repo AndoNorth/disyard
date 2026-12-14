@@ -39,7 +39,7 @@ def test_every_point_of_the_lane_issues_is_registered_with_its_owner():
 
 
 # The points a lane has built run on a cluster, so they are no longer stubs.
-BUILT = {"throughput", "latency"}
+BUILT = {"throughput", "latency", "compile", "aggregate", "caps", "controlplane", "footprint"}
 
 
 @pytest.mark.parametrize(

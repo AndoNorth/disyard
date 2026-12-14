@@ -71,5 +71,75 @@ def measure_latency(raw: Any) -> list[Measurement]:
     return measure(raw)
 
 
+def run_compile(ctx: Context) -> Any:
+    from .compile import sweep_compile
+
+    with cluster_live(ctx) as (live, fetch):
+        return sweep_compile(ctx, live, fetch)
+
+
+def measure_compile(raw: Any) -> list[Measurement]:
+    from .compile import measure_compile as measure
+
+    return measure(raw)
+
+
+def run_aggregate(ctx: Context) -> Any:
+    from .aggregate import sweep_aggregate
+
+    with cluster_live(ctx) as (live, fetch):
+        return sweep_aggregate(ctx, live, fetch)
+
+
+def measure_aggregate(raw: Any) -> list[Measurement]:
+    from .aggregate import measure_aggregate as measure
+
+    return measure(raw)
+
+
+def run_caps(ctx: Context) -> Any:
+    from .caps import sweep_caps
+
+    with cluster_live(ctx) as (live, fetch):
+        return sweep_caps(ctx, live, fetch)
+
+
+def measure_caps(raw: Any) -> list[Measurement]:
+    from .caps import measure_caps as measure
+
+    return measure(raw)
+
+
+def run_controlplane(ctx: Context) -> Any:
+    from .controlplane import sweep_controlplane
+
+    with cluster_live(ctx) as (live, fetch):
+        return sweep_controlplane(ctx, live, fetch)
+
+
+def measure_controlplane(raw: Any) -> list[Measurement]:
+    from .controlplane import measure_controlplane as measure
+
+    return measure(raw)
+
+
+def run_footprint(ctx: Context) -> Any:
+    from .footprint import sweep_footprint
+
+    with cluster_live(ctx) as (live, fetch):
+        return sweep_footprint(ctx, live, fetch)
+
+
+def measure_footprint(raw: Any) -> list[Measurement]:
+    from .footprint import measure_footprint as measure
+
+    return measure(raw)
+
+
 register("throughput", owner=OWNER, run=run_throughput, measure=measure_throughput)
 register("latency", owner=OWNER, run=run_latency, measure=measure_latency)
+register("compile", owner=1046, run=run_compile, measure=measure_compile)
+register("aggregate", owner=1046, run=run_aggregate, measure=measure_aggregate)
+register("caps", owner=1047, run=run_caps, measure=measure_caps)
+register("controlplane", owner=1047, run=run_controlplane, measure=measure_controlplane)
+register("footprint", owner=1048, run=run_footprint, measure=measure_footprint)

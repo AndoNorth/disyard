@@ -1,0 +1,24 @@
+# The flooding tenant of the caps point: one call of bulk level 0 jobs, so admission has to hold
+# the jobs above the caps back. `approach` stays under the global cap of 1,000 live jobs, `cap`
+# fills it, and `together` is the call that runs beside the steady tenant and is above the flood
+# tenant's quota of 1,000. The point selects among them with DSY_CAPS_POINTS and records the rest as
+# not run, since the pool drains about 0.27 jobs per second.
+schema: urn:dsy:schema:load:1.0
+name: characterize-caps-flood
+seed: 16201
+platform: soak
+tenants:
+  - {name: flood, priority_class: bulk, shape: echo, job_class: short}
+shapes:
+  - name: echo
+    level: 0
+    chains: 1
+    aggregate: digest_list
+    bundle: {name: caps-flood, variants: 1}
+arrival: {kind: burst}
+jobs: 250
+verify: 0
+points:
+  - {name: approach, jobs: 250}
+  - {name: cap, jobs: 1000}
+  - {name: together, jobs: 1100}

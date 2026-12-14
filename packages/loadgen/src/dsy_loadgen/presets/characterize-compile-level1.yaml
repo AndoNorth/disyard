@@ -1,0 +1,19 @@
+# The same batch of 100 jobs at level 1 (cpu_burn, 1 s of work), whose entry module differs from the
+# echo of level 0, so its compile key is its own.
+schema: urn:dsy:schema:load:1.0
+name: characterize-compile-level1
+seed: 16
+platform: soak
+tenants:
+  - {name: acme, shape: burn, job_class: short}
+shapes:
+  - name: burn
+    level: 1
+    workload: cpu_burn
+    chains: 1
+    aggregate: digest_list
+    nominal_duration_s: 1
+    bundle: {name: p2-compile-level1, variants: 1}
+arrival: {kind: burst}
+jobs: 100
+verify: 0

@@ -1,0 +1,300 @@
+{
+  "schema": "urn:dsy:schema:baseline:report:1.0",
+  "kind": "baseline",
+  "header": {
+    "run_id": "2026-12-14-soak-aggregate-a9080eca",
+    "date": "2026-12-14",
+    "point": "aggregate",
+    "git_sha": "a9080eca2569658e3c11943c920efefe4963b7f7",
+    "versions_hash": "e0d2947313f028133c6033acda7610866e587733b28a9b48f77792f335452b00",
+    "preset": "soak",
+    "preset_hash": "3e92955c3500f63e6cfc6fce7168074c7fe49de4eec6f836630e3b2628039e13",
+    "nodes": [
+      {
+        "role": "control-plane",
+        "count": 1,
+        "cpus": 1.0,
+        "memory_mib": 1536
+      },
+      {
+        "role": "infra",
+        "count": 1,
+        "cpus": 2.0,
+        "memory_mib": 8192
+      },
+      {
+        "role": "obs",
+        "count": 1,
+        "cpus": 0.5,
+        "memory_mib": 1536
+      },
+      {
+        "role": "compile",
+        "count": 1,
+        "cpus": 0.5,
+        "memory_mib": 1536
+      },
+      {
+        "role": "simulate",
+        "count": 2,
+        "cpus": 0.5,
+        "memory_mib": 1024
+      },
+      {
+        "role": "aggregate",
+        "count": 1,
+        "cpus": 0.5,
+        "memory_mib": 1536
+      }
+    ],
+    "load": {
+      "mode": "fixed",
+      "profile": "characterize-aggregate",
+      "hash": "21d0bdca5804c5e1941c80cf8f42cb4ee073e0323ce6eaf0892cc90efd4da834"
+    },
+    "host": {
+      "cpu_model": "AMD Ryzen 5 7500F 6-Core Processor",
+      "cores": 8,
+      "ram_mib": 24034,
+      "kernel": "6.6.87.2-microsoft-standard-WSL2",
+      "wsl": true
+    },
+    "host_class": "wsl-8c-23g",
+    "allocatable": {
+      "cpu_millis": 8000,
+      "memory_mib": 24034
+    },
+    "config": {
+      "slots": {
+        "aggregate": 1
+      },
+      "caps": {
+        "open": 2000,
+        "global": 1000,
+        "short": 1000,
+        "long": 100
+      },
+      "quotas": {
+        "acme": 1000,
+        "e2e": 1000,
+        "steady": 400,
+        "flood": 1000,
+        "long": 100
+      },
+      "heartbeat_s": 60.0,
+      "checkpoint_interval_s": 600.0
+    },
+    "scenario": {
+      "hash": "21d0bdca5804c5e1941c80cf8f42cb4ee073e0323ce6eaf0892cc90efd4da834",
+      "seeds": [
+        16
+      ]
+    },
+    "cache_state": "warm",
+    "quiet_check": {
+      "passed": true,
+      "findings": []
+    },
+    "rehearsal": false
+  },
+  "measurements": [
+    {
+      "name": "cache_lookup_s",
+      "unit": "s",
+      "n": 1,
+      "warmup_discarded": 0,
+      "min": 1.872204e-05,
+      "p50": 1.872204e-05,
+      "p90": 1.872204e-05,
+      "p99": 1.872204e-05,
+      "max": 1.872204e-05,
+      "mean": 1.872204e-05,
+      "stdev": 0.0,
+      "query": "psql \\timing of 100000 lookups of lookup_cache_entry's statement inside the database, divided by the lookups"
+    },
+    {
+      "name": "n1000_put_s_per_object",
+      "unit": "s",
+      "n": 1,
+      "warmup_discarded": 0,
+      "min": 0.00957920464000199,
+      "p50": 0.00957920464000199,
+      "p90": 0.00957920464000199,
+      "p99": 0.00957920464000199,
+      "max": 0.00957920464000199,
+      "mean": 0.00957920464000199,
+      "stdev": 0.0,
+      "query": "seconds to put the results with 16 threads, per object"
+    },
+    {
+      "name": "n1000_index_build_s",
+      "unit": "s",
+      "n": 1,
+      "warmup_discarded": 0,
+      "min": 0.010552241990808398,
+      "p50": 0.010552241990808398,
+      "p90": 0.010552241990808398,
+      "p99": 0.010552241990808398,
+      "max": 0.010552241990808398,
+      "mean": 0.010552241990808398,
+      "stdev": 0.0,
+      "query": "seconds to build the index of the results in memory"
+    },
+    {
+      "name": "n1000_aggregate_job_s",
+      "unit": "s",
+      "n": 1,
+      "warmup_discarded": 0,
+      "min": 30.498735886998475,
+      "p50": 30.498735886998475,
+      "p90": 30.498735886998475,
+      "p99": 30.498735886998475,
+      "max": 30.498735886998475,
+      "mean": 30.498735886998475,
+      "stdev": 0.0,
+      "query": "seconds from the submit of the aggregate job to its end status"
+    },
+    {
+      "name": "n1000_peak_memory_mib",
+      "unit": "MiB",
+      "n": 1,
+      "warmup_discarded": 0,
+      "min": 135.62109375,
+      "p50": 135.62109375,
+      "p90": 135.62109375,
+      "p99": 135.62109375,
+      "max": 135.62109375,
+      "mean": 135.62109375,
+      "stdev": 0.0,
+      "query": "max over the job's window of the aggregate pod's working set (cAdvisor)"
+    },
+    {
+      "name": "n1000_rows_per_result",
+      "unit": "rows",
+      "n": 1,
+      "warmup_discarded": 0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p90": 1.0,
+      "p99": 1.0,
+      "max": 1.0,
+      "mean": 1.0,
+      "stdev": 0.0,
+      "query": "increase of dsy_worker_aggregate_rows_total over increase of dsy_worker_aggregate_inputs_total in the job's window"
+    },
+    {
+      "name": "n10000_put_s_per_object",
+      "unit": "s",
+      "n": 1,
+      "warmup_discarded": 0,
+      "min": 0.00964846704179945,
+      "p50": 0.00964846704179945,
+      "p90": 0.00964846704179945,
+      "p99": 0.00964846704179945,
+      "max": 0.00964846704179945,
+      "mean": 0.00964846704179945,
+      "stdev": 0.0,
+      "query": "seconds to put the results with 16 threads, per object"
+    },
+    {
+      "name": "n10000_index_build_s",
+      "unit": "s",
+      "n": 1,
+      "warmup_discarded": 0,
+      "min": 0.16911419099778868,
+      "p50": 0.16911419099778868,
+      "p90": 0.16911419099778868,
+      "p99": 0.16911419099778868,
+      "max": 0.16911419099778868,
+      "mean": 0.16911419099778868,
+      "stdev": 0.0,
+      "query": "seconds to build the index of the results in memory"
+    },
+    {
+      "name": "n10000_aggregate_job_s",
+      "unit": "s",
+      "n": 1,
+      "warmup_discarded": 0,
+      "min": 271.44141459302045,
+      "p50": 271.44141459302045,
+      "p90": 271.44141459302045,
+      "p99": 271.44141459302045,
+      "max": 271.44141459302045,
+      "mean": 271.44141459302045,
+      "stdev": 0.0,
+      "query": "seconds from the submit of the aggregate job to its end status"
+    },
+    {
+      "name": "n10000_peak_memory_mib",
+      "unit": "MiB",
+      "n": 1,
+      "warmup_discarded": 0,
+      "min": 250.94140625,
+      "p50": 250.94140625,
+      "p90": 250.94140625,
+      "p99": 250.94140625,
+      "max": 250.94140625,
+      "mean": 250.94140625,
+      "stdev": 0.0,
+      "query": "max over the job's window of the aggregate pod's working set (cAdvisor)"
+    },
+    {
+      "name": "n10000_rows_per_result",
+      "unit": "rows",
+      "n": 1,
+      "warmup_discarded": 0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p90": 1.0,
+      "p99": 1.0,
+      "max": 1.0,
+      "mean": 1.0,
+      "stdev": 0.0,
+      "query": "increase of dsy_worker_aggregate_rows_total over increase of dsy_worker_aggregate_inputs_total in the job's window"
+    }
+  ],
+  "repeats": {
+    "runs": 1,
+    "median_run": 1,
+    "spread_pct": 0.0,
+    "noisy": false
+  },
+  "flags": [
+    "cpu_throttled",
+    "shared_daemon",
+    "single_run"
+  ],
+  "comparison": null,
+  "rows": [
+    {
+      "variant": "aggregate over 1,000 results",
+      "result": "completed",
+      "jobs_per_s": null,
+      "peak_memory_mib": 135.62109375,
+      "peak_disk_mib": null,
+      "first_limit": null
+    },
+    {
+      "variant": "aggregate over 10,000 results",
+      "result": "completed",
+      "jobs_per_s": null,
+      "peak_memory_mib": 250.94140625,
+      "peak_disk_mib": null,
+      "first_limit": null
+    },
+    {
+      "variant": "aggregate over 100,000 results",
+      "result": "not_run",
+      "jobs_per_s": null,
+      "peak_memory_mib": null,
+      "peak_disk_mib": null,
+      "first_limit": null,
+      "reason": "not selected in DSY_P2_AGGREGATE_SIZES"
+    }
+  ],
+  "invariants": {
+    "no_job_lost": true,
+    "no_job_doubled": true,
+    "caps_hold": true
+  }
+}
