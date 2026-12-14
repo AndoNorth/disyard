@@ -234,6 +234,15 @@ def detail(report, raw: dict) -> list[str]:
             f"| {'n/a' if wall is None else f'{wall.p50:.1f}'} "
             f"| {'n/a' if cpu is None else f'{cpu.p50:.1f}'} |"
         )
+    if all(builds(s) == 0 for s in raw["steps"]):
+        lines += [
+            "",
+            "No batch built anything, cold or warm: a bundle with a new name added no cache entry "
+            "and no claim row, so every one of the 400 jobs hit the cache and the cold and warm "
+            "batches were not told apart. The cost of one build and the one-build-per-key rule "
+            "are not measured by this run.",
+        ]
+        return lines
     lines += [
         "",
         "A cold batch builds its bundle once, at most the compile slot count, and a warm batch "

@@ -154,3 +154,16 @@ def test_the_detail_table_shows_each_batch_and_whether_one_build_per_key_held(tm
     assert "| level0 | cold | 1 | 1 | 1 |" in text
     assert "| level0 | warm | 0 | 0 | 0 |" in text
     assert "held." in text
+
+
+def test_a_run_in_which_no_batch_built_says_so_and_claims_no_one_build_rule(tmp_path):
+    """Recorded from the first live run: a renamed bundle added no cache entry, so cold and warm
+    batches both built nothing and the old line called that rule held."""
+    raw = sweep(tmp_path, CompileCluster(cold_builds=0))
+    from types import SimpleNamespace
+
+    report = SimpleNamespace(measurements=measure_compile(raw))
+    lines = compile_point.detail(report, raw)
+    text = "\n".join(lines)
+    assert "No batch built anything" in text
+    assert "builds none: held" not in text
