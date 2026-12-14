@@ -18,6 +18,7 @@ The rest of the package is delivered as well:
 - `dsy_workflow.job`: `JobWorkflow`, with `dsy_workflow.versioning` for its builds and the replay corpus in `corpus/`, whose rules are in `corpus/README.md`.
 - `dsy_workflow.service`: the worker service, which `deploy/workflow/README.md` deploys.
 - `dsy_workflow.harness`: the harness that runs smoke, restart and rollout jobs against a dev server or the cluster.
+- `dsy_workflow.builds`: the promotion that ends a deploy of the workflow worker and the retirement of drained builds, run on the host with the `cluster` extra, as `deploy/workflow/README.md` says.
 
 ## Package data
 
@@ -33,6 +34,7 @@ nix develop -c uv run --frozen python -m dsy_workflow.contract --check FILE
 nix develop -c uv run --frozen python -m dsy_workflow.gen --check
 nix develop -c uv run --frozen python -m dsy_workflow.service
 nix develop -c uv run --frozen python -m dsy_workflow.harness (--address HOST:PORT | --kube-context NAME) describe|smoke|restart|rollout
+nix develop -c uv run --frozen python -m dsy_workflow.builds --kube-context NAME (promote BUILD_ID | retire)
 ```
 
 `dsy_workflow.service` reads its configuration from the environment only and exits 2 when a variable is missing.

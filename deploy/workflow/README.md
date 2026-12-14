@@ -11,7 +11,7 @@ Sizing: [worker-bounds.drawio.svg](worker-bounds.drawio.svg), how the service's 
 | File | Holds |
 | --- | --- |
 | `module.yaml` | the module manifest: the pod at 256 MiB of memory, requests equal to limits, and the nominal entry of the login resource |
-| `Tiltfile.module` | the image build, the two Secrets, the login resource and the Deployment of the build id |
+| `Tiltfile.module` | the image build, the two Secrets, the login resource, the Deployment of the build id and the promotion of the build |
 | `image.sh`, `Dockerfile` | the image: wheels of the workspace packages built on the host, over the third-party packages that `uv.lock` pins by hash, on the pinned `python` image of `deploy/versions.yaml` |
 | `logins.sh`, `logins.py` | the service logins in the app database, whose passwords reach the server as SCRAM verifiers, and the render of the Secrets |
 | `test_render.py`, `test_logins.py` | the render tests, offline through `tilt alpha tiltfile-result`, and the integration tests of the logins against a migrated database |
@@ -25,7 +25,26 @@ It is a lower-case name of at most 40 letters, digits and inner dashes.
 
 Each build runs as its own Deployment, so a second build runs beside the first during a rollout and the first is deleted only once it is drained.
 Within one build the Deployment uses the `Recreate` strategy, because a surge pod does not fit the infra node.
-Making a build current in the worker deployment is the job of `dsy_workflow.versioning`, not of this module.
+
+## Promotion
+
+The Tilt resource of the Deployment is `workflow-worker-<build id>`, and the resource `workflow-worker`, the one a profile enables, is the last step of the deploy.
+Once the Deployment is ready it runs `python -m dsy_workflow.builds --kube-context kind-dsy promote <build id>` on the host, which:
+
+1. waits until the build polls, and makes it current in the worker deployment, so Temporal gives it every new job
+2. waits 30 s when another build was current, so a job that build was starting is counted
+3. deletes the Deployment of each other build that no open job is pinned to, and keeps the others
+
+It prints `current: <build id> (was <build id>|none)`, then `retired: <build id>` or `kept: <build id> pinned <n>` for each other build.
+Without this step a deploy only added a Deployment: Temporal kept new jobs on the build made current before, and every older build stayed on the infra node, whose budget holds two builds.
+
+A kept build runs until its pinned jobs end, and then this deletes it:
+
+```sh
+nix develop -c uv run --frozen python -m dsy_workflow.builds --kube-context kind-dsy retire
+```
+
+Run either by hand under the cluster lock, as a deploy does.
 
 To build the image by hand:
 

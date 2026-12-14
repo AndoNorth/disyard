@@ -1,5 +1,6 @@
 """The rollout of a build of the workflow worker: making it current, counting the jobs still pinned
-to an old build, moving an open job to a fixed build, and deleting an old build once it is drained.
+to an old build, moving an open job to a fixed build, deleting an old build once it is drained, and
+the promotion that ends every deploy and does the first and the last of these.
 
 SDK 1.35.0 has no client method for worker deployments, so each step is a raw call of the workflow
 service. Every job is pinned and finishes on the build that started it, so an old build runs until
@@ -36,6 +37,10 @@ KUBE_NAMESPACE = "dsy-control"
 POLLERS_S = 120.0
 # The only field of the options a move changes; any other path is refused or silently ignored.
 OVERRIDE_MASK = "versioning_override"
+# A job whose first workflow task the build made current before was running at the switch is pinned
+# to that build once the task completes, within the default workflow task timeout of 10 s, and
+# visibility counts it a few seconds later, so the old builds are counted only after this wait.
+SETTLE_S = 30.0
 
 MoveState = Literal["overridden", "moved", "reverted"]
 
@@ -57,6 +62,16 @@ class Drainage:
     @property
     def drained(self) -> bool:
         return self.pinned == 0
+
+
+@dataclass(frozen=True)
+class Promotion:
+    current: str
+    # The build current before, or None on a first deploy.
+    previous: str | None
+    # The other deployed builds, deleted with no open job pinned to them, or kept with some.
+    retired: tuple[Drainage, ...]
+    kept: tuple[Drainage, ...]
 
 
 @dataclass(frozen=True)
@@ -305,3 +320,43 @@ async def retire(client: Client, build_id: str, delete: Callable[[str], None]) -
         raise ValueError(f"build {build_id} is current")
     await asyncio.to_thread(delete, build_id)
     return drained
+
+
+async def retire_drained(
+    client: Client, builds: list[str], delete: Callable[[str], None]
+) -> tuple[tuple[Drainage, ...], tuple[Drainage, ...]]:
+    """Retires each of the builds that no open job is pinned to, and returns the drainage of the
+    builds it deleted and of those it kept. The current build, if listed, is skipped."""
+    now = await current(client)
+    retired, kept = [], []
+    for build_id in builds:
+        if build_id == now:
+            continue
+        try:
+            retired.append(await retire(client, build_id, delete))
+        except NotDrained as busy:
+            kept.append(busy.drainage)
+    return tuple(retired), tuple(kept)
+
+
+async def promote(
+    client: Client,
+    build_id: str,
+    deployed: list[str],
+    delete: Callable[[str], None],
+    settle_s: float = SETTLE_S,
+    timeout_s: float = POLLERS_S,
+) -> Promotion:
+    """Makes the build current once its pollers are seen, then retires each other deployed build
+    that no open job is pinned to, and keeps the rest for a later `retire_drained` once their jobs
+    end.
+
+    The last step of every deploy, because a deploy that only adds the build's Deployment leaves
+    new jobs on the build made current before, and leaves every older build on the node.
+    """
+    previous = await set_current(client, build_id, timeout_s)
+    if previous not in (None, build_id):
+        await asyncio.sleep(settle_s)
+    others = [b for b in deployed if b != build_id]
+    retired, kept = await retire_drained(client, others, delete)
+    return Promotion(build_id, previous, retired, kept)

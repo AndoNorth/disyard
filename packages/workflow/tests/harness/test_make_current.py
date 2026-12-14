@@ -7,8 +7,8 @@ from types import SimpleNamespace
 
 import pytest
 from dsy_clusterkit import Refused
+from dsy_workflow import builds
 from dsy_workflow.contract import naming
-from dsy_workflow.harness import cluster
 from dsy_workflow.harness.cluster import CurrentBuild, make_deployed_current
 
 
@@ -46,7 +46,7 @@ def run(monkeypatch, current: str, deployed: list[str], raced: str | None = None
     """The helper's result, or the Refused it raised, and the builds it wrote as current."""
     service = Service(current, raced)
     client = SimpleNamespace(namespace="dsy", identity="test", workflow_service=service)
-    monkeypatch.setattr(cluster, "kubectl", lambda context, *args: " ".join(deployed))
+    monkeypatch.setattr(builds, "kubectl", lambda context, *args: " ".join(deployed))
     try:
         result = asyncio.run(make_deployed_current(client, "kind-dsy", timeout_s=1))
     except Refused as refused:
