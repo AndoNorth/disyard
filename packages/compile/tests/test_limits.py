@@ -63,6 +63,14 @@ def closed_port() -> str:
     return f"http://127.0.0.1:{free_port()}/"
 
 
+def host_user() -> str:
+    """The container user that is the invoking user on the host, so the build reads and writes the
+    test's 0700 folders as the test does. Root in a rootless daemon is the invoking user, and any
+    other uid there is a subordinate one that cannot enter them."""
+    options = helpers.run("docker", "info", "--format", "{{.SecurityOptions}}").stdout
+    return "0:0" if "rootless" in options else f"{os.getuid()}:{os.getgid()}"
+
+
 def test_build_timeout_on_heavy_bundle(tmp_path, capsys):
     path = heavy.write(heavy.LARGEST_BUILDING_MIB, tmp_path / "b")
     start = time.monotonic()
@@ -195,7 +203,7 @@ def test_no_network_step(t1, locked, tmp_path, capsys):
     run += ["--network", "none", "--memory", "1g", "--memory-swap", "1g", "--cpus", "1"]
     run += [
         "--user",
-        f"{os.getuid()}:{os.getgid()}",
+        host_user(),
         "-e",
         "HOME=/tmp",
         "-e",
