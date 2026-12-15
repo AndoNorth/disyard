@@ -1,7 +1,7 @@
 # Baseline contract
 
 Owner epic: #16 (system characterization and soak tests).
-Version: 3, in [VERSION](VERSION).
+Version: 4, in [VERSION](VERSION).
 The [Consumers](#consumers) section names who reads each part.
 
 A baseline here is a measured report of the platform on one preset and one host class: the numbers, the settings they were measured under, and whether the platform stayed correct while they were taken.
@@ -26,7 +26,8 @@ A report has:
 
 `query` is a Prometheus expression, `ledger:<field>` for a figure read from the load ledger, or `cgroup:<file>` for the sampled `memory.events`.
 A `dsy_` name in a Prometheus expression is a series of [contracts/instrumentation](../instrumentation/README.md), with the suffixes of a histogram (`_bucket`, `_sum`, `_count`), and a test reads each one so that a query cannot name a metric that moved.
-`first_limit.signal` is one of `throughput_stall`, `memory_stall`, `oom_killed`, `disk_full` and `timeout_storm`.
+`first_limit.signal` is one of `throughput_stall`, `memory_stall`, `oom_killed`, `disk_full`, `timeout_storm` and `deadline_exceeded`.
+`deadline_exceeded` is a task that its worker stopped at the deadline of its pool, such as an aggregate job that ends `aggregate_timeout`: the task needs more time than the pool gives it.
 
 ### Correctness invariants
 

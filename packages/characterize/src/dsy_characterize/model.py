@@ -38,7 +38,14 @@ Flag = Literal[
     "single_run",
     "slots_drifted",
 ]
-Signal = Literal["throughput_stall", "memory_stall", "oom_killed", "disk_full", "timeout_storm"]
+Signal = Literal[
+    "throughput_stall",
+    "memory_stall",
+    "oom_killed",
+    "disk_full",
+    "timeout_storm",
+    "deadline_exceeded",
+]
 
 
 class Strict(BaseModel):
