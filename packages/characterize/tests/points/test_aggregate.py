@@ -1,5 +1,5 @@
 """Issue #1046 (P.2): the aggregate point runs one aggregate-only job at each result count, times
-100,000 compile cache lookups, stops at the first limit of the aggregate pod naming it, leaves the
+100,000 compile cache lookups, stops at the first limit of the aggregate pool naming it, leaves the
 larger sizes `not_run`, and states from the 100,000-result job whether an automatic aggregate
 trigger is needed."""
 
@@ -24,15 +24,19 @@ from dsy_characterize.points.aggregate import (
 )
 from dsy_characterize.points.live import StepFailed
 from fakes import Cluster, fetch
+from test_publish import publish_point
 
 PUT_S_PER_OBJECT = 0.002
 JOB_S = {1_000: 12.0, 10_000: 70.0, 100_000: 400.0}
+# The soak run's 100,000-result job, which the worker stopped as `aggregate_timeout`.
+DEADLINE_JOB_S = {**JOB_S, 100_000: 690.0}
 
 
 class AggregateCluster(Cluster):
-    def __init__(self, killed_at=None):
+    def __init__(self, killed_at=None, timed_out_at=None):
         super().__init__()
         self.killed_at = killed_at
+        self.timed_out_at = timed_out_at
         self.current = 0
 
     def live(self):
@@ -49,29 +53,35 @@ class AggregateCluster(Cluster):
             "kube_pod_container_status_restarts_total": 1.0
             if self.current == self.killed_at
             else 0.0,
+            "dsy_worker_tasks_total": 1.0 if self.current == self.timed_out_at else 0.0,
         }
         name = next(k for k in value if k in expr)
         return [{"metric": {}, "value": [0, str(value[name])]}]
 
 
-def fixtures(cluster, failing=None):
+def fixtures(cluster, failing=None, job_s=JOB_S):
     def put(count, tenant):
         cluster.current = count
         return [{"task": f"simulate-{i}"} for i in range(count)], count * PUT_S_PER_OBJECT
 
     def aggregate(entries, tenant, key):
         status = "failed" if len(entries) == failing else "succeeded"
-        return {"status": status, "index_build_s": len(entries) / 1e5, "job_s": JOB_S[len(entries)]}
+        return {"status": status, "index_build_s": len(entries) / 1e5, "job_s": job_s[len(entries)]}
 
     return Fixtures(put_results=put, lookups=lambda n: n * 1.8e-5, aggregate=aggregate)
 
 
-def sweep(tmp_path, cluster, sizes=SIZES, failing=None):
+def sweep(tmp_path, cluster, sizes=SIZES, failing=None, job_s=JOB_S):
     folder = tmp_path / "aggregate-20261213t000000z-1"
     folder.mkdir(parents=True)
     ctx = SimpleNamespace(data_dir=folder, preset="soak", repeats=1)
     return sweep_aggregate(
-        ctx, cluster.live(), fetch, fixtures(cluster, failing), announce=lambda s: None, sizes=sizes
+        ctx,
+        cluster.live(),
+        fetch,
+        fixtures(cluster, failing, job_s),
+        announce=lambda s: None,
+        sizes=sizes,
     )
 
 
@@ -99,10 +109,46 @@ def test_a_limit_stops_the_sweep_names_it_and_leaves_the_rest_not_run(tmp_path):
     assert invariants(raw).no_job_lost
 
 
-def test_a_job_that_fails_with_no_oom_kill_is_a_failure_of_the_point_and_no_limit(tmp_path):
+def test_a_job_that_fails_with_no_oom_kill_or_deadline_is_a_failure_of_the_point(tmp_path):
     with pytest.raises(StepFailed, match="ended failed"):
         sweep(tmp_path, AggregateCluster(), failing=1_000)
-    assert classify({"status": "succeeded"}, oom=False) is None
+    assert classify({"status": "succeeded"}, oom=False, past_deadline=False) is None
+
+
+def test_a_job_stopped_at_the_pool_deadline_is_the_first_limit_and_the_report_is_written(
+    tmp_path,
+):
+    """On soak the 100,000-result job ended `aggregate_timeout` after 690 s and the point raised,
+    so no report was written. A job the worker stopped at the pool's deadline is a limit."""
+    cluster = AggregateCluster(timed_out_at=100_000)
+
+    def run(ctx, live, fetch):
+        return sweep_aggregate(
+            ctx,
+            cluster.live(),
+            fetch,
+            fixtures(cluster, failing=100_000, job_s=DEADLINE_JOB_S),
+            announce=lambda s: None,
+            sizes=SIZES,
+        )
+
+    report, text, code, _ = publish_point(tmp_path, "aggregate", run, measure_aggregate)
+    assert code == 0
+    assert report.kind == "baseline" and report.invariants.no_job_lost
+    last = next(r for r in report.rows if r.variant == "aggregate over 100,000 results")
+    assert last.result == "stopped"
+    assert (last.first_limit.component, last.first_limit.signal) == (
+        "aggregate",
+        "deadline_exceeded",
+    )
+    by_name = {m.name: m for m in report.measurements}
+    assert by_name["n100000_aggregate_job_s"].p50 == 690.0
+    assert by_name["n100000_put_s_per_object"].p50 == pytest.approx(PUT_S_PER_OBJECT)
+    assert "| 100,000 |" in text and "| aggregate deadline_exceeded |" in text
+    assert (
+        "not decided, the 100,000-result job stopped at aggregate deadline_exceeded after 690.0 s"
+        in text
+    )
 
 
 def test_a_result_fixture_is_a_document_the_aggregate_pool_parses():

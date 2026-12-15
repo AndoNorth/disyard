@@ -187,7 +187,8 @@
             "memory_stall",
             "oom_killed",
             "disk_full",
-            "timeout_storm"
+            "timeout_storm",
+            "deadline_exceeded"
           ],
           "title": "Signal",
           "type": "string"

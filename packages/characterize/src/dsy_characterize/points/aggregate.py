@@ -3,7 +3,7 @@
 
 The results are generated fixtures put into the object store, so no simulate job runs, and the
 index over them is uploaded and submitted as `dsy-load aggregate` does. A size whose job reaches a
-limit of the aggregate pod ends the sweep: the larger sizes are `not_run` and name that limit.
+limit of the aggregate pool ends the sweep: the larger sizes are `not_run` and name that limit.
 The sizes run are `DSY_P2_AGGREGATE_SIZES` (comma separated), all three by default.
 """
 
@@ -69,20 +69,30 @@ def sizes_to_run(env: dict[str, str] | None = None) -> tuple[int, ...]:
     return chosen
 
 
-def classify(job: dict, oom: bool) -> dict | None:
+def classify(job: dict, oom: bool, past_deadline: bool) -> dict | None:
     """The first limit of an aggregate job, by the vocabulary of the limit detector: the pod killed
-    for memory. A job that ends in any other status is not a limit but a broken fixture or a
-    broken pool, so it raises and no report is made."""
+    for memory, or a job that failed because the worker stopped it at the pool's deadline. A job
+    that fails in any other way is not a limit but a broken fixture or a broken pool, so it raises
+    and no report is made."""
     if oom:
         return {"component": "aggregate", "signal": "oom_killed"}
-    if job["status"] != "succeeded":
-        raise StepFailed(f"the aggregate job ended {job['status']}, which is no limit of the pool")
-    return None
+    if job["status"] == "succeeded":
+        return None
+    if past_deadline:
+        return {"component": "aggregate", "signal": "deadline_exceeded"}
+    raise StepFailed(f"the aggregate job ended {job['status']}, which is no limit of the pool")
 
 
-def trigger_line(job_s: float | None) -> str:
+def trigger_line(job_s: float | None, stopped: dict | None = None) -> str:
     """Whether the last job of a batch should start the aggregate on its own, which pays when the
-    aggregate-only job costs more than the read of 100,000 jobs it replaces."""
+    aggregate-only job costs more than the read of 100,000 jobs it replaces. A job stopped at a
+    limit never finished, so it decides nothing; `stopped` is that step."""
+    if stopped is not None:
+        limit = stopped["limit"]
+        return (
+            "automatic aggregate trigger: not decided, the 100,000-result job stopped at "
+            f"{limit['component']} {limit['signal']} after {stopped['job_s']:.1f} s"
+        )
     if job_s is None:
         return "automatic aggregate trigger: not decided, the 100,000-result job did not run"
     verdict = "needed" if job_s > READ_100K_S else "not needed"
@@ -120,6 +130,17 @@ def was_killed(live: Live, start: float, end: float) -> bool:
     return bool(answer) and float(answer[0]["value"][1]) > 0
 
 
+def ran_past_deadline(live: Live, start: float, end: float) -> bool:
+    """Whether an aggregate task attempt in the window ended `aggregate_timeout`. The job status of
+    a failed job carries no task detail, so the worker's own count of exit classes says why."""
+    span = max(int(end - start), 15)
+    answer = live.instant(
+        "sum(increase(dsy_worker_tasks_total"
+        f'{{pool="aggregate",exit_class="aggregate_timeout"}}[{span}s] @ {int(end)}))'
+    )
+    return bool(answer) and float(answer[0]["value"][1]) > 0
+
+
 def sweep_aggregate(
     ctx: Context,
     live: Live,
@@ -148,7 +169,7 @@ def sweep_aggregate(
             job = use.aggregate(entries, "acme", f"agg-{stamp}-{n}")
             live.sleep(30)
             end = live.now()
-            limit = classify(job, was_killed(live, start, end))
+            limit = classify(job, was_killed(live, start, end), ran_past_deadline(live, start, end))
             steps.append(
                 {
                     "results": n,
@@ -211,8 +232,12 @@ def decided_job_s(raw: dict) -> float | None:
     )
 
 
+def stopped_last_step(raw: dict) -> dict | None:
+    return next((s for s in raw["steps"] if s["results"] == SIZES[-1] and s["limit"]), None)
+
+
 def invariants(raw: dict) -> Invariants:
-    # A job that ended at a limit is a finding about the pod, not a lost job.
+    # A job that ended at a limit is a finding about the pool, not a lost job.
     lost = any(s["status"] != "succeeded" and not s["limit"] for s in raw["steps"])
     return Invariants(no_job_lost=not lost, no_job_doubled=True, caps_hold=True)
 
@@ -270,7 +295,7 @@ def detail(report, raw: dict) -> list[str]:
         f"{raw['lookups']:,} compile cache lookups took {raw['lookups_s']:.2f} s, "
         f"{raw['lookups_s'] / raw['lookups'] * 1e6:.1f} us each.",
         "",
-        trigger_line(decided_job_s(raw)) + ".",
+        trigger_line(decided_job_s(raw), stopped_last_step(raw)) + ".",
     ]
     return lines
 

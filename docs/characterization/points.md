@@ -43,9 +43,9 @@ One aggregate-only job over 1,000, 10,000 and 100,000 results (`characterize-agg
 
 - Per size: the time per object put, the index build time, the job's duration from submit to its end status, the aggregate pod's peak memory and the rows per result (`dsy_worker_aggregate_rows_total` over `dsy_worker_aggregate_inputs_total`).
 - 100,000 compile cache lookups are timed inside the database, as a loop of the statement `lookup_cache_entry` runs, and reported per lookup. The cache holds few entries, so this is the cost of the index probe and not of a large cache.
-- The first size whose job ends at a limit of the aggregate pod stops the sweep: the pod killed for memory is `oom_killed`, and a job that ends in any other status raises and writes no report, because it is a broken fixture or pool and not a limit. The limit is named in the report's row and the larger sizes are `not_run`, with that reason.
+- The first size whose job ends at a limit of the aggregate pool stops the sweep: the pod killed for memory is `oom_killed`, and a job the worker stopped at the pool's deadline (an attempt counted `aggregate_timeout` in `dsy_worker_tasks_total` over the job's window) is `deadline_exceeded`. A job that fails in any other way raises and writes no report, because it is a broken fixture or pool and not a limit. The limit is named in the report's row and the larger sizes are `not_run`, with that reason.
 - `DSY_P2_AGGREGATE_SIZES=1000,10000` runs only the sizes it lists, and the others are `not_run`, so a run can fit the time available. Run it with `--repeats 1`: each repeat puts the fixtures again.
-- The report ends with one line on the automatic aggregate trigger: needed when the 100,000-result job costs more than the 158.6 s read of 100,000 jobs, not needed otherwise, and not decided when that size did not run.
+- The report ends with one line on the automatic aggregate trigger: needed when the 100,000-result job costs more than the 158.6 s read of 100,000 jobs, not needed otherwise, and not decided when that size did not run or stopped at a limit, which the line names with the seconds the job ran.
 - The fixtures stay in the object store until the reaper removes them.
 
 ## footprint
