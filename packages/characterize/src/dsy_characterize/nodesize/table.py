@@ -35,13 +35,12 @@ INTRO = (
     "512 history shards, one run per row, Temporal at 1 CPU and Postgres at 1 CPU.\n"
     "Each row links to its report in the [baseline contract](../../contracts/baseline/README.md) "
     "format.\n"
-    "The last row is the whole platform on preset `soak`{status}."
+    "The last row is the whole platform on preset `soak`{tail}"
 )
 
 FOOTNOTE = (
-    "Peak memory is anonymous memory of the container's cgroup. Postgres has 1 GiB of memory "
-    "except "
-    "in the last required row, where it has 512 MiB.\n"
+    "In the Temporal-only rows peak memory is anonymous memory of the container's cgroup, and "
+    "Postgres has 1 GiB of memory except in the last required row, where it has 512 MiB.\n"
     "Spike S3b's figures are printed for the reader: a different host, so no row is checked "
     "against them ([spike](../delivery/spikes/temporal.md))."
 )
@@ -127,6 +126,15 @@ def has_platform_report(docs: Path) -> bool:
     return any(docs.glob(f"*-soak-{PLATFORM_POINT}-*.json"))
 
 
+def platform_tail(docs: Path) -> str:
+    if not has_platform_report(docs):
+        return ", which is not run yet."
+    return (
+        ": its cells are the whole platform's, not Temporal's, and "
+        "[points.md](points.md#nodesize-platform) says what each holds."
+    )
+
+
 def platform_row(docs: Path) -> str:
     found = sorted(docs.glob(f"*-soak-{PLATFORM_POINT}-*.json"))
     if found:
@@ -195,7 +203,7 @@ def render_table(docs: Path = DOCS, preset_file: Path = SOAK_PRESET) -> str:
     lines = [
         "# Node-size table",
         "",
-        INTRO.format(status="" if has_platform_report(docs) else ", which is not run yet"),
+        INTRO.format(tail=platform_tail(docs)),
         "",
         "| Variant | Result | Jobs per second | Peak Temporal memory (MiB) "
         "| Peak Postgres disk (MiB) "

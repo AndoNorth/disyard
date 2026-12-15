@@ -12,7 +12,7 @@ import pytest
 from dsy_characterize import REGISTRY, Context, register
 from dsy_characterize import registry as registry_module
 
-# Each stubbed point name and the issue that builds it.
+# Each point name and the issue that builds it.
 EXPECTED_OWNERS = {
     "throughput": 1045,
     "latency": 1045,
@@ -38,29 +38,13 @@ def test_every_point_of_the_lane_issues_is_registered_with_its_owner():
     assert {name: p.owner for name, p in REGISTRY.items()} == EXPECTED_OWNERS
 
 
-# The points a lane has built run on a cluster, so they are no longer stubs.
-BUILT = {
-    "throughput",
-    "latency",
-    "compile",
-    "aggregate",
-    "caps",
-    "controlplane",
-    "footprint",
-    "nodesize-platform",
-}
-
-
-@pytest.mark.parametrize(
-    "name,owner", sorted((n, o) for n, o in EXPECTED_OWNERS.items() if n not in BUILT)
-)
-def test_a_stub_exits_3_and_names_its_owner(name, owner):
-    result = run_module(name)
-    assert (result.returncode, result.stderr, result.stdout) == (
-        3,
-        f"not implemented: owned by #{owner}\n",
-        "",
-    )
+def test_a_stub_exits_3_and_names_its_owner(monkeypatch, capsys):
+    stub = registry_module.register_stub("stubbed", owner=9999)
+    REGISTRY.pop("stubbed")
+    monkeypatch.setattr(registry_module, "REGISTRY", {"stubbed": stub})
+    assert registry_module.main(["stubbed"]) == 3
+    captured = capsys.readouterr()
+    assert (captured.err, captured.out) == ("not implemented: owned by #9999\n", "")
 
 
 def test_an_unregistered_name_exits_2():

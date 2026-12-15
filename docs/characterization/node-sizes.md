@@ -2,7 +2,7 @@
 
 Temporal-only rows: the memory a Temporal and a Postgres container need for 100,000 jobs, measured on the harness (`python -m dsy_characterize.nodesize`) with 100 jobs in flight, 512 history shards, one run per row, Temporal at 1 CPU and Postgres at 1 CPU.
 Each row links to its report in the [baseline contract](../../contracts/baseline/README.md) format.
-The last row is the whole platform on preset `soak`.
+The last row is the whole platform on preset `soak`: its cells are the whole platform's, not Temporal's, and [points.md](points.md#nodesize-platform) says what each holds.
 
 | Variant | Result | Jobs per second | Peak Temporal memory (MiB) | Peak Postgres disk (MiB) | First limit | Report | Spike S3b, other host |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -16,7 +16,7 @@ The last row is the whole platform on preset `soak`.
 | temporal 4 GiB, default cache keys | not_run: optional row, not run: host time went to the six required rows | n/a | n/a | n/a | none | [2026-12-08-harness-nodesize-default-4g-33f536fe](2026-12-08-harness-nodesize-default-4g-33f536fe.md) | none |
 | whole platform on preset soak, 16 h window at full load | completed | 0.27 | 790 | 1,552 | none | [2026-12-14-soak-nodesize-platform-43982a2b](2026-12-14-soak-nodesize-platform-43982a2b.md) | none |
 
-Peak memory is anonymous memory of the container's cgroup. Postgres has 1 GiB of memory except in the last required row, where it has 512 MiB.
+In the Temporal-only rows peak memory is anonymous memory of the container's cgroup, and Postgres has 1 GiB of memory except in the last required row, where it has 512 MiB.
 Spike S3b's figures are printed for the reader: a different host, so no row is checked against them ([spike](../delivery/spikes/temporal.md)).
 
 ## What the rows show

@@ -5,7 +5,7 @@ of the generator."""
 import shutil
 
 import pytest
-from dsy_characterize.nodesize.table import DOCS, TABLE, MissingReport, load, main, render_table
+from dsy_characterize.nodesize.table import DOCS, TABLE, MissingReport, main, render_table
 
 
 def row_of(table: str, variant: str) -> list[str]:
@@ -45,13 +45,13 @@ def test_the_platform_row_says_it_was_not_run_and_why_until_its_report_exists(tm
 
 
 def test_the_platform_row_is_the_value_of_its_committed_report():
-    report = load(next(DOCS.glob("*-soak-nodesize-platform-*.json")))
-    row = report.rows[0]
-    cells = row_of(render_table(DOCS), "whole platform on preset soak, 16 h window at full load")
-    assert cells[1] == row.result
-    assert cells[2] == f"{round(row.jobs_per_s, 2)}"
-    assert cells[6].startswith(f"[{report.header.run_id}]")
-    assert "has not run" not in render_table(DOCS)
+    table = render_table(DOCS)
+    # The values of 2026-12-14-soak-nodesize-platform-43982a2b.json: appdb peaked at 790 MiB,
+    # temporaldb's store at 1,552 MiB, and no limit was reached.
+    cells = row_of(table, "whole platform on preset soak, 16 h window at full load")
+    assert cells[1:6] == ["completed", "0.27", "790", "1,552", "none"]
+    assert cells[6].startswith("[2026-12-14-soak-nodesize-platform-43982a2b]")
+    assert "has not run" not in table
 
 
 def test_every_linked_report_exists_and_the_committed_table_is_the_generated_one():
