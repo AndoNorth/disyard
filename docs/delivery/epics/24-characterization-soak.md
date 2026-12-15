@@ -41,8 +41,9 @@ The soak preset's node CPU limits sum to 6 CPUs with observability on against th
 **standard_load (settled). Hybrid.**
 The node-size table has about 6 Temporal-only rows from a harness, plus one whole-platform row on preset `soak`.
 Temporal-only rows reproduce spike S3b's shape (2 tasks of 50 ms, 100 jobs in flight, Temporal and Postgres in containers, workers on the host) and vary its axes cheaply.
-The whole-platform row runs 100,000 real jobs through the dispatch API, admission, placement, the pools and the store, and tells whether the platform as a whole holds the load.
-The row's duration is re-derived in section 1.2 because the plan assumed two simulate slots and preset `soak` runs one: about 31 h on one slot and about 16 h on two [estimate].
+The whole-platform row loads the platform as a whole, through the dispatch API, admission, placement, the pools and the store, with one saturating level 0 scenario on preset `soak`'s own slots, for 16 hours or 100,000 jobs, whichever ends first, and tells whether the platform holds the load.
+The captain rescoped the row from 100,000 jobs to a 16 h window at full load, with the job count following the measured rate: at the 0.274 jobs/s that level 0 saturates at on `soak`, with one slot or two, 16 h is about 15,800 jobs [estimate], and 100,000 jobs would take about 101 h (section 1.2).
+The stores' growth per 10,000 jobs is measured and projected to 100,000 jobs, marked estimate.
 
 **careful (settled). The lanes part gets a careful review.**
 Lane 0 and the characterization lane R pin `contracts/baseline` v1, the report format that every later run, the comparison and the soak's results read.
@@ -77,7 +78,7 @@ The plan reported these defaults for the epic's open questions, and nothing in t
 Every pool Deployment has `replicas: 1` with a `Recreate` strategy (`deploy/workers/pool.star:131-132` [read]), and the `soak` Tilt profile reuses the `ci` module selection (`modules: ci` in `deploy/tilt/profiles.yaml` [read]), so `soak` runs one simulate pod today, even though it has two simulate nodes.
 The 60 h paced job would hold the only simulate slot for 60 of the run's 72 hours, so at most 12 slot-hours (17 percent) remain for short jobs [estimate, arithmetic in section 1.2].
 The captain chose to make the replica count follow the preset's slot file, as a `revisit` child of #10 ([#1064](https://github.com/AndoNorth/disyard/issues/1064)), over scaling the workers at run time and over staying on one slot.
-What it gives: durable slots that the preset states, and two simulate slots for the soak and the platform row (about 16 h for the 100,000 jobs [estimate]).
+What it gives: durable slots that the preset states, and two simulate slots for the soak and the platform row (the platform row's 16 h window and its two slots, section 1.2).
 What it gives up: it changes a closed epic, #15's `node_loss` expectation (the pod moves to the other node) is read against the two-pod state, and the runs that need two slots from the preset (N.2, the T2 part of Q.1) wait for the revisit.
 The characterization lanes do not edit `deploy/**`; the revisit is its own issue and its own pull request.
 P.1 still varies the slot count through `Cluster.scale` of #15 for the throughput sweep, and its first acceptance line shows two simulate pods Ready on the two simulate nodes (whether the 1,024 MiB node fits one 640 Mi slot pod per node, and whether any anti-affinity rule applies, is [unverified]); the finding goes to the revisit.
@@ -133,7 +134,7 @@ Nothing of the program exists: `packages/characterize` and `contracts/baseline` 
 
 | Epic body says | Landed code and contracts say | Spec follows |
 | --- | --- | --- |
-| The 100,000-job run takes "about 50 minutes at Temporal's 1 CPU" and the plan wrote "about 15 h per whole-platform row" | The 50 minutes is the Temporal-only harness at 32 to 34 jobs/s [read, spike S3b]. A whole-platform job costs 1.12 s on the one simulate slot (2,000 jobs in 2,235 s [read]), so 100,000 jobs take 112,000 s, about 31 h on one slot and about 16 h on two [estimate]. The plan's 15 h assumed two slots | Both figures are stated; the row's duration is set by the slot count of Q1 (two slots once [#1064](https://github.com/AndoNorth/disyard/issues/1064) merges), and the hybrid total is about 5 h of harness rows plus the platform row, about 36 h on one slot or about 21 h on two [estimate] |
+| The 100,000-job run takes "about 50 minutes at Temporal's 1 CPU" and the plan wrote "about 15 h per whole-platform row" | The 50 minutes is the Temporal-only harness at 32 to 34 jobs/s [read, spike S3b]. A whole-platform job cost 1.12 s on `ci` (2,000 jobs in 2,235 s [read]), and that figure gave about 31 h on one slot and about 16 h on two. On `soak` a level 0 job costs 3.64 s at one slot and at two, 0.274 jobs/s, because the aggregate slot binds [read, [soak throughput report](../../characterization/2026-12-13-soak-throughput-d5465aa7.md)], so 100,000 jobs take about 365,000 s, about 101 h, and a second simulate slot does not shorten that | The row is a 16 h window at full load and its job count follows the rate: about 15,800 jobs [estimate], compared in its report with 16 h times the two-slot rate, and a difference over 25 percent is explained there. Store growth per 10,000 jobs is projected to 100,000 jobs and marked estimate. The hybrid total is about 5 h of harness rows plus 16 h for the platform row, about 21 h [estimate] |
 | Throughput against workers varies "slots per pool" | Every pool Deployment has one replica (`deploy/workers/pool.star:131` [read]); slots per pool is a runtime scale and not a preset key today | P.1 varies it through `Cluster.scale` of #15 for the sweep and records the slots in the header; a row with a drifted replica count is refused, and Q1 makes the preset's count follow its slot file ([#1064](https://github.com/AndoNorth/disyard/issues/1064)) |
 | "Job mix: mostly short jobs at about half of capacity, and a few paced long jobs, one of about 60 hours" | On one simulate slot the 60 h job leaves 12 of 72 slot-hours [estimate] | Q1 (settled, `preset_replicas`); with two simulate slots the short mix is half of the other slot's measured saturation rate |
 | The soak runs the package index outage "during a compile wave" | Preset `soak` has `mirror: false` (`deploy/presets/soak.yaml:43` [read]), but the Tilt module selection uses `modules: ci` and the mirror module lists `profiles: [ci]` (`deploy/mirror/module.yaml`, `deploy/tilt/profiles.yaml` [read]), so the Tilt run deploys the mirror on `soak` | What `mirror: false` controls (a host-side flag, not the in-cluster mirror) is [unverified]; S.1's first acceptance line reads the running `soak` cluster and the `compile_mirror_down` disruption is dropped from the timetable if the mirror is absent |
@@ -240,7 +241,7 @@ Every T2 acceptance line is run on a cluster the worker started, under the clust
 | [#1047](https://github.com/AndoNorth/disyard/issues/1047) | P.3 Cap saturation and control plane cost | P.1 [#1045](https://github.com/AndoNorth/disyard/issues/1045) |
 | [#1048](https://github.com/AndoNorth/disyard/issues/1048) | P.4 Footprint | P.1 [#1045](https://github.com/AndoNorth/disyard/issues/1045) |
 | [#1049](https://github.com/AndoNorth/disyard/issues/1049) | N.1 The Temporal-only node-size rows | H.3 [#1041](https://github.com/AndoNorth/disyard/issues/1041), R.1 [#1042](https://github.com/AndoNorth/disyard/issues/1042) |
-| [#1050](https://github.com/AndoNorth/disyard/issues/1050) | N.2 The whole-platform row | N.1 [#1049](https://github.com/AndoNorth/disyard/issues/1049), P.1 [#1045](https://github.com/AndoNorth/disyard/issues/1045); [#1064](https://github.com/AndoNorth/disyard/issues/1064) (the answer to Q1) |
+| [#1050](https://github.com/AndoNorth/disyard/issues/1050) | N.2 The whole-platform row, a 16 h window at full load | N.1 [#1049](https://github.com/AndoNorth/disyard/issues/1049), P.1 [#1045](https://github.com/AndoNorth/disyard/issues/1045); [#1064](https://github.com/AndoNorth/disyard/issues/1064) (the answer to Q1) |
 | [#1051](https://github.com/AndoNorth/disyard/issues/1051) | N.3 The node-size table and the host statement | N.2 [#1050](https://github.com/AndoNorth/disyard/issues/1050) |
 | [#1052](https://github.com/AndoNorth/disyard/issues/1052) | S.1 Soak scenario files | lane 0, P.1 [#1045](https://github.com/AndoNorth/disyard/issues/1045) (the measured saturation rate that sets the steady rate; `dsy-load calibrate` sets it until then); #18 lane 0 |
 | [#1053](https://github.com/AndoNorth/disyard/issues/1053) | S.2 Criteria C1 to C8 and their recorded fixtures | lane 0, S.1 [#1052](https://github.com/AndoNorth/disyard/issues/1052) |
@@ -254,6 +255,16 @@ Every T2 acceptance line is run on a cluster the worker started, under the clust
 | [#1061](https://github.com/AndoNorth/disyard/issues/1061) | V.2 Shakedown, rehearsal and threshold tuning | V.1 [#1060](https://github.com/AndoNorth/disyard/issues/1060), Q.3 [#1059](https://github.com/AndoNorth/disyard/issues/1059), S.3 [#1054](https://github.com/AndoNorth/disyard/issues/1054), D.2 [#1056](https://github.com/AndoNorth/disyard/issues/1056) |
 | [#1062](https://github.com/AndoNorth/disyard/issues/1062) | V.3 The weekend soak and the write-up | V.2 [#1061](https://github.com/AndoNorth/disyard/issues/1061); #15 closed; #18 closed |
 | [#1063](https://github.com/AndoNorth/disyard/issues/1063) | V.4 The max-load window and the FIFO and fairness review | V.2 [#1061](https://github.com/AndoNorth/disyard/issues/1061); V.3 [#1062](https://github.com/AndoNorth/disyard/issues/1062), whose run holds the window (Q2) |
+
+### N.2 as rescoped
+
+N.2 ([#1050](https://github.com/AndoNorth/disyard/issues/1050)) is one run on preset `soak` with observability on and no preset switch: a saturating level 0 scenario through the dispatch API, held at 100 jobs in flight, on the slots the preset sets, for 16 hours or 100,000 jobs, whichever ends first. At the end the run cancels what is left and the reconcile counts it `stopped_expected`.
+It takes the cluster lock for the whole 16 h and announces the run to the other tasks that need the cluster before it takes it.
+It takes the lock through `characterize.sh`, restores the pools to the preset's slots as the soak runner does, and reuses the soak runner's preflight, slot check, component monitor and readers; it runs none of the soak's criteria export, because the 16 hours sit inside Temporal's 24 hour retention, and its own loop only reads the figures the report needs.
+The report records the jobs completed, the jobs per second, the peak memory and disk of each long-lived component, each store's growth per 10,000 jobs projected to 100,000 (marked estimate), `first_limit` or none, the slot counts, the flags, and the throughput of the last quarter beside the first with the host load of each quarter; its reconcile shows no lost, duplicated or unknown job.
+The jobs completed are compared with 16 h times the two-slot saturation rate of the throughput report, and the report explains a difference over 25 percent.
+A run that ends as an infrastructure abort is recorded as such and is no row.
+N.3 ([#1051](https://github.com/AndoNorth/disyard/issues/1051)) generates the node-size table's whole-platform row from this report.
 
 ## 5. Order, stubs and spikes
 
@@ -274,7 +285,7 @@ exit test after all of the above
 - Lane 0 merges first and alone (`method.md:57`): 0.1, 0.2 and 0.3 merge in order, and every other lane starts after 0.3.
 - Within a lane issues merge in the order shown, and across lanes any order works, except where an issue names a `Needs`.
 - The order answer is deps-first (section 0.1): the characterization lanes (H, R, P, N) wait for #14 and #13 only, and run while #15 and #18 build; the soak lanes S, D and Q wait for the contracts of #15 and #18 that section 2 names, and V.3 waits for both to close. This is the order the captain chose, and it is why the soak lanes' T0 logic is written against `FakeCluster` and the recorded catalogue entry.
-- The cluster is single-owner: P, N and V runs, #15's scenario runs and #18's T2 runs share `/tmp/dsy-cluster.lock` and queue. The long runs (N.2 about 16 to 31 h, V.2's 6 h, V.3's 72 h) hold the lock for their whole length; the lane issues of other epics that need the cluster wait, so the worker announces a long run to the others before taking the lock, as `scripts/e2e.sh` says of its loop.
+- The cluster is single-owner: P, N and V runs, #15's scenario runs and #18's T2 runs share `/tmp/dsy-cluster.lock` and queue. The long runs (N.2's 16 h window, V.2's 6 h, V.3's 72 h) hold the lock for their whole length; the lane issues of other epics that need the cluster wait, so the worker announces a long run to the others before taking the lock, as `scripts/e2e.sh` says of its loop.
 - Stubs, each with a conformance test that runs against the stub and against the real thing:
   - the point stubs (0.2) exit 3 with `not implemented: owned by #<issue>`; each point issue replaces its stub and flips its stub test.
   - `scripts/characterize.sh` and `scripts/soak.sh` (0.3) exit 3 with `not implemented: owned by #<issue>` (R.1 and Q.1); R.1 and Q.1 replace them and flip their `STUB` tests.
@@ -312,7 +323,7 @@ Mutation efficacy: the comparison of R.3, the limit detector of H.2 and the 1.2 
 
 Run on a clean export of `main`, on the desktop, on a deployed `ci` cluster and then a `soak` cluster, by a worker who did not write the lanes (`method.md:68`).
 Each step names its command, its expected result and its evidence file under the PR or `docs/delivery/epics/24-characterization-soak-evidence/` [proposal].
-Steps 4 to 7 are the lanes' own runs, so the exit test checks that their reports and results exist and are valid, and re-runs the shakedown and one point only; it does not repeat the 72 h run or the 100,000-job row.
+Steps 4 to 7 are the lanes' own runs, so the exit test checks that their reports and results exist and are valid, and re-runs the shakedown and one point only; it does not repeat the 72 h run or the 16 h platform row.
 
 | # | Command | Expected | Evidence |
 | --- | --- | --- | --- |
@@ -332,9 +343,9 @@ Steps 3 and 5 run under `flock /tmp/dsy-cluster.lock env DSY_CLUSTER_LOCK_HELD=1
 All figures are estimates.
 - Phase 0: 1 worker (lane 0), about 1.5 days.
 - Phase 1: lane H first, about 3 days (the harness is rebuilt, not copied); R, P, S and N follow in parallel, 4 workers, about 3 to 5 days each; D and Q start when #15's lane 0 and lane I and S.1 are merged, 2 workers, about 3 days each.
-- Cluster time, in order: N.1's six rows about 5 h on the harness (no cluster, but the host is busy); P.1 to P.4 about 3 to 5 h each with three repeats; N.2 about 16 h on two slots or about 31 h on one (section 1.2); V.1 re-runs the points once for the baseline, about 2 days; V.2 about 8 h; V.3 72 h; the max-load window 6 h inside it.
+- Cluster time, in order: N.1's six rows about 5 h on the harness (no cluster, but the host is busy); P.1 to P.4 about 3 to 5 h each with three repeats; N.2 16 h at full load on the slots of preset `soak` (section 1.2); V.1 re-runs the points once for the baseline, about 2 days; V.2 about 8 h; V.3 72 h; the max-load window 6 h inside it.
 - Host constraints: the cluster is single-owner and the host is the desktop of section 0.1. The long runs hold the cluster lock for hours to 3 days, so no other T2 run of #15 or #18 runs meanwhile; the worker announces each long run, and the schedule puts V.3 after #15 and #18 have closed so their runs are not waiting on it.
-- Cost: the 100,000-job platform row is the largest single cost (about 16 or 31 h); V.3 is 72 h of wall clock, plus a rehearsal and a shakedown, so the soak path from V.1 to V.4 is about 6 days of cluster time [estimate].
+- Cost: the 16 h platform row is the largest single cost of the characterization lanes; V.3 is 72 h of wall clock, plus a rehearsal and a shakedown, so the soak path from V.1 to V.4 is about 6 days of cluster time [estimate].
 - Lane issues: 28 (0: 3, H: 3, R: 3, P: 4, N: 3, S: 3, D: 2, Q: 3, V: 4), plus the `revisit` child of #10 that Q1 chose, [#1064](https://github.com/AndoNorth/disyard/issues/1064).
 - Careful review: the lane issues of lane 0 and lane R are filed with the careful marker (section 0.1, careful), because they pin `contracts/baseline` v1 and the first report format.
 

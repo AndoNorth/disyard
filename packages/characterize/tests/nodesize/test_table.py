@@ -34,10 +34,24 @@ def test_a_row_whose_report_is_missing_fails_the_generator(tmp_path, capsys):
     assert not (tmp_path / TABLE).exists()
 
 
-def test_the_platform_row_says_it_was_not_run_and_why():
-    cells = row_of(render_table(DOCS), "whole platform on preset soak, 100,000 jobs")
+def test_the_platform_row_says_it_was_not_run_and_why_until_its_report_exists(tmp_path):
+    for path in DOCS.glob("*harness-nodesize-*"):
+        shutil.copy(path, tmp_path)
+    cells = row_of(
+        render_table(tmp_path), "whole platform on preset soak, 16 h window at full load"
+    )
     assert cells[1].startswith("not_run: ") and "#1050" in cells[1]
     assert cells[2:5] == ["n/a", "n/a", "n/a"]
+
+
+def test_the_platform_row_is_the_value_of_its_committed_report():
+    table = render_table(DOCS)
+    # The values of 2026-12-14-soak-nodesize-platform-43982a2b.json: appdb peaked at 790 MiB,
+    # temporaldb's store at 1,552 MiB, and no limit was reached.
+    cells = row_of(table, "whole platform on preset soak, 16 h window at full load")
+    assert cells[1:6] == ["completed", "0.27", "790", "1,552", "none"]
+    assert cells[6].startswith("[2026-12-14-soak-nodesize-platform-43982a2b]")
+    assert "has not run" not in table
 
 
 def test_every_linked_report_exists_and_the_committed_table_is_the_generated_one():

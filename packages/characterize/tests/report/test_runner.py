@@ -12,7 +12,7 @@ import subprocess
 import pytest
 from dsy_characterize.harness import preflight
 from dsy_characterize.model import Host, Measurement
-from dsy_characterize.registry import REGISTRY, Point
+from dsy_characterize.registry import REGISTRY, Point, register_stub
 from dsy_characterize.report import layout, runner
 from dsy_loadgen.http import HttpError
 from dsy_loadgen.observe import Unavailable
@@ -138,9 +138,11 @@ def test_no_point_runs_every_registered_point(data, monkeypatch):
     assert seen == sorted(REGISTRY)
 
 
-def test_a_point_that_is_a_stub_exits_3_and_leaves_no_folder(data, capsys):
-    assert go(["nodesize-platform", "--repeats", "1"]) == 3
-    assert capsys.readouterr().err == "not implemented: owned by #1050\n"
+def test_a_point_that_is_a_stub_exits_3_and_leaves_no_folder(data, capsys, monkeypatch):
+    monkeypatch.setattr(runner, "REGISTRY", {"stubbed": register_stub("stubbed", owner=9999)})
+    REGISTRY.pop("stubbed")
+    assert go(["stubbed", "--repeats", "1"]) == 3
+    assert capsys.readouterr().err == "not implemented: owned by #9999\n"
     assert list(data.iterdir()) == []
 
 

@@ -26,7 +26,7 @@ from dsy_loadgen.observe import Annotator, Unavailable
 
 from ..harness import preflight
 from ..model import Flag, Measurement
-from ..registry import REGISTRY, Context, Point, PointNotImplemented
+from ..registry import REGISTRY, Context, Point, PointNotImplemented, PointRefused
 from .flags import Observer
 from .layout import RawPathError, RunFolder, data_dir, refuse_in_working_copy
 from .repeats import RepeatError, summarize
@@ -78,7 +78,12 @@ def parse(argv: list[str]) -> Args:
                 f"unknown point {name!r}, `just characterize --list` names them: "
                 + ", ".join(sorted(REGISTRY))
             )
-    return Args(points or sorted(REGISTRY), repeats, validate_only)
+    # A point that fixes its own repeats runs for hours, so a bare `characterize` leaves it out.
+    return Args(
+        points or [n for n in sorted(REGISTRY) if REGISTRY[n].repeats is None],
+        repeats,
+        validate_only,
+    )
 
 
 def dispatch_endpoint(env: dict[str, str] | None = None) -> str:
@@ -131,7 +136,8 @@ def main(
         # One stamp per point, so the runs of a point and its summary sort together.
         stamp = datetime.fromtimestamp(now(), UTC).strftime("%Y%m%dt%H%M%Sz")
         folders = []
-        for repeat in range(1, args.repeats + 1):
+        repeats = REGISTRY[name].repeats or args.repeats
+        for repeat in range(1, repeats + 1):
             try:
                 ready(endpoint)
             except HttpError as error:
@@ -139,7 +145,7 @@ def main(
                 return EXIT_REFUSED
             folder = RunFolder(data, f"{name}-{stamp}-{repeat}")
             code = run_once(
-                REGISTRY[name], folder, checked, preset, args.repeats, annotator, now, read_cache,
+                REGISTRY[name], folder, checked, preset, repeats, annotator, now, read_cache,
                 observe(folder, preset, cores),
             )  # fmt: skip
             if code != EXIT_OK:
@@ -223,7 +229,7 @@ def run_once(
         raw = point.run(ctx)
     except PointNotImplemented as error:
         stub = error
-    except HttpError as error:
+    except (HttpError, PointRefused) as error:
         # Exit 1 is for a broken correctness invariant, so a cluster that went away is a refusal.
         # The folder stays: what the point wrote before the loss explains it.
         print(f"refused: {error}", file=sys.stderr)

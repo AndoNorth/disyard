@@ -23,7 +23,7 @@ DOCS = ROOT / "docs/characterization"
 TABLE = "node-sizes.md"
 SOAK_PRESET = ROOT / "deploy/presets/soak.yaml"
 PLATFORM_POINT = "nodesize-platform"
-PLATFORM_VARIANT = "whole platform on preset soak, 100,000 jobs"
+PLATFORM_VARIANT = "whole platform on preset soak, 16 h window at full load"
 PLATFORM_REASON = (
     "the whole-platform row of N.2 (#1050) has not run, and at the measured rates its "
     "100,000 jobs take more than the 16 to 31 h the spec estimated"
@@ -35,13 +35,12 @@ INTRO = (
     "512 history shards, one run per row, Temporal at 1 CPU and Postgres at 1 CPU.\n"
     "Each row links to its report in the [baseline contract](../../contracts/baseline/README.md) "
     "format.\n"
-    "The last row is the whole platform on preset `soak`, which is not run yet."
+    "The last row is the whole platform on preset `soak`{tail}"
 )
 
 FOOTNOTE = (
-    "Peak memory is anonymous memory of the container's cgroup. Postgres has 1 GiB of memory "
-    "except "
-    "in the last required row, where it has 512 MiB.\n"
+    "In the Temporal-only rows peak memory is anonymous memory of the container's cgroup, and "
+    "Postgres has 1 GiB of memory except in the last required row, where it has 512 MiB.\n"
     "Spike S3b's figures are printed for the reader: a different host, so no row is checked "
     "against them ([spike](../delivery/spikes/temporal.md))."
 )
@@ -123,13 +122,26 @@ def lowest_available_mib(report_json: Path) -> float | None:
     return float(found.group(1).replace(",", "")) if found else None
 
 
+def has_platform_report(docs: Path) -> bool:
+    return any(docs.glob(f"*-soak-{PLATFORM_POINT}-*.json"))
+
+
+def platform_tail(docs: Path) -> str:
+    if not has_platform_report(docs):
+        return ", which is not run yet."
+    return (
+        ": its cells are the whole platform's, not Temporal's, and "
+        "[points.md](points.md#nodesize-platform) says what each holds."
+    )
+
+
 def platform_row(docs: Path) -> str:
     found = sorted(docs.glob(f"*-soak-{PLATFORM_POINT}-*.json"))
     if found:
         report = load(found[-1])
         link = f"[{report.header.run_id}]({report.header.run_id}.md)"
         row = report.rows[0]
-        fmt = lambda v: "n/a" if v is None else f"{v:,.0f}" if v >= 100 else f"{v}"  # noqa: E731
+        fmt = lambda v: "n/a" if v is None else f"{v:,.0f}" if v >= 100 else f"{round(v, 2)}"  # noqa: E731
         limit = (
             f"{row.first_limit.component} {row.first_limit.signal}" if row.first_limit else "none"
         )
@@ -175,7 +187,12 @@ def host_statement(docs: Path, reports: list[tuple[Path, Report]], preset: dict)
         f"{flagged('shared_daemon')} "
         f"of {len(reports)} reports.",
         f"- Whole-platform row: preset `soak` takes {cpus:g} CPUs and {preset['obs_memory_mib']:,} "
-        "MiB with observability on, on the same machine; it has no report yet.",
+        "MiB with observability on, on the same machine"
+        + (
+            "; its report is linked in the last row."
+            if has_platform_report(docs)
+            else "; it has no report yet."
+        ),
     ]
     return out
 
@@ -186,7 +203,7 @@ def render_table(docs: Path = DOCS, preset_file: Path = SOAK_PRESET) -> str:
     lines = [
         "# Node-size table",
         "",
-        INTRO,
+        INTRO.format(tail=platform_tail(docs)),
         "",
         "| Variant | Result | Jobs per second | Peak Temporal memory (MiB) "
         "| Peak Postgres disk (MiB) "
@@ -205,7 +222,8 @@ def render_table(docs: Path = DOCS, preset_file: Path = SOAK_PRESET) -> str:
     ]
     for spec, report in skipped:
         lines.append(f"- {spec.variant}: {report.rows[0].reason}.")
-    lines.append(f"- {PLATFORM_VARIANT}: {PLATFORM_REASON}.")
+    if not has_platform_report(docs):
+        lines.append(f"- {PLATFORM_VARIANT}: {PLATFORM_REASON}.")
     lines += ["", "## Later experiments, not run", ""]
     lines += [f"- {name}: {why}." for name, why in LATER_EXPERIMENTS]
     lines += ["", "## Not worth varying", ""]

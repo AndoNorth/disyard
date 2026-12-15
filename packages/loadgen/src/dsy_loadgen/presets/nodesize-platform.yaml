@@ -1,0 +1,19 @@
+# The whole-platform row of the node-size table: level 0 jobs through the dispatch API held at 100
+# in flight, the depth of the Temporal-only rows, so the aggregate slot never idles. The run ends
+# at 16 hours or at 100,000 jobs, whichever comes first, and the point cancels what is left. At the
+# 0.274 jobs/s that the soak preset drains the window ends first, near 15,800 jobs.
+schema: urn:dsy:schema:load:1.0
+name: nodesize-platform
+seed: 16050
+platform: soak
+tenants:
+  - {name: acme, shape: echo, job_class: short}
+shapes:
+  - name: echo
+    level: 0
+    chains: 1
+    aggregate: digest_list
+    bundle: {name: nodesize-platform, variants: 4}
+arrival: {kind: hold-depth, k: 100, poll_s: 2, max_call: 100}
+jobs: 100000
+verify: 0

@@ -26,6 +26,11 @@ class Context:
     data_dir: Path
 
 
+class PointRefused(Exception):
+    """A point that will not start, for a reason of the cluster or the host, before it loads
+    anything."""
+
+
 class PointNotImplemented(Exception):
     def __init__(self, owner: int):
         super().__init__(f"not implemented: owned by #{owner}")
@@ -38,6 +43,9 @@ class Point:
     owner: int
     run: Callable[[Context], Any]
     measure: Callable[[Any], list[Measurement]]
+    # A point that fixes its own repeats, because one run of it takes hours; the runner ignores
+    # `--repeats` for it.
+    repeats: int | None = None
 
 
 REGISTRY: dict[str, Point] = {}
@@ -49,10 +57,11 @@ def register(
     owner: int,
     run: Callable[[Context], Any],
     measure: Callable[[Any], list[Measurement]],
+    repeats: int | None = None,
 ) -> Point:
     if name in REGISTRY:
         raise ValueError(f"point {name!r} is already registered, by issue #{REGISTRY[name].owner}")
-    point = Point(name, owner, run, measure)
+    point = Point(name, owner, run, measure, repeats)
     REGISTRY[name] = point
     return point
 
@@ -65,11 +74,6 @@ def register_stub(name: str, *, owner: int) -> Point:
         raise PointNotImplemented(owner)
 
     return register(name, owner=owner, run=run, measure=measure)
-
-
-# Building a point replaces its stub with a register call.
-for _name, _owner in [("nodesize-platform", 1050)]:
-    register_stub(_name, owner=_owner)
 
 
 def main(argv: list[str]) -> int:
@@ -97,3 +101,4 @@ def main(argv: list[str]) -> int:
 
 # Imported last: a point module registers itself with `register`, defined above.
 from . import points  # noqa: E402, F401
+from .nodesize import point as _nodesize_point  # noqa: E402, F401
