@@ -23,7 +23,7 @@ DOCS = ROOT / "docs/characterization"
 TABLE = "node-sizes.md"
 SOAK_PRESET = ROOT / "deploy/presets/soak.yaml"
 PLATFORM_POINT = "nodesize-platform"
-PLATFORM_VARIANT = "whole platform on preset soak, 100,000 jobs"
+PLATFORM_VARIANT = "whole platform on preset soak, 16 h window at full load"
 PLATFORM_REASON = (
     "the whole-platform row of N.2 (#1050) has not run, and at the measured rates its "
     "100,000 jobs take more than the 16 to 31 h the spec estimated"

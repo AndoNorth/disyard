@@ -37,7 +37,9 @@ def test_a_row_whose_report_is_missing_fails_the_generator(tmp_path, capsys):
 def test_the_platform_row_says_it_was_not_run_and_why_until_its_report_exists(tmp_path):
     for path in DOCS.glob("*harness-nodesize-*"):
         shutil.copy(path, tmp_path)
-    cells = row_of(render_table(tmp_path), "whole platform on preset soak, 100,000 jobs")
+    cells = row_of(
+        render_table(tmp_path), "whole platform on preset soak, 16 h window at full load"
+    )
     assert cells[1].startswith("not_run: ") and "#1050" in cells[1]
     assert cells[2:5] == ["n/a", "n/a", "n/a"]
 
@@ -45,7 +47,7 @@ def test_the_platform_row_says_it_was_not_run_and_why_until_its_report_exists(tm
 def test_the_platform_row_is_the_value_of_its_committed_report():
     report = load(next(DOCS.glob("*-soak-nodesize-platform-*.json")))
     row = report.rows[0]
-    cells = row_of(render_table(DOCS), "whole platform on preset soak, 100,000 jobs")
+    cells = row_of(render_table(DOCS), "whole platform on preset soak, 16 h window at full load")
     assert cells[1] == row.result
     assert cells[2] == f"{round(row.jobs_per_s, 2)}"
     assert cells[6].startswith(f"[{report.header.run_id}]")

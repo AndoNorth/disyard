@@ -14,7 +14,7 @@ The last row is the whole platform on preset `soak`.
 | temporal 1 GiB, both cache keys capped, postgres 512 MiB | completed | 25.19 | 665 | 3,412 | none | [2026-12-08-harness-nodesize-capped-1g-pg-512m-33f536fe](2026-12-08-harness-nodesize-capped-1g-pg-512m-33f536fe.md) | none |
 | temporal 2 GiB and 2 CPU, both cache keys capped | not_run: optional row, not run: host time went to the six required rows | n/a | n/a | n/a | none | [2026-12-08-harness-nodesize-capped-2g-2cpu-33f536fe](2026-12-08-harness-nodesize-capped-2g-2cpu-33f536fe.md) | none |
 | temporal 4 GiB, default cache keys | not_run: optional row, not run: host time went to the six required rows | n/a | n/a | n/a | none | [2026-12-08-harness-nodesize-default-4g-33f536fe](2026-12-08-harness-nodesize-default-4g-33f536fe.md) | none |
-| whole platform on preset soak, 100,000 jobs | stopped | 0.24 | 650 | 1,154 | objectstore oom_killed | [2026-12-14-soak-nodesize-platform-6939d22f](2026-12-14-soak-nodesize-platform-6939d22f.md) | none |
+| whole platform on preset soak, 16 h window at full load | completed | 0.27 | 790 | 1,552 | none | [2026-12-14-soak-nodesize-platform-43982a2b](2026-12-14-soak-nodesize-platform-43982a2b.md) | none |
 
 Peak memory is anonymous memory of the container's cgroup. Postgres has 1 GiB of memory except in the last required row, where it has 512 MiB.
 Spike S3b's figures are printed for the reader: a different host, so no row is checked against them ([spike](../delivery/spikes/temporal.md)).
