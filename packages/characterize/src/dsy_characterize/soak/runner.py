@@ -83,6 +83,14 @@ def load_plan(mode: Mode, window: tuple[int, int]) -> list[tuple[int, str]]:
     return sorted(plan, key=lambda item: item[0])
 
 
+def window_stops(window: tuple[int, int]) -> list[tuple[int, str]]:
+    """The seconds after the start at which each max-load preset stops and its open jobs are
+    cancelled. The window's depth is held above the global cap, and the steady load leaves too
+    little headroom to drain what is left, so a preset left running or uncancelled keeps the
+    backlog for hours after the window and fails the late criteria."""
+    return [(window[1], name) for name in IN_MAX_LOAD_WINDOW]
+
+
 class Load(Protocol):
     def stop(self) -> None: ...
 
@@ -115,6 +123,8 @@ class Ports:
     abort_requested: Callable[[], bool] = lambda: False
     jobs: pause.Jobs | None = None
     long_job_id: Callable[[], str] | None = None
+    # Cancels the jobs of a preset's ledger that are still open.
+    cancel_open: Callable[[str], None] = lambda name: None
     now: Callable[[], float] = time.monotonic
     sleep: Callable[[float], None] = time.sleep
     entries: list[Entry] | None = None
@@ -167,6 +177,10 @@ class _Run:
         self.exported: list[tuple[float, Future]] = []
         self.loads: list[tuple[int, str]] = list(load_plan(mode, tt.max_load_window or (0, 0)))
         self.running: list[Load] = []
+        self.by_name: dict[str, Load] = {}
+        self.stops: list[tuple[int, str]] = window_stops(tt.max_load_window or (0, 0))
+        self.canceller = ThreadPoolExecutor(max_workers=1, thread_name_prefix="soak-cancel")
+        self.cancelled: list[tuple[str, Future]] = []
         self.slots = ports.read_slots()
         self.series: dict[str, list[limit_detector.Sample]] = {}
         self.limits: dict[str, limit_detector.Limit] = {}
@@ -185,9 +199,15 @@ class _Run:
         check_slots(self.slots, self.ports.read_slots())
         while self.loads and self.loads[0][0] <= self.elapsed():
             _, name = self.loads.pop(0)
-            self.running.append(self.ports.start_load(name, self.fault_in_s(name)))
+            load = self.ports.start_load(name, self.fault_in_s(name))
+            self.running.append(load)
+            self.by_name[name] = load
             self.started.append(name)
             self.ports.cluster.annotate(f"load start: {name}")
+        while self.stops and self.stops[0][0] <= self.elapsed():
+            _, name = self.stops.pop(0)
+            if name in self.by_name:
+                self.end_window_load(name)
         for load in self.running:
             failure = load.failed()
             if failure and failure not in self.notes:
@@ -296,10 +316,24 @@ class _Run:
             self.pause_error = f"pause: {error}"
             self.notes.append(self.pause_error)
 
+    def end_window_load(self, name: str) -> None:
+        load = self.by_name.pop(name)
+        load.stop()
+        self.running = [r for r in self.running if r is not load]
+        self.ports.cluster.annotate(f"load end: {name}")
+        # Cancelling thousands of jobs takes minutes, which must not stall the minute loop.
+        self.cancelled.append((name, self.canceller.submit(self.ports.cancel_open, name)))
+
     def stop_loads(self) -> None:
+        """Stops every load and waits for the window's cancellations. A cancellation that failed
+        is a note, since the backlog it leaves is the likely cause of the late criteria failing."""
         for load in self.running:
             load.stop()
         self.running = []
+        self.canceller.shutdown(wait=True)
+        for name, future in self.cancelled:
+            if (error := future.exception()) is not None:
+                self.notes.append(f"cancel of the open jobs of {name} failed: {error}")
 
 
 def run_soak(
@@ -480,6 +514,28 @@ def start_dsy_load(
         cwd=ROOT,
     )
     return ProcessLoad(process, name)
+
+
+def cancel_open_jobs(run_id: str) -> None:
+    """Cancels every open job of a load's ledger, as the runbook does after an abort."""
+    done = subprocess.run(
+        [
+            str(ROOT / "scripts/load-test.sh"),
+            "control",
+            run_id,
+            "cancel",
+            "--sample",
+            "1.0",
+            "--seed",
+            "1",
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
+    if done.returncode != 0:
+        said = done.stderr.strip().splitlines() or ["no output"]
+        raise RuntimeError(f"load-test control exited {done.returncode}: {said[-1]}")
 
 
 WORKER_LABEL = "app.kubernetes.io/name"
@@ -825,6 +881,7 @@ def live_ports(
         ),
         read_slots=read_replicas,
         start_load=lambda name, fault_in_s: start_dsy_load(name, folder.path, fault_in_s),
+        cancel_open=lambda name: cancel_open_jobs(export.ledger_id(folder.path.name, name)),
         monitor=live_monitor(folder, PRESET),
         source=export.LiveSource(folder.path, lambda: live_readers(expiry)),
         expiry=expiry,

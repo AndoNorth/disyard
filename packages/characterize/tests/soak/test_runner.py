@@ -1,5 +1,7 @@
 """Intent: the soak runner (spec 24, Q.1) runs the load and the timetable in order for the length of
-the run, monitors it, stops the load at the end or at an abort, and writes a result that passes
+the run, monitors it, stops the load at the end or at an abort, stops the max-load load and
+cancels its open jobs at the end of its window (a cancellation that fails is a note of the result,
+since a rehearsal that left them open failed C5, C8 and C12), and writes a result that passes
 `check.sh --as soak`; a rehearsal says so, an abort carries its cause, `run` refuses without a
 baseline and accepts a `baselines.md` row copied from a report of the same host, the result carries
 that report's host class, and `soak.sh` refuses while another process holds the cluster lock. A
@@ -171,7 +173,7 @@ def test_the_load_starts_at_its_time_and_stops_at_the_end(world):
     maxload = dict(starts)["soak-maxload-short"]
     assert window[0] <= maxload < window[0] + runner.TICK_S
     assert "soak-long-60h" not in dict(starts)
-    stops = [t for kind, _, t in world.log if kind == "stop"]
+    stops = [t for kind, name, t in world.log if kind == "stop" and name != "soak-maxload-short"]
     assert stops and set(stops) == {float(COMPRESSED.length_s)}
 
 
@@ -382,6 +384,36 @@ def test_the_load_plan_puts_the_max_load_presets_at_the_window_start():
     assert (40 * HOUR, "soak-maxload-short") in plan
     assert (36 * HOUR, "soak-aggregate") in plan
     assert [t for t, _ in plan] == sorted(t for t, _ in plan)
+
+
+def test_the_max_load_load_stops_and_its_open_jobs_are_cancelled_at_the_window_end(world):
+    # A rehearsal that left 2,348 max-load jobs open at its end failed C5, C8 and C12.
+    cancelled = []
+    world.ports.cancel_open = lambda name: cancelled.append((name, world.clock.t))
+    outcome = go(world)
+    end_s = tt.generate(5, COMPRESSED.length_s, True).max_load_window[1]
+    assert outcome.exit_code == runner.COMPLETED
+    stops = [t for kind, name, t in world.log if kind == "stop" and name == "soak-maxload-short"]
+    assert len(stops) == 1 and end_s <= stops[0] < end_s + 120
+    assert [name for name, _ in cancelled] == ["soak-maxload-short"]
+    assert end_s <= cancelled[0][1] < end_s + 120
+
+
+def test_a_failed_window_cancellation_is_a_note_of_the_result(world):
+    # What `cancel_open_jobs` raised when the dispatch API did not answer.
+    refused = "load-test control exited 4: refused: 127.0.0.1:1 unreachable, is the cluster up"
+
+    def refuse(name):
+        raise RuntimeError(refused)
+
+    world.ports.cancel_open = refuse
+    outcome = go(world)
+    assert outcome.notes == [f"cancel of the open jobs of soak-maxload-short failed: {refused}"]
+    assert outcome.notes[0] in (world.folder.path / "soak-result.md").read_text()
+
+
+def test_the_window_stop_is_planned_at_the_window_end():
+    assert runner.window_stops((40 * HOUR, 46 * HOUR)) == [(46 * HOUR, "soak-maxload-short")]
 
 
 def test_lock_holders_names_another_process_with_the_file_open_and_not_this_one(tmp_path):
