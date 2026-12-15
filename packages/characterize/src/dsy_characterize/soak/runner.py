@@ -180,6 +180,7 @@ class _Run:
         self.by_name: dict[str, Load] = {}
         self.stops: list[tuple[int, str]] = window_stops(tt.max_load_window or (0, 0))
         self.canceller = ThreadPoolExecutor(max_workers=1, thread_name_prefix="soak-cancel")
+        self.cancelled: list[tuple[str, Future]] = []
         self.slots = ports.read_slots()
         self.series: dict[str, list[limit_detector.Sample]] = {}
         self.limits: dict[str, limit_detector.Limit] = {}
@@ -321,13 +322,18 @@ class _Run:
         self.running = [r for r in self.running if r is not load]
         self.ports.cluster.annotate(f"load end: {name}")
         # Cancelling thousands of jobs takes minutes, which must not stall the minute loop.
-        self.canceller.submit(self.ports.cancel_open, name)
+        self.cancelled.append((name, self.canceller.submit(self.ports.cancel_open, name)))
 
     def stop_loads(self) -> None:
+        """Stops every load and waits for the window's cancellations. A cancellation that failed
+        is a note, since the backlog it leaves is the likely cause of the late criteria failing."""
         for load in self.running:
             load.stop()
         self.running = []
         self.canceller.shutdown(wait=True)
+        for name, future in self.cancelled:
+            if (error := future.exception()) is not None:
+                self.notes.append(f"cancel of the open jobs of {name} failed: {error}")
 
 
 def run_soak(
@@ -512,7 +518,7 @@ def start_dsy_load(
 
 def cancel_open_jobs(run_id: str) -> None:
     """Cancels every open job of a load's ledger, as the runbook does after an abort."""
-    subprocess.run(
+    done = subprocess.run(
         [
             str(ROOT / "scripts/load-test.sh"),
             "control",
@@ -524,9 +530,12 @@ def cancel_open_jobs(run_id: str) -> None:
             "1",
         ],
         cwd=ROOT,
-        check=True,
         capture_output=True,
+        text=True,
     )
+    if done.returncode != 0:
+        said = done.stderr.strip().splitlines() or ["no output"]
+        raise RuntimeError(f"load-test control exited {done.returncode}: {said[-1]}")
 
 
 WORKER_LABEL = "app.kubernetes.io/name"

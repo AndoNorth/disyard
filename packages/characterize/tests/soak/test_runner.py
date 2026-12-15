@@ -1,5 +1,7 @@
 """Intent: the soak runner (spec 24, Q.1) runs the load and the timetable in order for the length of
-the run, monitors it, stops the load at the end or at an abort, and writes a result that passes
+the run, monitors it, stops the load at the end or at an abort, stops the max-load load and
+cancels its open jobs at the end of its window (a cancellation that fails is a note of the result,
+since a rehearsal that left them open failed C5, C8 and C12), and writes a result that passes
 `check.sh --as soak`; a rehearsal says so, an abort carries its cause, `run` refuses without a
 baseline and accepts a `baselines.md` row copied from a report of the same host, the result carries
 that report's host class, and `soak.sh` refuses while another process holds the cluster lock. A
@@ -395,6 +397,19 @@ def test_the_max_load_load_stops_and_its_open_jobs_are_cancelled_at_the_window_e
     assert len(stops) == 1 and end_s <= stops[0] < end_s + 120
     assert [name for name, _ in cancelled] == ["soak-maxload-short"]
     assert end_s <= cancelled[0][1] < end_s + 120
+
+
+def test_a_failed_window_cancellation_is_a_note_of_the_result(world):
+    # What `cancel_open_jobs` raised when the dispatch API did not answer.
+    refused = "load-test control exited 4: refused: 127.0.0.1:1 unreachable, is the cluster up"
+
+    def refuse(name):
+        raise RuntimeError(refused)
+
+    world.ports.cancel_open = refuse
+    outcome = go(world)
+    assert outcome.notes == [f"cancel of the open jobs of soak-maxload-short failed: {refused}"]
+    assert outcome.notes[0] in (world.folder.path / "soak-result.md").read_text()
 
 
 def test_the_window_stop_is_planned_at_the_window_end():
