@@ -8,4 +8,4 @@ A row is accepted when the pull request that adds it merges, and a later baselin
 
 | Preset | Host class | Reports |
 | --- | --- | --- |
-| soak | wsl-8c-23g | [throughput](2026-12-13-soak-throughput-d5465aa7.md), [latency](2026-12-12-soak-latency-5cc5e409.md) |
+| soak | wsl-8c-23g | [throughput](2026-12-13-soak-throughput-d5465aa7.md), [latency](2026-12-12-soak-latency-5cc5e409.md), [compile](2026-12-14-soak-compile-a9080eca.md), [aggregate](2026-12-14-soak-aggregate-a9080eca.md), [caps](2026-12-14-soak-caps-4e99fa60.md), [controlplane](2026-12-14-soak-controlplane-4e99fa60.md), [footprint](2026-12-14-soak-footprint-4e99fa60.md) |
