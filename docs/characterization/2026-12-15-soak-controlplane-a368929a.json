@@ -1,0 +1,372 @@
+{
+  "schema": "urn:dsy:schema:baseline:report:1.0",
+  "kind": "baseline",
+  "header": {
+    "run_id": "2026-12-15-soak-controlplane-a368929a",
+    "date": "2026-12-15",
+    "point": "controlplane",
+    "git_sha": "a368929a7b3aea94664e3fcf3fd70be67a29d00a",
+    "versions_hash": "e0d2947313f028133c6033acda7610866e587733b28a9b48f77792f335452b00",
+    "preset": "soak",
+    "preset_hash": "3e92955c3500f63e6cfc6fce7168074c7fe49de4eec6f836630e3b2628039e13",
+    "nodes": [
+      {
+        "role": "control-plane",
+        "count": 1,
+        "cpus": 1.0,
+        "memory_mib": 1536
+      },
+      {
+        "role": "infra",
+        "count": 1,
+        "cpus": 2.0,
+        "memory_mib": 8192
+      },
+      {
+        "role": "obs",
+        "count": 1,
+        "cpus": 0.5,
+        "memory_mib": 1536
+      },
+      {
+        "role": "compile",
+        "count": 1,
+        "cpus": 0.5,
+        "memory_mib": 1536
+      },
+      {
+        "role": "simulate",
+        "count": 2,
+        "cpus": 0.5,
+        "memory_mib": 1024
+      },
+      {
+        "role": "aggregate",
+        "count": 1,
+        "cpus": 0.5,
+        "memory_mib": 1536
+      }
+    ],
+    "load": {
+      "mode": "fixed",
+      "profile": "characterize-controlplane",
+      "hash": "46531753849ea30dc675cfecf22da6361141f9d07ade7fde927c5435d299e498"
+    },
+    "host": {
+      "cpu_model": "AMD Ryzen 5 7500F 6-Core Processor",
+      "cores": 8,
+      "ram_mib": 24034,
+      "kernel": "6.6.87.2-microsoft-standard-WSL2",
+      "wsl": true
+    },
+    "host_class": "wsl-8c-23g",
+    "allocatable": {
+      "cpu_millis": 8000,
+      "memory_mib": 24034
+    },
+    "config": {
+      "slots": {
+        "compile": 1,
+        "simulate": 1
+      },
+      "caps": {
+        "open": 2000,
+        "global": 1000,
+        "short": 1000,
+        "long": 100
+      },
+      "quotas": {
+        "acme": 1000,
+        "e2e": 1000,
+        "steady": 400,
+        "flood": 1000,
+        "long": 100
+      },
+      "heartbeat_s": 60.0,
+      "checkpoint_interval_s": 600.0
+    },
+    "scenario": {
+      "hash": "46531753849ea30dc675cfecf22da6361141f9d07ade7fde927c5435d299e498",
+      "seeds": [
+        16301
+      ]
+    },
+    "cache_state": "warm",
+    "quiet_check": {
+      "passed": true,
+      "findings": []
+    },
+    "rehearsal": false
+  },
+  "measurements": [
+    {
+      "name": "n100000_accept_s",
+      "unit": "s",
+      "n": 1,
+      "warmup_discarded": 0,
+      "min": 421.7114601135254,
+      "p50": 421.7114601135254,
+      "p90": 421.7114601135254,
+      "p99": 421.7114601135254,
+      "max": 421.7114601135254,
+      "mean": 421.7114601135254,
+      "stdev": 0.0,
+      "query": "ledger: first call sent to last answer"
+    },
+    {
+      "name": "n100000_accept_entries_per_s",
+      "unit": "jobs/s",
+      "n": 1,
+      "warmup_discarded": 0,
+      "min": 237.12896010243554,
+      "p50": 237.12896010243554,
+      "p90": 237.12896010243554,
+      "p99": 237.12896010243554,
+      "max": 237.12896010243554,
+      "mean": 237.12896010243554,
+      "stdev": 0.0,
+      "query": "ledger"
+    },
+    {
+      "name": "n100000_largest_call_entries",
+      "unit": "entries",
+      "n": 1,
+      "warmup_discarded": 0,
+      "min": 100000.0,
+      "p50": 100000.0,
+      "p90": 100000.0,
+      "p99": 100000.0,
+      "max": 100000.0,
+      "mean": 100000.0,
+      "stdev": 0.0,
+      "query": "ledger: request lines"
+    },
+    {
+      "name": "n100000_control_single_job_s",
+      "unit": "s",
+      "n": 1,
+      "warmup_discarded": 0,
+      "min": 1.1096560955047607,
+      "p50": 1.1096560955047607,
+      "p90": 1.1096560955047607,
+      "p99": 1.1096560955047607,
+      "max": 1.1096560955047607,
+      "mean": 1.1096560955047607,
+      "stdev": 0.0,
+      "query": "dsy-load control cancel of one job at the full depth, wall time"
+    },
+    {
+      "name": "n100000_control_batch_s",
+      "unit": "s",
+      "n": 1,
+      "warmup_discarded": 0,
+      "min": 1887.5394859313965,
+      "p50": 1887.5394859313965,
+      "p90": 1887.5394859313965,
+      "p99": 1887.5394859313965,
+      "max": 1887.5394859313965,
+      "mean": 1887.5394859313965,
+      "stdev": 0.0,
+      "query": "dsy-load control cancel of the whole batch, wall time"
+    },
+    {
+      "name": "n100000_drain_s",
+      "unit": "s",
+      "n": 1,
+      "warmup_discarded": 0,
+      "min": 1453.5958454608917,
+      "p50": 1453.5958454608917,
+      "p90": 1453.5958454608917,
+      "p99": 1453.5958454608917,
+      "max": 1453.5958454608917,
+      "mean": 1453.5958454608917,
+      "stdev": 0.0,
+      "query": "dsy-load reconcile --wait after the cancel"
+    },
+    {
+      "name": "n100000_event_rows_per_job",
+      "unit": "rows",
+      "n": 1,
+      "warmup_discarded": 0,
+      "min": 0.0,
+      "p50": 0.0,
+      "p90": 0.0,
+      "p99": 0.0,
+      "max": 0.0,
+      "mean": 0.0,
+      "stdev": 0.0,
+      "query": "pg_stat_user_tables n_tup_ins of the event tables over the batch size"
+    },
+    {
+      "name": "n100000_accepted_job_inserts_per_s",
+      "unit": "rows/s",
+      "n": 1,
+      "warmup_discarded": 0,
+      "min": 227.71739712156483,
+      "p50": 227.71739712156483,
+      "p90": 227.71739712156483,
+      "p99": 227.71739712156483,
+      "max": 227.71739712156483,
+      "mean": 227.71739712156483,
+      "stdev": 0.0,
+      "query": "pg_stat_user_tables n_tup_ins of accepted_job over the submit window"
+    },
+    {
+      "name": "n100000_history_events_per_workflow",
+      "unit": "events",
+      "n": 1,
+      "warmup_discarded": 0,
+      "min": 30.81905882352941,
+      "p50": 30.81905882352941,
+      "p90": 30.81905882352941,
+      "p99": 30.81905882352941,
+      "max": 30.81905882352941,
+      "mean": 30.81905882352941,
+      "stdev": 0.0,
+      "query": "dsy_workflow_history_events gain: events per workflow that ran; a job cancelled before admission has no workflow"
+    },
+    {
+      "name": "n100000_backlog_age_s",
+      "unit": "s",
+      "n": 1,
+      "warmup_discarded": 0,
+      "min": 307.223950387,
+      "p50": 307.223950387,
+      "p90": 307.223950387,
+      "p99": 307.223950387,
+      "max": 307.223950387,
+      "mean": 307.223950387,
+      "stdev": 0.0,
+      "query": "approximate_backlog_age_seconds"
+    },
+    {
+      "name": "n100000_ledger_oldest_accepted_s",
+      "unit": "s",
+      "n": 1,
+      "warmup_discarded": 0,
+      "min": 423.2480330467224,
+      "p50": 423.2480330467224,
+      "p90": 423.2480330467224,
+      "p99": 423.2480330467224,
+      "max": 423.2480330467224,
+      "mean": 423.2480330467224,
+      "stdev": 0.0,
+      "query": "ledger: age of the first accepted job when the backlog was read"
+    },
+    {
+      "name": "n100000_ingest_lag_s",
+      "unit": "s",
+      "n": 254,
+      "warmup_discarded": 0,
+      "min": 0.002,
+      "p50": 0.073,
+      "p90": 968.25,
+      "p99": 1258.79,
+      "max": 8705.521,
+      "mean": 268.98756299212596,
+      "stdev": 659.2596765645732,
+      "query": "max(dsy_state_event_ingest_lag_seconds)"
+    },
+    {
+      "name": "n100000_outbox_oldest_s",
+      "unit": "s",
+      "n": 254,
+      "warmup_discarded": 0,
+      "min": 0.0,
+      "p50": 0.0,
+      "p90": 1.076798499999999,
+      "p99": 8.799508,
+      "max": 17.032549,
+      "mean": 0.5682399212598426,
+      "stdev": 1.8835643301783243,
+      "query": "max(dsy_control_outbox_oldest_seconds)"
+    },
+    {
+      "name": "n100000_outbox_jobs",
+      "unit": "jobs",
+      "n": 254,
+      "warmup_discarded": 0,
+      "min": 0.0,
+      "p50": 0.0,
+      "p90": 3.6999999999999886,
+      "p99": 107.0,
+      "max": 191.0,
+      "mean": 4.086614173228346,
+      "stdev": 20.276445207887416,
+      "query": "max(dsy_control_outbox_jobs)"
+    },
+    {
+      "name": "n100000_unpublished_jobs",
+      "unit": "jobs",
+      "n": 254,
+      "warmup_discarded": 0,
+      "min": 0.0,
+      "p50": 9740.0,
+      "p90": 80718.39999999998,
+      "p99": 97047.0,
+      "max": 97957.0,
+      "mean": 25741.732283464567,
+      "stdev": 31661.257175921237,
+      "query": "max(dsy_dispatch_unpublished_jobs)"
+    },
+    {
+      "name": "n100000_accepted_jobs_per_s",
+      "unit": "jobs/s",
+      "n": 254,
+      "warmup_discarded": 0,
+      "min": 0.0,
+      "p50": 0.0,
+      "p90": 56.66666666666629,
+      "p99": 300.0,
+      "max": 333.3333333333333,
+      "mean": 26.246719160104988,
+      "stdev": 79.54704680543026,
+      "query": "sum(rate(dsy_dispatch_jobs_total{outcome=\"accepted\"}[1m]))"
+    },
+    {
+      "name": "n100000_task_pulls_per_s",
+      "unit": "pulls/s",
+      "n": 254,
+      "warmup_discarded": 0,
+      "min": 0.0,
+      "p50": 21.366666666666667,
+      "p90": 26.146666666666665,
+      "p99": 41.86666666666667,
+      "max": 44.7,
+      "mean": 15.06105860874028,
+      "stdev": 11.910554622285831,
+      "query": "sum(rate(poll_success[1m]))"
+    },
+    {
+      "name": "n100000_dispatch_cpu_cores",
+      "unit": "cores",
+      "n": 243,
+      "warmup_discarded": 0,
+      "min": 0.01080195815883062,
+      "p50": 0.1376629160683962,
+      "p90": 0.2494086781029275,
+      "p99": 0.31613363566190483,
+      "max": 0.32182683697198605,
+      "mean": 0.12299740955942987,
+      "stdev": 0.09497461693494998,
+      "query": "sum(rate(container_cpu_usage_seconds_total{pod=~\"dispatch-.*\",container!=\"\"}[1m]))"
+    }
+  ],
+  "repeats": {
+    "runs": 1,
+    "median_run": 1,
+    "spread_pct": 0.0,
+    "noisy": false
+  },
+  "flags": [
+    "cpu_throttled",
+    "single_run"
+  ],
+  "comparison": null,
+  "rows": [],
+  "invariants": {
+    "no_job_lost": true,
+    "no_job_doubled": true,
+    "caps_hold": true
+  }
+}
