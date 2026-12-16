@@ -1,7 +1,7 @@
 # The flooding tenant: a call of 1,000 level 0 jobs every 3 hours, which fills its quota of 1,000 live
 # workflows at once so admission has to hold the rest back while the steady tenant keeps flowing.
-# The pool drains 0.274 jobs/s and the steady tenant takes 0.137 of it, so the call drains in about
-# two hours and the flood averages 0.093 jobs/s, 84 percent of the saturation with the steady tenant.
+# The flood averages 0.093 jobs/s and the steady tenant adds 0.09, 67 percent of the 0.274 jobs/s
+# saturation, which leaves room for each call to drain between calls.
 # 24 calls cover a 72 h run.
 schema: urn:dsy:schema:load:1.0
 name: soak-flood

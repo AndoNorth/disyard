@@ -88,9 +88,10 @@ def saturation_of_the_baseline() -> float:
     )
 
 
-def test_the_steady_rate_is_half_of_the_measured_saturation_of_the_soak_preset():
+def test_the_steady_rate_is_a_third_of_the_measured_saturation_of_the_soak_preset():
+    # At half, the 6 hour rehearsal held a backlog of up to 1,000 jobs and failed C8.
     saturation = saturation_of_the_baseline()
-    assert soak.load("soak-steady").arrival.rate_per_s == pytest.approx(saturation / 2, abs=0.002)
+    assert soak.load("soak-steady").arrival.rate_per_s == pytest.approx(saturation / 3, abs=0.002)
 
 
 def test_the_flood_and_the_steady_tenant_together_stay_below_the_measured_saturation():
