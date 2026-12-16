@@ -1,7 +1,7 @@
 # Baseline contract
 
 Owner epic: #16 (system characterization and soak tests).
-Version: 4, in [VERSION](VERSION).
+Version: 5, in [VERSION](VERSION).
 The [Consumers](#consumers) section names who reads each part.
 
 A baseline here is a measured report of the platform on one preset and one host class: the numbers, the settings they were measured under, and whether the platform stayed correct while they were taken.
@@ -82,7 +82,7 @@ The criteria code reads each bound from this table and does not repeat it.
 | C5 | late maximum working set over the mid-run median, worst long-lived component, with no `OOMKilled` | max | 1.2 | ratio | cAdvisor `container_memory_working_set_bytes`, and `OOMKilled` from kube-state-metrics and the monitor's pod reads |
 | C6 | restarts and pod UID changes that the timetable does not explain | max | 0 | count | kube-state-metrics and the timetable |
 | C7 | samples with live jobs above the global, tenant or class cap, paused jobs not counted | max | 0 | count | `dsy_admission_live_jobs`, `dsy_admission_cap_jobs`, `dsy_admission_paused_jobs` |
-| C8 | backlog age at the end of the run and in the max-load window | max | 1800 | seconds | `approximate_backlog_age_seconds`, `dsy_admission_wait_seconds`, `dsy_placement_place_seconds`; the bound is `schedule_to_start_s` of `contracts/temporal/pools.yaml` |
+| C8 | backlog age, admission wait and placement time over the last 15 minutes of the run | max | 1800 | seconds | `approximate_backlog_age_seconds`, `dsy_admission_wait_seconds`, `dsy_placement_place_seconds`; the bound is `schedule_to_start_s` of `contracts/temporal/pools.yaml` |
 | C9 | worst recovery after a disruption over the bound of its catalogue entry | max | 1.0 | ratio | the timetable and `contracts/scenario` |
 | C10 | expected alerts missing, unexpected pages, and a missing `DsyWatchdog` | max | 0 | count | the alert history |
 | C11 | scrape availability, read with the store volumes, none over 90 percent | min | 0.99 | ratio | Prometheus `up` and the volume gauges |
@@ -93,6 +93,7 @@ The criteria code reads each bound from this table and does not repeat it.
 
 C5 judges memory pressure by working-set growth and OOM kills only.
 The `memory.events` `max` counter is sampled and kept in the run's evidence, but it does not fail C5: it rises each time a cgroup reaches its limit and reclaims, which a database or an object store does continuously once its page cache fills the limit.
+C8 judges the end of the run only. The max-load window holds its depth above the global cap on purpose, so its backlog is long by design (about 1,800 s of backlog age and an hour of admission wait in the rehearsals); the window's readings are kept in the criterion's detail as information, and the window is judged by C7, which reads the caps, and by C9.
 The working set counts anonymous memory and leaves out the inactive page cache, so a leak still shows in the ratio, and a component starved of memory shows in the throughput of C12 and the backlog age of C8.
 
 ## Timetable
