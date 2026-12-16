@@ -31,6 +31,12 @@ vulnerabilities:
       libsqlite3-0, which only Python's sqlite3 module loads. No package of this repository imports sqlite3, and no
       service applies a changeset.
     expired_at: 2027-02-15
+  - id: CVE-2026-119586
+    statement: >-
+      Debian 13 has published no fixed package yet. The flaw is in the .recover command of the sqlite3 command-line
+      shell, which the sqlite3 package ships. The image carries only the libsqlite3-0 library and no sqlite3 binary,
+      and no service runs a shell.
+    expired_at: 2027-02-15
   - id: CVE-2026-124709
     statement: >-
       Debian 13 has published no fixed package yet. The flaw is in the OpenSSL QUIC server stream handling
@@ -79,6 +85,12 @@ vulnerabilities:
       binary and needs an unprivileged local user to run it with privilege. Every service pod drops all capabilities
       and sets allowPrivilegeEscalation false, so the setuid mount binary cannot gain privilege, and the pod needs no
       mount or nsenter call.
+    expired_at: 2027-02-15
+  - id: CVE-2026-91094
+    statement: >-
+      Debian 13 has published no fixed package yet. The flaw is in dpkg-source unpacking a 3.0 (quilt) source
+      package, code that ships in dpkg-dev and libdpkg-perl, not in dpkg. Neither is installed, the image has no
+      dpkg-source and no Dpkg/Source/Quilt.pm, and no service unpacks a source package.
     expired_at: 2027-02-15
   - id: CVE-2026-9538
     statement: >-
