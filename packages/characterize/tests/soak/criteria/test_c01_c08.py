@@ -245,15 +245,27 @@ def test_c7_fails_a_sample_over_the_global_cap_but_not_paused_jobs():
     assert c7(evidence).value == 1
 
 
-def test_c8_passes_figures_under_the_bound_at_the_end_and_in_the_window():
+def test_c8_passes_figures_under_the_bound_at_the_end():
     evidence = fixture("c08_pass")
-    figures = [*evidence["end"].values(), *evidence["max_load_window"].values()]
     result = c8(evidence)
-    assert result.value == max(figures) < readme_bound("C8")
+    assert result.value == max(evidence["end"].values()) < readme_bound("C8")
     assert result.verdict == "pass"
 
 
-def test_c8_fails_a_backlog_over_the_bound_in_the_max_load_window():
-    result = c8(fixture("c08_fail"))
+def test_c8_does_not_judge_the_max_load_window_and_lists_its_figures():
+    # The captain's ruling after the 6 h rehearsals: the window's backlog is long by design.
+    evidence = fixture("c08_fail")
+    assert evidence["max_load_window"]["backlog_age_s"] > readme_bound("C8")
+    result = c8(evidence)
+    assert result.verdict == "pass"
+    assert result.detail[1] == (
+        "max-load window, not judged: admission_wait_s 300, backlog_age_s 2400, placement_s 0.9"
+    )
+
+
+def test_c8_fails_a_backlog_over_the_bound_at_the_end():
+    evidence = fixture("c08_pass")
+    evidence["end"]["backlog_age_s"] = 2400.0
+    result = c8(evidence)
     assert (result.verdict, result.value) == ("fail", 2400.0)
-    assert result.detail == ("worst max_load_window backlog_age_s",)
+    assert result.detail[0] == "worst end backlog_age_s"
