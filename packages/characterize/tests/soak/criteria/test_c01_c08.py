@@ -253,19 +253,23 @@ def test_c8_passes_figures_under_the_bound_at_the_end():
 
 
 def test_c8_does_not_judge_the_max_load_window_and_lists_its_figures():
-    # The captain's ruling after the 6 h rehearsals: the window's backlog is long by design.
-    evidence = fixture("c08_fail")
+    """Intent: the captain's ruling after the 6 h rehearsals, that C8 judges the end of the run
+    only, since the max-load window holds its depth above the global cap on purpose. A rehearsal
+    whose window backlog went over the bound and whose end was healthy passes C8 on its end."""
+    evidence = fixture("c08_pass_max_load_window")
     assert evidence["max_load_window"]["backlog_age_s"] > readme_bound("C8")
     result = c8(evidence)
-    assert result.verdict == "pass"
-    assert result.detail[1] == (
-        "max-load window, not judged: admission_wait_s 300, backlog_age_s 2400, placement_s 0.9"
+    assert (result.verdict, result.value) == ("pass", 14.363157894736842)
+    assert result.detail == (
+        "worst end admission_wait_s",
+        "max-load window, not judged: admission_wait_s 3545.22, backlog_age_s 1809.18, "
+        "placement_s 0.00099",
     )
 
 
-def test_c8_fails_a_backlog_over_the_bound_at_the_end():
-    evidence = fixture("c08_pass")
-    evidence["end"]["backlog_age_s"] = 2400.0
-    result = c8(evidence)
-    assert (result.verdict, result.value) == ("fail", 2400.0)
-    assert result.detail[0] == "worst end backlog_age_s"
+def test_c8_fails_a_wait_over_the_bound_at_the_end():
+    """Intent: the same ruling keeps the end judged. A rehearsal that ended with its short jobs
+    waiting an hour for admission fails C8."""
+    result = c8(fixture("c08_fail_end"))
+    assert (result.verdict, result.value) == ("fail", 3552.017142857143)
+    assert result.detail[0] == "worst end admission_wait_s"
