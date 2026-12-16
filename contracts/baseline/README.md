@@ -93,7 +93,7 @@ The criteria code reads each bound from this table and does not repeat it.
 
 C5 judges memory pressure by working-set growth and OOM kills only.
 The `memory.events` `max` counter is sampled and kept in the run's evidence, but it does not fail C5: it rises each time a cgroup reaches its limit and reclaims, which a database or an object store does continuously once its page cache fills the limit.
-C8 judges the end of the run only. The max-load window holds its depth above the global cap on purpose, so its backlog is long by design (about 1,800 s of backlog age and an hour of admission wait in the rehearsals); the window's readings are kept in the criterion's detail as information, and the window is judged by C7, which reads the caps, and by C9.
+C8 judges the end of the run only. The max-load window holds its depth above the global cap on purpose, so its backlog is long by design (about 1,800 s of backlog age and an hour of admission wait in the rehearsals); the window's readings stay in the C8 slice of the run's evidence (`max_load_window`) as information, and the window is judged by C7, which reads the caps, and by C9.
 The working set counts anonymous memory and leaves out the inactive page cache, so a leak still shows in the ratio, and a component starved of memory shows in the throughput of C12 and the backlog age of C8.
 
 ## Timetable
