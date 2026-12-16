@@ -6,8 +6,9 @@ function of the kernel that the `verify=1` recompute calls. C4 to C8 read series
 cluster (the broker, cAdvisor, kube-state-metrics, the cgroup, the admission and placement
 histograms); until the exporter of the runner records a cluster run, those are written here in the
 shape of the Prometheus HTTP API and marked `shaped` in their `provenance`.
-`c05_pass_store_reclaim` is the C5 slice of a shakedown's final export, copied from its run folder,
-so it is not written here.
+`c05_pass_store_reclaim` is the C5 slice of a shakedown's final export, and
+`c08_pass_max_load_window` and `c08_fail_end` the C8 slices of two rehearsals' final exports, each
+copied from its run folder, so they are not written here.
 """
 
 import json
@@ -305,7 +306,6 @@ def record_c8() -> None:
     good = {"backlog_age_s": 40.0, "admission_wait_s": 12.0, "placement_s": 0.4}
     window = {"backlog_age_s": 610.0, "admission_wait_s": 300.0, "placement_s": 0.9}
     write("c08_pass", SHAPED, {"end": good, "max_load_window": window})
-    write("c08_fail", SHAPED, {"end": good, "max_load_window": {**window, "backlog_age_s": 2400.0}})
 
 
 if __name__ == "__main__":

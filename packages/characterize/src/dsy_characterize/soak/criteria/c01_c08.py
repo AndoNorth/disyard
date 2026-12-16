@@ -202,19 +202,16 @@ def c7(evidence: dict) -> Outcome:
 
 
 def c8(evidence: dict) -> Outcome:
-    """The worst of backlog age, admission wait and placement time, at the end of the run and in
-    the max-load window."""
-    figures = {
-        f"{moment} {name}": value
-        for moment in ("end", "max_load_window")
-        for name, value in evidence[moment].items()
-    }
-    worst = max(figures, key=figures.get)
+    """The worst of backlog age, admission wait and placement time at the end of the run. The
+    max-load window holds its depth above the global cap on purpose, so its figures are listed in
+    the detail and never judged."""
+    worst = max(evidence["end"], key=evidence["end"].get)
+    window = ", ".join(f"{name} {value:g}" for name, value in evidence["max_load_window"].items())
     return _outcome(
         "C8",
-        figures[worst],
+        evidence["end"][worst],
         "approximate_backlog_age_seconds, dsy_admission_wait_seconds, dsy_placement_place_seconds",
-        [f"worst {worst}"],
+        [f"worst end {worst}", f"max-load window, not judged: {window}"],
     )
 
 

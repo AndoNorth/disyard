@@ -1,0 +1,15 @@
+{
+  "evidence": {
+    "end": {
+      "admission_wait_s": 3552.017142857143,
+      "backlog_age_s": 1865.41513818,
+      "placement_s": 0.0009923023255813954
+    },
+    "max_load_window": {
+      "admission_wait_s": 3533.4642857142853,
+      "backlog_age_s": 1810.740328971,
+      "placement_s": 0.00099
+    }
+  },
+  "provenance": "recorded: the C8 slice of the final export of the soak rehearsal 2026-12-15-soak-7905a30b-rehearsal"
+}
