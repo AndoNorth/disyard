@@ -123,8 +123,9 @@ class Ports:
     abort_requested: Callable[[], bool] = lambda: False
     jobs: pause.Jobs | None = None
     long_job_id: Callable[[], str] | None = None
-    # Cancels the jobs of a preset's ledger that are still open.
-    cancel_open: Callable[[str], None] = lambda name: None
+    # Cancels the jobs of a preset's ledger that are still open, returning the counts the control
+    # command printed.
+    cancel_open: Callable[[str], str | None] = lambda name: None
     now: Callable[[], float] = time.monotonic
     sleep: Callable[[float], None] = time.sleep
     entries: list[Entry] | None = None
@@ -335,6 +336,18 @@ class _Run:
             if (error := future.exception()) is not None:
                 self.notes.append(f"cancel of the open jobs of {name} failed: {error}")
 
+    def cancel_started(self) -> None:
+        """Cancels the open jobs of every load the run started, one load after another, noting
+        each outcome. Stopping a load submits nothing more but leaves its jobs running, and the
+        next run's preflight refuses a cluster with an open job."""
+        for name in self.started:
+            try:
+                counts = self.ports.cancel_open(name)
+            except Exception as error:
+                self.notes.append(f"cancel of the open jobs of {name} failed: {error}")
+            else:
+                self.notes.append(f"cancel of the open jobs of {name}: {counts or 'done'}")
+
 
 def run_soak(
     mode: Mode,
@@ -413,6 +426,9 @@ def run_soak(
     outcomes, gaps = export.compute(evidence, collection.gaps)
     # A criterion that could not be read belongs to an abort even when the loop ran to its end.
     abort_evidence = [*abort, *([run.pause_error] if run.pause_error else []), *gaps]
+    if abort_evidence:
+        # After the final export, so the evidence holds the jobs as the abort left them.
+        run.cancel_started()
     warned = [f for f in pre.findings if f.status in ("warn", "required_action")]
     explained = bool(abort_evidence) or bool(warned)
     document = export.result_document(header, outcomes, abort_evidence, explained)
@@ -516,8 +532,9 @@ def start_dsy_load(
     return ProcessLoad(process, name)
 
 
-def cancel_open_jobs(run_id: str) -> None:
-    """Cancels every open job of a load's ledger, as the runbook does after an abort."""
+def cancel_open_jobs(run_id: str) -> str:
+    """Cancels every open job of a load's ledger and returns the counts the control command
+    printed, such as `applied=0 requested=12 noop=300 refused=0`."""
     done = subprocess.run(
         [
             str(ROOT / "scripts/load-test.sh"),
@@ -536,6 +553,7 @@ def cancel_open_jobs(run_id: str) -> None:
     if done.returncode != 0:
         said = done.stderr.strip().splitlines() or ["no output"]
         raise RuntimeError(f"load-test control exited {done.returncode}: {said[-1]}")
+    return "; ".join(done.stdout.strip().splitlines())
 
 
 WORKER_LABEL = "app.kubernetes.io/name"
