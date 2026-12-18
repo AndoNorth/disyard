@@ -54,6 +54,19 @@ LOAD_JOBS = 4
 LOAD_HOLD_S = 45
 
 
+class Printed(Outcome):
+    """An outcome that says each line as it is seen, so a scenario that raises leaves its trail in
+    the log."""
+
+    def see(self, text: str) -> None:
+        super().see(text)
+        print(text, flush=True)
+
+    def expect(self, ok: bool, expectation: str, saw: str) -> None:
+        super().expect(ok, expectation, saw)
+        print(("ok   " if ok else "FAIL ") + saw, flush=True)
+
+
 def job_of(surfaces: Surfaces, job_id: str) -> Job:
     row = postgres.job(surfaces.conn, job_id)
     job = Job(job_id, "", row, row.tenant)
@@ -164,7 +177,7 @@ def engine_outage() -> None:
     entry = entry_of("ckpt_engine_outage")
     value_s, _ = bound_s(entry)
     seconds = resolve(entry)["heartbeat_s"].value * FRACTION["long"]
-    out = Outcome()
+    out = Printed()
     cluster = KubeCluster()
     with live() as surfaces:
         job = submit(surfaces)
@@ -203,7 +216,7 @@ def rollout() -> None:
     began = time.monotonic()
     entry = entry_of("ckpt_rollout")
     value_s, _ = bound_s(entry)
-    out = Outcome()
+    out = Printed()
     with live() as surfaces:
         job = submit(surfaces)
         out.see(f"job {job.job_id}")
@@ -240,7 +253,7 @@ def random_kills() -> None:
     began = time.monotonic()
     entry = entry_of("ckpt_random_kills")
     value_s, _ = bound_s(entry)
-    out = Outcome()
+    out = Printed()
     seed = seed_of()
     kills = kill_count()
     states = kill_states(seed, kills)
@@ -286,7 +299,7 @@ def pause_resume() -> None:
     entry = entry_of("ckpt_pause_resume")
     value_s, _ = bound_s(entry)
     seconds = resolve(entry)["heartbeat_s"].value * FRACTION["long"]
-    out = Outcome()
+    out = Printed()
     cluster = KubeCluster()
     with live() as surfaces:
         act = control_call(surfaces.api)
