@@ -223,14 +223,28 @@ def test_resume_pending_without_workflow_returns_to_accepted(server, db, seed, r
     assert resumed.id == cloudevent_id(row.job_id, "", "", "job.resumed", 1)
 
 
+async def terminate_from_outside(address: str, kit, row) -> None:
+    """Starts the job's workflow on a queue that no worker polls and terminates it as an operator's
+    terminate in Temporal does, outside the workflow's code, so the row is left where it was."""
+    client = await connect(address)
+    handle = await kit.start_workflow(client, row, task_queue=f"nobody-{uuid.uuid4()}")
+    await handle.terminate("from outside")
+
+
 @pytest.mark.parametrize("action,ended", [("cancel", "cancelled"), ("terminate", "terminated")])
-@pytest.mark.parametrize("stopped", ["paused", "resume-pending"])
-def test_stop_of_a_stopped_job_without_workflow_ends_on_the_row(
-    server, db, seed, retrier, action, ended, stopped
+@pytest.mark.parametrize("status", ["running", "paused", "resume-pending"])
+@pytest.mark.parametrize("workflow", ["purged", "terminated-from-outside"])
+def test_stop_of_a_job_whose_workflow_is_not_open_ends_on_the_row(
+    server, db, seed, retrier, kit, action, ended, status, workflow
 ):
+    """A job whose workflow Temporal purged, or holds closed after a terminate from outside its
+    code, takes no signal and keeps its row where it was, so its cancel or terminate ends on the
+    row."""
     [row] = seed(1)
-    claimed(db, row, to="paused")
-    if stopped == "resume-pending":
+    if workflow == "terminated-from-outside":
+        asyncio.run(asyncio.wait_for(terminate_from_outside(server.address, kit, row), LIMIT_S))
+    claimed(db, row, to="running" if status == "running" else "paused")
+    if status == "resume-pending":
         request_action(db, row.job_id, "resume")
         transition(db, row.job_id, "paused", "resume-pending")
     request_action(db, row.job_id, action)

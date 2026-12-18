@@ -8,9 +8,12 @@ server accepted the signal, and keeps trying a row, backing off, while its actio
 signal sent again after a crash before the delivery was recorded is a no-op for the workflow.
 `resume` is never signalled: admission sends it.
 
-A job at `paused` or `resume-pending` whose workflow Temporal no longer holds cannot take a signal,
-so the retrier ends a cancel or terminate of it on the row, and the resume finisher returns a
-resume of it to `accepted`, from where admission starts the job again.
+A job at `running`, `paused` or `resume-pending` whose workflow Temporal does not hold open, because
+it was purged or closed by a terminate from outside its own code, cannot take a signal and leaves
+its row where it was, so the retrier ends a cancel or terminate of it on the row. A job at
+`admitted` waits instead, because admission may still be starting its workflow. The resume finisher
+returns a resume of a `resume-pending` job whose workflow Temporal no longer holds to `accepted`,
+from where admission starts the job again.
 """
 
 import logging
@@ -39,10 +42,10 @@ FINISH_EVERY_S = 60.0
 BATCH = 100
 BACKOFF_FIRST_S = 1.0
 BACKOFF_MAX_S = 60.0
-# The statuses at which a job can have a workflow, and the two of them that admission's claim never
-# reaches, where the workflow may be gone.
+# The statuses at which a job can have a workflow, and the three of them that admission's claim
+# never reaches, so no start of the workflow can be in flight when a signal finds none open.
 WITH_WORKFLOW = ("admitted", "running", "paused", "resume-pending")
-STOPPED = ("paused", "resume-pending")
+UNCLAIMED = ("running", "paused", "resume-pending")
 ENDS = {"cancel": "cancelled", "terminate": "terminated"}
 
 SELECT_UNDELIVERED = """
@@ -148,10 +151,13 @@ class Retrier:
         return done
 
     def _deliver(self, conn, reader, job_id: str, status: str, action: str, seq: int) -> int:
-        if status in STOPPED and action in ENDS and not self.gateway.exists(job_id):
-            return self._end_on_row(conn, job_id, status, action, seq)
         reason = _reason(reader, job_id, action, seq)
-        self.gateway.signal(job_id, action, ControlSignal(control_seq=seq, reason=reason))
+        try:
+            self.gateway.signal(job_id, action, ControlSignal(control_seq=seq, reason=reason))
+        except NoWorkflow:
+            if status in UNCLAIMED and action in ENDS:
+                return self._end_on_row(conn, job_id, status, action, seq)
+            raise
         mark_delivered(conn, job_id, seq)
         self.backoff.pop(job_id, None)
         return 1
@@ -162,8 +168,9 @@ class Retrier:
         self.backoff[job_id] = Backoff(due=self.clock() + delay, delay=delay)
 
     def _end_on_row(self, conn: Connection, job_id: str, status: str, action: str, seq: int) -> int:
-        """Ends a stopped job whose workflow is gone by the move its cancel or terminate asks for,
-        with its event, unless the row changed since it was read."""
+        """Ends a job whose workflow is not open by the move its cancel or terminate asks for, with
+        its event, unless the row changed since it was read, as it has when the workflow ended the
+        job itself before it closed."""
         with conn.transaction():
             row = lock_job(conn, job_id)
             if not _still(row, status, action, seq):
