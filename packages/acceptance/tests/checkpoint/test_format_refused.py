@@ -2,7 +2,7 @@
 `just checkpoint-e2e -k format_refused` on the running cluster."""
 
 import pytest
-from dsy_acceptance.checkpoint import format_refused
+from dsy_acceptance.checkpoint import TIMEOUT_METHOD, format_refused
 
 pytestmark = pytest.mark.e2e
 
@@ -10,7 +10,7 @@ pytestmark = pytest.mark.e2e
 TIMEOUT_S = 3600
 
 
-@pytest.mark.timeout(TIMEOUT_S)
+@pytest.mark.timeout(TIMEOUT_S, method=TIMEOUT_METHOD)
 def test_format_refused():
     result = format_refused.run()
     assert not result.failed, "; ".join(result.failed)
