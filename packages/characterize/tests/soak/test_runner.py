@@ -1,7 +1,9 @@
 """Intent: the soak runner (spec 24, Q.1) runs the load and the timetable in order for the length of
 the run, monitors it, stops the load at the end or at an abort, stops the max-load load and
 cancels its open jobs at the end of its window (a cancellation that fails is a note of the result,
-since a rehearsal that left them open failed C5, C8 and C12), and writes a result that passes
+since a rehearsal that left them open failed C5, C8 and C12), cancels the open jobs of every load
+it started once an aborted run's final export is read (so the next run finds the cluster quiet
+with no cancel by hand; each outcome is a note of the result), and writes a result that passes
 `check.sh --as soak`; a rehearsal says so, an abort carries its cause, `run` refuses without a
 baseline and accepts a `baselines.md` row copied from a report of the same host, the result carries
 that report's host class, and `soak.sh` refuses while another process holds the cluster lock. A
@@ -410,6 +412,82 @@ def test_a_failed_window_cancellation_is_a_note_of_the_result(world):
     outcome = go(world)
     assert outcome.notes == [f"cancel of the open jobs of soak-maxload-short failed: {refused}"]
     assert outcome.notes[0] in (world.folder.path / "soak-result.md").read_text()
+
+
+# What `dsy-load control <ledger> cancel --sample 1.0` counted for each load of the shakedown that
+# was aborted on 12 December 2026 and cancelled by hand.
+PRINTED = {
+    "soak-steady": "applied=370 requested=333 noop=89 refused=0",
+    "soak-flood": "applied=0 requested=164 noop=836 refused=0",
+    "soak-bundles": "applied=0 requested=0 noop=1 refused=0",
+    "soak-long-30m": "applied=0 requested=1 noop=2 refused=0",
+    "soak-maxload-short": "applied=652 requested=1073 noop=75 refused=0",
+    "soak-aggregate": "applied=0 requested=400 noop=0 refused=0",
+}
+
+
+def operator_abort(world, recorded):
+    world.ports.abort_requested = lambda: world.clock.t >= 300
+
+
+def unread_criterion(world, recorded):
+    evidence = recorded.passing()
+    del evidence["C8"]
+    world.ports.source = Source(evidence)
+
+
+@pytest.mark.parametrize("abort", [operator_abort, unread_criterion])
+def test_an_aborted_run_cancels_the_open_jobs_of_each_load_it_started_after_its_final_export(
+    world, recorded, abort
+):
+    abort(world, recorded)
+
+    class Recording(Source):
+        def collect(self, record=None):
+            world.log.append(("export", record.final, world.clock.t))
+            return super().collect(record)
+
+    def cancel(name):
+        world.log.append(("cancel", name, world.clock.t))
+        return PRINTED[name]
+
+    world.ports.source = Recording(world.ports.source.evidence)
+    world.ports.cancel_open = cancel
+    outcome = go(world)
+    assert outcome.exit_code == runner.ABORTED
+    started = [name for kind, name, _ in world.log if kind == "start"]
+    final = world.log.index(("export", True, world.clock.t))
+    assert all(kind != "stop" for kind, _, _ in world.log[final:])
+    assert [(kind, name) for kind, name, _ in world.log[final + 1 :]] == [
+        ("cancel", name) for name in started
+    ]
+    notes = [f"cancel of the open jobs of {name}: {PRINTED[name]}" for name in started]
+    assert [n for n in outcome.notes if n.startswith("cancel of")][-len(started) :] == notes
+    written = (world.folder.path / "soak-result.md").read_text()
+    assert all(note in written for note in notes)
+
+
+def test_an_abort_cancellation_that_fails_is_a_note_and_the_other_loads_are_still_cancelled(
+    world,
+):
+    # What `cancel_open_jobs` raised when the dispatch API did not answer.
+    refused = "load-test control exited 4: refused: 127.0.0.1:1 unreachable, is the cluster up"
+    cancelled = []
+
+    def cancel(name):
+        if name == "soak-flood":
+            raise RuntimeError(refused)
+        cancelled.append(name)
+        return PRINTED[name]
+
+    world.ports.abort_requested = lambda: world.clock.t >= 300
+    world.ports.cancel_open = cancel
+    outcome = go(world)
+    assert outcome.exit_code == runner.ABORTED
+    assert cancelled == ["soak-steady", "soak-bundles", "soak-long-30m"]
+    failed = "cancel of the open jobs of soak-flood failed: " + refused
+    assert failed in outcome.notes
+    assert failed in (world.folder.path / "soak-result.md").read_text()
 
 
 def test_the_window_stop_is_planned_at_the_window_end():

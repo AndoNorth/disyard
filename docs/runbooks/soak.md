@@ -12,7 +12,7 @@ the load, timetable and abort rules are described in the [epic breakdown](../del
 | `nix develop -c just soak run` | 72 hours, the weekend run |
 | `nix develop -c just soak export --ledger <run id>` | exports the cluster's last hour into a new run folder and computes a result from it; repeat `--ledger` for each `dsy-load` run to reconcile |
 | `nix develop -c just soak export <run folder>` | recomputes a run's result from its export alone, with no cluster |
-| `nix develop -c just soak abort` | asks the run in progress to stop; it is recorded as an infrastructure abort |
+| `nix develop -c just soak abort` | asks the run in progress to stop; it is recorded as an infrastructure abort, and the run cancels the jobs it submitted |
 
 Add `--seed N` to a run to change the timetable. The same seed and length give the same timetable.
 
@@ -24,7 +24,7 @@ Add `--seed N` to a run to change the timetable. The same seed and length give t
    Copy the host class cell from the `host_class` of the baseline report's header, such as `wsl-8c-23g`; the preflight prints the same value on its `host class:` line.
    It also exits 4 when the patch template of step 7 cannot be used: a file named by `DSY_SOAK_PATCH_TEMPLATE` that is not a JSON job template, or a committed template that names a bundle the workload library no longer builds.
 4. Scales each worker deployment to the pod count its preset gives the pool (the characterization sweeps leave the simulate pool at one pod, and a soak on one simulate slot starves everything behind its long job), waits for the pods to be Ready, then reads the replica count of each worker deployment, starts the `dsy-load` presets of the soak, and executes the timetable. Every minute it checks the slot counts, reads the host and the limit signals of each long-lived component, and looks for an abort request. Each disruption is marked on Grafana. C8 is judged over the last 15 minutes of the run only; the max-load window's backlog is long by design, and its readings stay in the C8 slice of `evidence.json` as information. At the end of the max-load window it stops the max-load load and cancels that load's open jobs, so the steady and flood loads, which leave little headroom over the platform's capacity, are not left behind a backlog for the rest of the run. A cancellation that fails is a note of the result, and its jobs are cancelled as [after an abort](#after-an-abort).
-5. A slot count that differs from the one read at the start aborts the run, and so does a host that can no longer carry it ([infrastructure aborts](#infrastructure-aborts)). An abort stops the load, keeps the cluster up and still writes a result.
+5. A slot count that differs from the one read at the start aborts the run, and so does a host that can no longer carry it ([infrastructure aborts](#infrastructure-aborts)). An abort stops the load, keeps the cluster up, still writes a result and cancels the jobs the run submitted, as described [after an abort](#after-an-abort).
 6. Reads the scratch bucket `dsy-soakcheck` at hours 27 and 50 of a full run, when `DSY_SOAKCHECK_ENDPOINT` and `DSY_SOAKCHECK_CREDENTIALS` name the object store and a credentials file with an `admin` role.
 7. Pauses the 60 h job of a full run once, at the time `pause.plan` picks from the seed, clear of every disruption and of the max-load window. A seeded fault pauses it, the slot is released, and after the hold the run resumes it with the patch template through the control API, as described in [the seeded fault](#the-seeded-fault) and [the patch template](#the-patch-template). The pause is marked on Grafana. Its record is `pause.json` in the run folder and is C14's `pause` evidence; a job that does not pause or run again in time aborts the run with the cause. The slot is read from the class gauges `dsy_admission_live_jobs` and `dsy_admission_paused_jobs`, which count the long class as a whole, and the jobs that went ahead from `dsy_admission_admitted_total` and the ledgers of the long presets.
 8. Exports the evidence every 6 hours and once more at the end, as described under [Evidence](#evidence). A cluster whose Temporal retention is not longer than 6 hours refuses the run (exit 4), since a closed workflow could expire between two exports. Before the last export it stops each load that is still sending with SIGTERM and gives it 30 s before it kills it. The load sends no new call and exits once every call it sent is answered in its ledger, so the final reconcile finds no call that the stop cut.
@@ -66,13 +66,16 @@ A component is named by its `app.kubernetes.io/name` label, with its `app.kubern
 
 ### After an abort
 
-An abort stops the load tools, so no job is submitted afterwards, but it cancels none of the jobs already submitted. The run of the live check, with the Docker daemon paused for 2 minutes, left about 1000 open jobs. A later run's preflight refuses an open job, so cancel each load's jobs before anything else runs on the cluster:
+A run that exits 5 stops the load tools, so no job is submitted afterwards, and once its final export is read it cancels the open jobs of each `dsy-load` preset it started, one preset after another. The export comes first so it holds the jobs as the abort left them. A later run's preflight refuses an open job, and the cancellation leaves none.
+Each cancellation is a note of `soak-result.md` with the counts of the control command: `applied` jobs were cancelled at once, `requested` jobs are running workflows asked to cancel, and `noop` jobs had already ended.
+
+A cancellation that failed is a note too. Cancel that preset's jobs before anything else runs on the cluster:
 
 ```sh
 nix develop -c just load-test control <run folder name>-<preset> cancel --sample 1.0 --seed 1
 ```
 
-Repeat it for each `dsy-load` preset of the run; each preset's ledger is named after the run folder, with the preset's name after it.
+Each preset's ledger is named after the run folder, with the preset's name after it.
 A run also needs a green smoke no older than 24 h, which `scripts/characterize-preflight.sh --record-smoke` records.
 
 ## Where the output is
