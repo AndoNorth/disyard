@@ -410,5 +410,15 @@ def under_load(run):
     return loaded
 
 
+# The refused resume places the task and runs an attempt to the format check, so under load it waits
+# behind the load jobs for the slot, longer than the 2 minutes the scenario gives it alone.
+LOADED_PAUSE_S = 900.0
+
+
 def state_layout_change() -> None:
-    harness.record_result("ckpt_state_layout_change", under_load(format_refused.run))
+    alone = format_refused.PAUSE_S
+    format_refused.PAUSE_S = LOADED_PAUSE_S
+    try:
+        harness.record_result("ckpt_state_layout_change", under_load(format_refused.run))
+    finally:
+        format_refused.PAUSE_S = alone
