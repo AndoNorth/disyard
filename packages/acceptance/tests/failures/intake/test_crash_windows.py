@@ -56,7 +56,9 @@ ENDED_S = 2700.0
 # Above the 300 s of the repository, because the jobs of a scenario end inside it.
 TIMEOUT_S = 3600
 # Two chunks of the submit call, so the call is still running when the state of a window of its
-# first chunk is seen.
+# first chunk is seen. The ci pool ends about one job every 5 s, so these jobs would take over an
+# hour to succeed: the call is cancelled once every job has its workflow, and each job then ends
+# succeeded or cancelled.
 CALL_JOBS = 1050
 OBSERVE_S = 120.0
 
@@ -115,10 +117,12 @@ def dispatch_window(client, cluster, scenario_id: str, state, hold=None):
             workflows=seen.world.workflows,
             live=seen.live,
             cap=seen.cap,
-            expect="succeeded",
+            expect=("succeeded", "cancelled"),
             wait_s=OBSERVE_S,
             bound_s=limit,
             ended_s=ENDED_S,
+            stop=lambda: seen.world.client.cancel_batch(seen.key, "crash window"),
+            drained=lambda: wiring.queue_held() == 0,
         )
         finish(run, verdict)
 
@@ -274,7 +278,7 @@ def admission_window(client, cluster, scenario_id: str, *, drop_acks: bool):
                 workflows=seen.world.workflows,
                 live=seen.live,
                 cap=seen.cap,
-                expect="succeeded",
+                expect=("succeeded",),
                 wait_s=limit,
                 bound_s=limit,
                 ended_s=ENDED_S,
@@ -332,7 +336,7 @@ def test_crash_window_grant(client, cluster):
             workflows=seen.world.workflows,
             live=seen.live,
             cap=seen.cap,
-            expect="cancelled",
+            expect=("cancelled",),
             wait_s=limit,
             bound_s=limit,
             ended_s=ENDED_S,
