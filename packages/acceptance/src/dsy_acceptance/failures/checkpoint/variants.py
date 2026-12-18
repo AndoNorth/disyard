@@ -291,9 +291,7 @@ def random_kills() -> None:
             pods.delete_pod(WORKERS, pod, 0 if hard else None, surfaces.cluster)
             killed.add(pod)
             pods.wait_replacement(WORKERS, SIMULATE, pod, REPLACEMENT_S, surfaces.cluster)
-            lost = wait(
-                lambda p=pod, t=stopped: takeover_loss_s(surfaces, job, p, t), 300.0, "takeover"
-            )
+            lost = await_takeover(surfaces, job, pod, stopped, out)
             losses.append(lost)
             out.expect(
                 lost <= value_s,
