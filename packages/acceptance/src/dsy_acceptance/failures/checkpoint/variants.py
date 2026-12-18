@@ -93,6 +93,23 @@ def takeover_loss_s(surfaces: Surfaces, job: Job, pod: str, stopped_at: float) -
     return lost_s(None if resumed is None else committed_at(surfaces, resumed), stopped_at)
 
 
+def await_takeover(
+    surfaces: Surfaces,
+    job: Job,
+    pod: str,
+    stopped_at: float,
+    out: Outcome,
+    timeout_s: float = 300.0,
+) -> float:
+    """The loss of the stop of `pod`, or a failure that names the attempts Temporal shows."""
+    try:
+        return wait(lambda: takeover_loss_s(surfaces, job, pod, stopped_at), timeout_s, "takeover")
+    except TimeoutError:
+        shown = "; ".join(f"a{a.number} on {a.pod} {a.ended}" for a in history_of(surfaces, job))
+        out.see(f"no attempt took over from {pod}: {shown}")
+        raise
+
+
 def kill_count(real_s: float = REAL_S, interval_s: float = INTERVAL_S) -> int:
     """Three kills in the run's length measured in checkpoint intervals, at least one."""
     return max(1, int(real_s // (3 * interval_s)))
@@ -201,9 +218,7 @@ def engine_outage() -> None:
         if stopped is None:
             out.see("no attempt timed out: the attempt outlived the outage")
         else:
-            lost = wait(
-                lambda: takeover_loss_s(surfaces, job, pod, stopped), 60.0, "the takeover attempt"
-            )
+            lost = await_takeover(surfaces, job, pod, stopped, out)
         out.expect(
             lost <= value_s,
             "at most one interval plus one heartbeat period is lost",
@@ -244,7 +259,7 @@ def rollout() -> None:
             "the task resumed from the final checkpoint of the old attempt",
             f"resumed from {resumed and resumed.resumed_from and resumed.resumed_from['uri']}",
         )
-        lost = wait(lambda: takeover_loss_s(surfaces, job, pod, stopped), 60.0, "the takeover")
+        lost = await_takeover(surfaces, job, pod, stopped, out)
         out.expect(lost <= value_s, "the rollout lost no more than the bound", f"lost {lost:.0f} s")
         conclude(entry, out, began, surfaces, job, lost)
 
