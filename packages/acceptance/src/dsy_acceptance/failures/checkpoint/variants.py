@@ -103,7 +103,14 @@ def await_takeover(
 ) -> float:
     """The loss of the stop of `pod`, or a failure that names the attempts Temporal shows."""
     try:
-        return wait(lambda: takeover_loss_s(surfaces, job, pod, stopped_at), timeout_s, "takeover")
+        # `wait` ends on a truthy value and a graceful stop loses 0.0: the loss travels in a list.
+        return wait(
+            lambda: (
+                [x] if (x := takeover_loss_s(surfaces, job, pod, stopped_at)) is not None else None
+            ),
+            timeout_s,
+            "takeover",
+        )[0]
     except TimeoutError:
         shown = "; ".join(f"a{a.number} on {a.pod} {a.ended}" for a in history_of(surfaces, job))
         out.see(f"no attempt took over from {pod}: {shown}")
