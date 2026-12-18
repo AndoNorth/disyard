@@ -2,7 +2,7 @@
 on the running cluster."""
 
 import pytest
-from dsy_acceptance.checkpoint import worker_kill
+from dsy_acceptance.checkpoint import TIMEOUT_METHOD, worker_kill
 
 pytestmark = pytest.mark.e2e
 
@@ -10,13 +10,13 @@ pytestmark = pytest.mark.e2e
 TIMEOUT_S = 3600
 
 
-@pytest.mark.timeout(TIMEOUT_S)
+@pytest.mark.timeout(TIMEOUT_S, method=TIMEOUT_METHOD)
 def test_worker_kill():
     result = worker_kill.run(graceful=False)
     assert not result.failed, "; ".join(result.failed)
 
 
-@pytest.mark.timeout(TIMEOUT_S)
+@pytest.mark.timeout(TIMEOUT_S, method=TIMEOUT_METHOD)
 def test_worker_kill_graceful():
     result = worker_kill.run(graceful=True)
     assert not result.failed, "; ".join(result.failed)

@@ -2,7 +2,7 @@
 the running cluster."""
 
 import pytest
-from dsy_acceptance.checkpoint import compressed
+from dsy_acceptance.checkpoint import TIMEOUT_METHOD, compressed
 
 pytestmark = pytest.mark.e2e
 
@@ -10,7 +10,7 @@ pytestmark = pytest.mark.e2e
 TIMEOUT_S = 2 * 3600
 
 
-@pytest.mark.timeout(TIMEOUT_S)
+@pytest.mark.timeout(TIMEOUT_S, method=TIMEOUT_METHOD)
 def test_compressed_30d():
     result = compressed.run()
     assert not result.failed, "; ".join(result.failed)

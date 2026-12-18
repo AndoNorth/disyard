@@ -5,6 +5,8 @@ the status query."""
 import asyncio
 import contextlib
 import json
+import signal
+import threading
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 
@@ -29,6 +31,10 @@ OBS = "dsy-obs"
 RESULTS_BUCKET = "dsy-results"
 READ_ROLE = "export"
 TEMPORAL_PORT = 7233
+# A run stopped from outside gets SIGTERM, as a cancelled run or a stopped background command does,
+# or SIGHUP when its terminal closes. Python's default for both ends the process without running a
+# finally, so a job the run submitted would go on holding its pool slot.
+STOP_SIGNALS = (signal.SIGTERM, signal.SIGHUP)
 
 
 @dataclass(frozen=True)
@@ -314,11 +320,43 @@ def task_pod_prefix(task: str) -> str:
 
 
 @contextlib.contextmanager
+def interruptible() -> Iterator[None]:
+    """For the block, a stop signal raises KeyboardInterrupt as SIGINT does, so the cleanup of the
+    block runs and pytest ends the session. A stop after the first is ignored, so the cleanup the
+    first started can finish. A signal the process ignores, as under nohup, stays ignored. Only the
+    main thread can set a handler, so in another thread the block runs as it would without this."""
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+    # getsignal answers None for a handler set outside Python, which could not be put back.
+    previous = {
+        stop: handler
+        for stop in STOP_SIGNALS
+        if (handler := signal.getsignal(stop)) not in (signal.SIG_IGN, None)
+    }
+
+    def stopped(number: int, _frame: object) -> None:
+        for stop in previous:
+            signal.signal(stop, signal.SIG_IGN)
+        raise KeyboardInterrupt(f"stopped by {signal.Signals(number).name}")
+
+    for stop in previous:
+        signal.signal(stop, stopped)
+    try:
+        yield
+    finally:
+        for stop, handler in previous.items():
+            signal.signal(stop, handler)
+
+
+@contextlib.contextmanager
 def live() -> Iterator[Surfaces]:
-    """The platform behind forwards held for the block, and one event loop for Temporal."""
+    """The platform behind forwards held for the block, and one event loop for Temporal. Every
+    batch the block submitted is cancelled when it ends, by an error, an interrupt or a stop
+    signal."""
     loop = asyncio.new_event_loop()
     client = api.Api(DISPATCH, CONTROL_API, TENANT, CALL_S)
-    with contextlib.ExitStack() as stack:
+    with interruptible(), contextlib.ExitStack() as stack:
         database = stack.enter_context(forwarded(INFRA, "pod/appdb-0", 5432))
         objects = stack.enter_context(forwarded(INFRA, "svc/objectstore", 8333))
         server = stack.enter_context(forwarded(INFRA, "svc/temporal-frontend", TEMPORAL_PORT))

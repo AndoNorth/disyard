@@ -17,3 +17,7 @@ INTERVAL_S = 60
 HEARTBEAT_EVERY = 1
 # Where in the job a fault is injected, as a progress.
 KILL_AT = 0.5
+# The pytest-timeout method of the scenarios' tests. "signal" fails the test inside it, so the
+# live block cancels the job the scenario submitted; the default "thread" ends the process at once,
+# and the job goes on running.
+TIMEOUT_METHOD = "signal"
