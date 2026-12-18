@@ -104,27 +104,37 @@ def dispatch_window(client, cluster, scenario_id: str, state, hold=None):
                 seen.hold.release()
             seen.resend()
 
-        verdict = crash.crash_window(
-            run,
-            window,
-            begin=begin,
-            observed=lambda: state(seen),
-            kill=kill_dispatch(cluster, gone),
-            ready=lambda: ready(),
-            recover=recover,
-            restored=lambda: seen.published() == CALL_JOBS,
-            status=seen.world.status,
-            workflows=seen.world.workflows,
-            live=seen.live,
-            cap=seen.cap,
-            expect=("succeeded", "cancelled"),
-            wait_s=OBSERVE_S,
-            bound_s=limit,
-            ended_s=ENDED_S,
-            stop=lambda: seen.world.client.cancel_batch(seen.key, "crash window"),
-            drained=lambda: wiring.queue_held() == 0,
-        )
-        finish(run, verdict)
+        try:
+            verdict = crash.crash_window(
+                run,
+                window,
+                begin=begin,
+                observed=lambda: state(seen),
+                kill=kill_dispatch(cluster, gone),
+                ready=lambda: ready(),
+                recover=recover,
+                restored=lambda: seen.published() == CALL_JOBS,
+                status=seen.world.status,
+                workflows=seen.world.workflows,
+                live=seen.live,
+                cap=seen.cap,
+                expect=("succeeded", "cancelled"),
+                wait_s=OBSERVE_S,
+                bound_s=limit,
+                ended_s=ENDED_S,
+                stop=lambda: seen.world.client.cancel_batch(seen.key, "crash window"),
+                drained=lambda: wiring.queue_held() == 0,
+            )
+            finish(run, verdict)
+        finally:
+            # A run that ends before the verdict's own cancel, as one whose state is never seen,
+            # would leave its jobs holding the live-job cap for the next scenario. The call is
+            # let finish first, so no row of it is written after the cancel.
+            if seen.hold:
+                seen.hold.release()
+            if seen.call:
+                seen.call.join(OBSERVE_S)
+                seen.world.client.cancel_batch(seen.key, "crash window ended")
 
 
 def when(condition: bool, sentence: str) -> str | None:
