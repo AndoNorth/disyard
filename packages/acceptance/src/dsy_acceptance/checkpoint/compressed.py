@@ -21,7 +21,7 @@ from dsy_workflow.harness.cluster import TERMINAL
 from ..clients import api, postgres, temporal
 from ..e2e import TENANT
 from ..failures.execution.surfaces import SIM, SIMULATE, Job, Surfaces, live
-from . import kubectl
+from . import pods
 from .job import paced_args, paced_job, source_bundle
 from .progress import Loss, allowance, heartbeat_period_s
 from .worker_kill import (
@@ -244,10 +244,10 @@ def run() -> Result:
                 out.see(f"day {day}: killing pod {pod} {how} at progress {seen:.3f}")
                 time.sleep(hold_s(day))
                 killed_at = time.time()
-                kubectl.delete_pod(WORKERS, pod, 0 if is_hard(day) else None)
+                pods.delete_pod(WORKERS, pod, 0 if is_hard(day) else None)
                 killed.add(pod)
                 hard += is_hard(day)
-                kubectl.wait_replacement(WORKERS, SIMULATE, pod, REPLACEMENT_S)
+                pods.wait_replacement(WORKERS, SIMULATE, pod, REPLACEMENT_S)
                 loss = wait(
                     lambda killed_at=killed_at, pod=pod: kill_loss(
                         surfaces, history_of(surfaces, job), pod, killed_at

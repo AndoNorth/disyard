@@ -10,7 +10,7 @@ from dsy_workflow.harness.cluster import TERMINAL
 
 from ..failures.artifacts import store
 from ..failures.execution.surfaces import SIMULATE, live
-from . import KILL_AT, history, kubectl
+from . import KILL_AT, history, pods
 from .worker_kill import (
     JOB_S,
     REPLACEMENT_S,
@@ -60,7 +60,7 @@ def run() -> Result:
             f"a heartbeat at progress {KILL_AT} of the simulate attempt",
         )
         out.see(f"killing pod {pod} hard at heartbeat progress {seen:.3f}")
-        kubectl.delete_pod(WORKERS, pod, 0)
+        pods.delete_pod(WORKERS, pod, 0)
         # The killed attempt stays pending until its heartbeat timeout, so this beat is the last.
         beat = pending_beat(surfaces, job)
         head = head_of(beat[1] if beat else None)
@@ -70,7 +70,7 @@ def run() -> Result:
         damaged = store.damage(head["uri"], role=STORE_ROLE)
         out.see(f"flipped byte {damaged.byte} of the head {head['uri']}")
         try:
-            kubectl.wait_replacement(WORKERS, SIMULATE, pod, REPLACEMENT_S)
+            pods.wait_replacement(WORKERS, SIMULATE, pod, REPLACEMENT_S)
             wait(
                 lambda: surfaces.status(job)["status"] in TERMINAL | {"paused"},
                 JOB_S,

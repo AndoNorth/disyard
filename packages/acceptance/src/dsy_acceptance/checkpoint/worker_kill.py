@@ -21,7 +21,7 @@ from temporalio.service import RPCError
 from ..clients import api, postgres, temporal
 from ..e2e import TENANT
 from ..failures.execution.surfaces import SIM, SIMULATE, Job, Surfaces, live
-from . import INTERVAL_S, KILL_AT, REAL_S, history, kubectl
+from . import INTERVAL_S, KILL_AT, REAL_S, history, pods
 from .job import paced_job, source_bundle
 from .progress import Loss, allowance, checkpoint_progress, heartbeat_period_s, heartbeat_progress
 
@@ -124,8 +124,8 @@ def run(graceful: bool) -> Result:
         )
         how = "gracefully" if graceful else "hard"
         out.see(f"killing pod {pod} {how} at heartbeat progress {seen:.3f}")
-        kubectl.delete_pod(WORKERS, pod, None if graceful else 0)
-        kubectl.wait_replacement(WORKERS, SIMULATE, pod, REPLACEMENT_S)
+        pods.delete_pod(WORKERS, pod, None if graceful else 0)
+        pods.wait_replacement(WORKERS, SIMULATE, pod, REPLACEMENT_S)
         # A paused job waits for a person, so it is an end here: the checks below say why it paused.
         wait(
             lambda: surfaces.status(job)["status"] in TERMINAL | {"paused"},
