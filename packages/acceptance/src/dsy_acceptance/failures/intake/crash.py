@@ -23,6 +23,9 @@ from .harness import Run
 # is only caught by a poll this short.
 OBSERVE_EVERY_S = 0.05
 SAMPLE_EVERY_S = 2.0
+# A read of a call's workflows lists them in pages of 50, and a read of the intake queues scrapes
+# the broker, so the waits on them read less often.
+READ_EVERY_S = 5.0
 INVARIANTS = ("no_job_lost", "no_job_doubled", "caps_hold")
 
 
@@ -193,11 +196,16 @@ def settle_to(
     status: Callable[[str], str],
     workflows: Callable[[list[str]], Counter],
     ended_s: float,
-    expect: str,
+    expect: tuple[str, ...],
+    drained: Callable[[], bool] = lambda: True,
 ) -> tuple[dict[str, bool], list[str]]:
-    """Waits for every job to end, then answers whether none is lost (each ended `expect`) and none
-    is doubled (one workflow each, no id twice). Returns them with the sentences that say what was
-    read."""
+    """Waits for every job to end and for `drained`, then answers whether none is lost (each ended
+    with a status of `expect`) and none is doubled (one workflow each, no id twice). Returns them
+    with the sentences that say what was read. Raises TimeoutError when a job does not end.
+
+    `drained` says no message is left on the intake queues, so a message published again after the
+    crash has reached admission before the workflows are counted. A queue that still holds one
+    when the time runs out leaves the doubling unproven, which fails `no_job_doubled`."""
 
     def ended(job_id: str) -> str | None:
         # A busy cluster resets a connection now and then: the read is taken again.
@@ -214,16 +222,28 @@ def settle_to(
         )
         for job_id in ids
     }
+    try:
+        poll(drained, max(end - time.monotonic(), 0.0), "intake queue drained", READ_EVERY_S)
+        held = []
+    except TimeoutError as error:
+        held = [str(error)]
     found = workflows(ids)
-    lost = [j for j, s in final.items() if s != expect]
+    lost = [j for j, s in final.items() if s not in expect]
     doubled = [j for j in ids if found[j] != 1] + [j for j, n in Counter(ids).items() if n > 1]
+    ends = ", ".join(f"{n} {state}" for state, n in sorted(Counter(final.values()).items()))
     return (
-        {"no_job_lost": not lost, "no_job_doubled": not doubled},
+        {"no_job_lost": not lost, "no_job_doubled": not doubled and not held},
         [
-            f"{len(ids)} jobs, {len(ids) - len(lost)} ended {expect}",
+            f"{len(ids)} jobs ended: {ends}",
             f"workflows per job: {sorted(set(found[j] for j in ids))}",
+            *held,
         ],
     )
+
+
+def every_started(ids: list[str], workflows: Callable[[list[str]], Counter]) -> bool:
+    found = workflows(ids)
+    return all(found[j] >= 1 for j in ids)
 
 
 def crash_window(
@@ -240,17 +260,24 @@ def crash_window(
     workflows: Callable[[list[str]], Counter],
     live: Callable[[], float],
     cap: Callable[[], float],
-    expect: str,
+    expect: tuple[str, ...],
     wait_s: float,
     bound_s: float,
     ended_s: float,
+    stop: Callable[[], object] | None = None,
+    drained: Callable[[], bool] = lambda: True,
 ) -> Verdict:
     """The calls of one scenario begin, `observed` names the state the window waits for as soon as
     it holds, and the pod is force deleted. Once its replacement is ready, `recover` repeats what a
     client does (the call is sent again) and `restored` says the controller has caught up (every
     row is published, a control request delivered, every claimed job started). The scenario passes
-    when every job ended `expect`, each with one workflow, and the live jobs never passed the cap.
-    A state that never held is `not_reachable`."""
+    when every job ended with a status of `expect`, each with one workflow, and the live jobs never
+    passed the cap. A state that never held is `not_reachable`, and a job that never ended fails it.
+
+    A scenario whose call holds more jobs than the pool runs in `ended_s` passes `stop`, which
+    cancels the jobs of the call still running. It is sent once every job has its workflow,
+    because a job cancelled before admission starts it ends with none, and `expect` then holds
+    `cancelled` too."""
     ids = begin()
     run.observe(f"{window.step}: {window.code_point}")
     try:
@@ -270,7 +297,21 @@ def crash_window(
             run.observe(str(error))
             return Verdict("fail", {**dict.fromkeys(INVARIANTS, True), "no_job_lost": False}, None)
         recovered = time.time()
-        invariants, said = settle_to(ids, status, workflows, ended_s, expect)
+        try:
+            if stop is not None:
+                poll(
+                    lambda: every_started(ids, workflows),
+                    ended_s,
+                    "workflow for every job",
+                    READ_EVERY_S,
+                )
+                run.observe(f"every job had its workflow, and the cancel answered {stop()}")
+            invariants, said = settle_to(ids, status, workflows, ended_s, expect, drained)
+        except TimeoutError as error:
+            run.observe(str(error))
+            return Verdict(
+                "fail", {**dict.fromkeys(INVARIANTS, True), "no_job_lost": False}, recovered
+            )
     ceiling = cap()
     invariants["caps_hold"] = ceiling > 0 and sampler.peak <= ceiling
     for sentence in said:

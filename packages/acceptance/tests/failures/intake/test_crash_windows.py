@@ -56,7 +56,9 @@ ENDED_S = 2700.0
 # Above the 300 s of the repository, because the jobs of a scenario end inside it.
 TIMEOUT_S = 3600
 # Two chunks of the submit call, so the call is still running when the state of a window of its
-# first chunk is seen.
+# first chunk is seen. The ci pool ends about one job every 5 s, so these jobs would take over an
+# hour to succeed: the call is cancelled once every job has its workflow, and each job then ends
+# succeeded or cancelled.
 CALL_JOBS = 1050
 OBSERVE_S = 120.0
 
@@ -102,25 +104,37 @@ def dispatch_window(client, cluster, scenario_id: str, state, hold=None):
                 seen.hold.release()
             seen.resend()
 
-        verdict = crash.crash_window(
-            run,
-            window,
-            begin=begin,
-            observed=lambda: state(seen),
-            kill=kill_dispatch(cluster, gone),
-            ready=lambda: ready(),
-            recover=recover,
-            restored=lambda: seen.published() == CALL_JOBS,
-            status=seen.world.status,
-            workflows=seen.world.workflows,
-            live=seen.live,
-            cap=seen.cap,
-            expect="succeeded",
-            wait_s=OBSERVE_S,
-            bound_s=limit,
-            ended_s=ENDED_S,
-        )
-        finish(run, verdict)
+        try:
+            verdict = crash.crash_window(
+                run,
+                window,
+                begin=begin,
+                observed=lambda: state(seen),
+                kill=kill_dispatch(cluster, gone),
+                ready=lambda: ready(),
+                recover=recover,
+                restored=lambda: seen.published() == CALL_JOBS,
+                status=seen.world.status,
+                workflows=seen.world.workflows,
+                live=seen.live,
+                cap=seen.cap,
+                expect=("succeeded", "cancelled"),
+                wait_s=OBSERVE_S,
+                bound_s=limit,
+                ended_s=ENDED_S,
+                stop=lambda: seen.world.client.cancel_batch(seen.key, "crash window"),
+                drained=lambda: wiring.queue_held() == 0,
+            )
+            finish(run, verdict)
+        finally:
+            # A run that ends before the verdict's own cancel, as one whose state is never seen,
+            # would leave its jobs holding the live-job cap for the next scenario. The call is
+            # let finish first, so no row of it is written after the cancel.
+            if seen.hold:
+                seen.hold.release()
+            if seen.call:
+                seen.call.join(OBSERVE_S)
+                seen.world.client.cancel_batch(seen.key, "crash window ended")
 
 
 def when(condition: bool, sentence: str) -> str | None:
@@ -274,7 +288,7 @@ def admission_window(client, cluster, scenario_id: str, *, drop_acks: bool):
                 workflows=seen.world.workflows,
                 live=seen.live,
                 cap=seen.cap,
-                expect="succeeded",
+                expect=("succeeded",),
                 wait_s=limit,
                 bound_s=limit,
                 ended_s=ENDED_S,
@@ -332,7 +346,7 @@ def test_crash_window_grant(client, cluster):
             workflows=seen.world.workflows,
             live=seen.live,
             cap=seen.cap,
-            expect="cancelled",
+            expect=("cancelled",),
             wait_s=limit,
             bound_s=limit,
             ended_s=ENDED_S,
