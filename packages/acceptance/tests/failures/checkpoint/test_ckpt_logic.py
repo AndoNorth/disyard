@@ -77,3 +77,14 @@ def test_a_loss_is_the_time_since_the_resumed_checkpoint_and_never_negative():
     assert variants.lost_s(1000.0, 1042.5) == 42.5
     assert variants.lost_s(1050.0, 1042.5) == 0.0
     assert variants.lost_s(None, 1042.5, real_s=600) == 600
+
+
+def test_an_outage_takeover_is_the_attempt_after_the_first_timeout_on_the_same_pod():
+    from types import SimpleNamespace as A
+
+    attempts = [
+        A(number=1, pod="simulate-worker-x", ended="timed_out:TIMEOUT_TYPE_HEARTBEAT"),
+        A(number=2, pod="simulate-worker-x", ended="completed"),
+    ]
+    assert variants.after_timeout(attempts) == (attempts[0], attempts[1])
+    assert variants.after_timeout(attempts[1:]) is None

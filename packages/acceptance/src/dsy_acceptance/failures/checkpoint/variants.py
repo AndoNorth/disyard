@@ -83,10 +83,22 @@ def lost_s(resumed_commit: float | None, stopped_at: float, real_s: float = REAL
     return max(0.0, stopped_at - resumed_commit)
 
 
-def takeover_loss_s(surfaces: Surfaces, job: Job, pod: str, stopped_at: float) -> float | None:
+def after_timeout(attempts: list) -> tuple | None:
+    """The first attempt Temporal timed out and the attempt after it, for a stop that leaves the pod
+    in place, as an outage does."""
+    for found, following in zip(attempts, attempts[1:], strict=False):
+        if found.ended.startswith("timed_out"):
+            return found, following
+    return None
+
+
+def takeover_loss_s(
+    surfaces: Surfaces, job: Job, pod: str | None, stopped_at: float
+) -> float | None:
     """The seconds the stop of `pod` lost, None until Temporal scheduled the takeover attempt. The
     reference is read at once, because the checkpoint client keeps only the newest two."""
-    found = takeover(history_of(surfaces, job), pod)
+    attempts = history_of(surfaces, job)
+    found = after_timeout(attempts) if pod is None else takeover(attempts, pod)
     if found is None:
         return None
     resumed = found[1].resumed_from
@@ -225,7 +237,7 @@ def engine_outage() -> None:
         if stopped is None:
             out.see("no attempt timed out: the attempt outlived the outage")
         else:
-            lost = await_takeover(surfaces, job, pod, stopped, out)
+            lost = await_takeover(surfaces, job, None, stopped, out)
         out.expect(
             lost <= value_s,
             "at most one interval plus one heartbeat period is lost",
