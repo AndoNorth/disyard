@@ -130,3 +130,9 @@ Run past the gate with `pytest packages/acceptance/tests/e2e -k c1` under the lo
 ## Step 9
 
 `just pre-pr` and `just ci --checks` exit 0 on the export. The export equals `main`, so `pre-pr` selects no tests (`== unit tests: none`, `== integration tests: none`).
+
+## Reruns of steps 6 and 7, 18 December
+
+Both ran on the `ci` preset with observability on, from the branch that adds the loss and cap assertions to `compressed_30d`.
+Step 6 passed with those assertions: see [e3-compressed-run.md](e3-compressed-run.md).
+Step 7 passed: `nix develop -c just e2e -k c1` printed `smoke ci: 11 ok, 0 failed, 0 skipped, 71 s`, `ok C1 2 checks, 177 s` and `e2e ci: 1 ok, 0 failed, 0 skipped, 177 s`, so the node-reader budget drift (DISY-30) no longer stops the gate, and C1 passed with the checkpoint row present (DISY-31).

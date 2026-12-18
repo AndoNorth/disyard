@@ -15,18 +15,21 @@ from dsy_clusterkit import WORKERS, store_credentials
 from dsy_faults.bounds import REPO_ROOT
 from dsy_kernel.summary import expected_summary
 from dsy_storecheck.s3 import client as s3_client
+from dsy_workflow.budgets import INFRA_RETRIES
 from dsy_workflow.harness.cluster import TERMINAL
 
 from ..clients import api, postgres, temporal
 from ..e2e import TENANT
-from ..failures.execution.surfaces import SIMULATE, Job, Surfaces, live
+from ..failures.execution.surfaces import SIM, SIMULATE, Job, Surfaces, live
 from . import kubectl
 from .job import paced_args, paced_job, source_bundle
+from .progress import Loss, allowance, heartbeat_period_s
 from .worker_kill import (
     BUNDLE,
     REPLACEMENT_S,
     STORE_ROLE,
     Result,
+    checkpoint_progress_of,
     history_of,
     running_beat,
     wait,
@@ -66,6 +69,14 @@ def mark(day: int, days: int = DAYS) -> float:
     return day / days
 
 
+def hold_s(day: int) -> float:
+    """Real seconds a kill waits after the checkpoint that showed the day's progress. The beat
+    that shows it arrives within a second of the checkpoint it carries, so a kill at once loses
+    almost nothing. A hard kill waits half an interval, so the checkpoint it resumes from is behind
+    it and the loss it reads is not near zero by construction."""
+    return INTERVAL_S / 2 if is_hard(day) else 0.0
+
+
 def history_budget(profile: str = "ci") -> int:
     return yaml.safe_load(LIMITS.read_text())["profiles"][profile]["max_history_events"]
 
@@ -77,10 +88,91 @@ def straight_summary(seed: int = SEED, sim_seconds: int = SIM_SECONDS) -> dict:
     return expected_summary("digest_list", {}, inputs)
 
 
-def judge(out: Result, wall_s: float, kills: int, history: int, budget: int) -> None:
+def loss_bound() -> float:
+    """The most progress one kill may lose: one interval plus one heartbeat period of the run's
+    real length."""
+    return allowance(INTERVAL_S, heartbeat_period_s(), SIM_SECONDS / PACE)
+
+
+def largest_loss(losses: list[Loss]) -> Loss | None:
+    return max(losses, key=lambda loss: loss.lost, default=None)
+
+
+def judge(
+    out: Result,
+    wall_s: float,
+    kills: int,
+    history: int,
+    budget: int,
+    losses: list[Loss],
+    infra_left: int,
+    infra_cap: int,
+) -> None:
     out.expect(wall_s < LINE_S, f"{DAYS} simulated days ended in under {LINE_S} s")
     out.expect(kills >= len(kill_days()), f"at least {len(kill_days())} pods were killed")
     out.expect(history < budget, f"the history stayed under {budget} events")
+    out.expect(len(losses) == kills, f"the progress lost was read for each of the {kills} kills")
+    worst = largest_loss(losses)
+    bound = loss_bound()
+    out.expect(
+        worst is not None and worst.lost <= bound,
+        f"no kill lost more than one interval plus one heartbeat period, {bound:.4f} of the job",
+    )
+    out.expect(
+        worst is not None and worst.lost > 0,
+        "a kill away from its checkpoint lost some progress, so the loss was measured",
+    )
+    out.expect(
+        infra_left == infra_cap,
+        f"the infrastructure cap stayed unspent, {infra_left} of {infra_cap} retries left",
+    )
+
+
+def takeover(attempts: list, pod: str) -> tuple | None:
+    """The last attempt that ran on the killed `pod` and the attempt after it, once Temporal
+    scheduled that (it is in the history as soon as it is scheduled, before it has a pod).
+
+    A graceful delete ends its attempt `stopped` like a segment end, so the kill is told by its
+    pod and not by how the attempt ended."""
+    ran = [i for i, a in enumerate(attempts) if a.pod == pod]
+    if not ran or ran[-1] + 1 >= len(attempts):
+        return None
+    return attempts[ran[-1]], attempts[ran[-1] + 1]
+
+
+def lost_progress(killed_at: float, committed_at: float) -> float:
+    """The progress the guest made between the commit of the checkpoint a takeover resumed from
+    and the kill, as the share of the run it took at the run's pace. A checkpoint committed after
+    the kill, as a graceful shutdown's final one is, lost nothing."""
+    return max(0.0, killed_at - committed_at) * PACE / SIM_SECONDS
+
+
+def committed_at(surfaces: Surfaces, reference: dict) -> float:
+    """When the object store committed the checkpoint, to the second."""
+    parts = urlsplit(reference["uri"])
+    client = s3_client(surfaces.objects, store_credentials()[STORE_ROLE])
+    head = client.head_object(Bucket=parts.netloc, Key=parts.path.lstrip("/"))
+    return head["LastModified"].timestamp()
+
+
+def kill_loss(surfaces: Surfaces, attempts: list, pod: str, killed_at: float) -> Loss | None:
+    """The progress the kill of `pod`, made at `killed_at` (epoch seconds), lost, or None until the
+    takeover attempt is scheduled.
+
+    The loss is the time since the commit of the checkpoint resumed from, not a difference of
+    heartbeat progress: the heartbeat details change only when a checkpoint is delivered, so the
+    last beat always equals the checkpoint and the difference reads zero for every kill.
+    The reference must be read at once: the checkpoint client keeps only the newest two, and the
+    takeover writes two more within 20 s."""
+    found = takeover(attempts, pod)
+    if found is None:
+        return None
+    _, resumed = found
+    if resumed.resumed_from is None:
+        return Loss(1.0, 0.0)
+    progress = checkpoint_progress_of(surfaces, resumed.resumed_from)
+    lost = lost_progress(killed_at, committed_at(surfaces, resumed.resumed_from))
+    return Loss(progress + lost, progress)
 
 
 def submit(surfaces: Surfaces) -> Job:
@@ -143,16 +235,28 @@ def run() -> Result:
         began = time.monotonic()
         out.see(f"job {job.job_id}")
         killed: set[str] = set()
+        losses: list[Loss] = []
         hard = 0
         try:
             for day in kill_days():
                 pod, seen = next_beat(surfaces, job, mark(day), killed)
                 how = "hard" if is_hard(day) else "gracefully"
                 out.see(f"day {day}: killing pod {pod} {how} at progress {seen:.3f}")
+                time.sleep(hold_s(day))
+                killed_at = time.time()
                 kubectl.delete_pod(WORKERS, pod, 0 if is_hard(day) else None)
                 killed.add(pod)
                 hard += is_hard(day)
                 kubectl.wait_replacement(WORKERS, SIMULATE, pod, REPLACEMENT_S)
+                loss = wait(
+                    lambda killed_at=killed_at, pod=pod: kill_loss(
+                        surfaces, history_of(surfaces, job), pod, killed_at
+                    ),
+                    STALL_S,
+                    f"the attempt that took over from {pod}",
+                )
+                losses.append(loss)
+                out.see(f"day {day}: lost {losses[-1].lost:.4f}")
         except (RuntimeError, TimeoutError) as error:
             out.expect(False, f"every daily kill was made: {error}")
         wait(
@@ -171,7 +275,15 @@ def run() -> Result:
         events = surfaces.loop.run_until_complete(temporal.history(surfaces.workflows, job.job_id))
         budget = history_budget()
         out.see(f"history {len(events)} events of {budget}")
-        judge(out, wall_s, len(killed), len(events), budget)
+        worst = largest_loss(losses)
+        if worst:
+            out.see(
+                f"largest lost progress {worst.lost:.4f} of {len(losses)} kills, "
+                f"allowed {loss_bound():.4f}"
+            )
+        infra_left = surfaces.tasks(job)[SIM]["infra_left"]
+        out.see(f"infrastructure retries left {infra_left} of {INFRA_RETRIES}")
+        judge(out, wall_s, len(killed), len(events), budget, losses, infra_left, INFRA_RETRIES)
         if status["status"] == "succeeded":
             summary = result_summary(surfaces, status)
             out.see(f"digest {summary['digests'][0]['digest']}")
