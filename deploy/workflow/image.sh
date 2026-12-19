@@ -25,6 +25,6 @@ done
 
 deploy/wheel-cache.sh "$base" "$context/requirements.txt" "$context/dists"
 docker build --quiet -f deploy/workflow/Dockerfile -t "$ref" \
-    --build-arg "BASE=$base" --build-arg "DSY_BUILD_ID=$build_id" \
+    --build-arg "BASE=$base" --build-arg "UPGRADE_DAY=$(date -u +%F)" --build-arg "DSY_BUILD_ID=$build_id" \
     --label "dsy.dev/build-id=$build_id" "$context" >/dev/null
 echo "built $ref as build $build_id"

@@ -27,5 +27,6 @@ done
 
 cp deploy/build-requirements.txt "$context/"
 deploy/wheel-cache.sh "$base" "$pinned" "$context/dists"
-docker build --quiet -f deploy/admission/Dockerfile -t "$ref" --build-arg "BASE=$base" "$context" >/dev/null
+docker build --quiet -f deploy/admission/Dockerfile -t "$ref" --build-arg "BASE=$base" \
+    --build-arg "UPGRADE_DAY=$(date -u +%F)" "$context" >/dev/null
 echo "built $ref"

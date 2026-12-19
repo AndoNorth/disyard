@@ -20,5 +20,6 @@ uv export --frozen --quiet --no-dev --package dsy-placement --only-emit-workspac
 done
 
 deploy/wheel-cache.sh "$base" "$context/requirements.txt" "$context/dists"
-docker build --quiet -f deploy/placement/Dockerfile -t "$ref" --build-arg "BASE=$base" "$context" >/dev/null
+docker build --quiet -f deploy/placement/Dockerfile -t "$ref" --build-arg "BASE=$base" \
+    --build-arg "UPGRADE_DAY=$(date -u +%F)" "$context" >/dev/null
 echo "built $ref"

@@ -58,5 +58,5 @@ done
 base="python:$(yq '.images.python.version' deploy/versions.yaml)@$(yq '.images.python.digest' deploy/versions.yaml)"
 deploy/wheel-cache.sh "$base" "$context/requirements.txt" "$context/dists"
 docker build --quiet -f deploy/workers/Dockerfile --target "$pool" -t "$ref" --build-arg "BASE=$base" \
-    "$context" >/dev/null
+    --build-arg "UPGRADE_DAY=$(date -u +%F)" "$context" >/dev/null
 echo "built $ref"
