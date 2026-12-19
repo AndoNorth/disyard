@@ -260,6 +260,7 @@ Each skipped job still reports as skipped, so a check made required later never 
 
 The image builds, `deploy/workers/image.sh` and `deploy/workflow/image.sh`, read the wheels that `uv.lock` pins and the release assets of `nix/wasm-tools.nix` from the build download cache before the network, locally as in CI.
 A second build on the same host downloads nothing, and every cached file is checked against its pinned hash before use.
+The Debian package upgrade of the service images is the exception: the Docker build cache keeps it for one UTC day, so the first build of each day downloads the patched packages again, as the service `Dockerfile`s say.
 The cache is `~/.cache/disyard/build` (under `XDG_CACHE_HOME` when set, or `DSY_BUILD_CACHE`), removing it is always safe, and `actions/cache` carries it between runs of the `test` jobs and `state-modules`.
 `actions/cache` also carries `~/.cache/uv`, keyed by `uv.lock` alone, so a `test` job neither downloads the wheels nor builds `python-qpid-proton` from its sdist again.
 
