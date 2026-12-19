@@ -105,8 +105,9 @@ async def signals(client, row) -> list[tuple[str, int]]:
 
 
 class Counting(TemporalGateway):
-    """A TemporalGateway that counts, per job, the signals it stopped waiting on. The server may
-    still take such a signal, and the pass that sends it again then makes it a second one."""
+    """A TemporalGateway that counts, per job, the signals that got no answer in time. A server
+    that has just started can take a signal and answer it after the call timeout, so the pass that
+    sends it again makes it a second one."""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -123,7 +124,7 @@ class Counting(TemporalGateway):
 def test_request_during_outage_delivered_after(server, db, seed, control_conn, retrier, kit):
     """With the dev server stopped, a cancel and a pause are requested and no pass delivers them;
     once it is started again, both are delivered and their delivery recorded. The workflow takes
-    each signal once, and again only as often as the gateway stopped waiting on it."""
+    each signal once, and once more at most for each send after the start that got no answer."""
     cancelled, paused = seed(2)
 
     async def body():
@@ -142,6 +143,8 @@ def test_request_during_outage_delivered_after(server, db, seed, control_conn, r
             assert await asyncio.to_thread(loops.deliver) == 0
             assert [outbox(db, row)[3] for row in (cancelled, paused)] == [None, None]
             await asyncio.to_thread(server.start)
+            # A send to the stopped server fails to connect, so it never reaches the server.
+            gateway.unanswered.clear()
             delivered = 0
             while delivered < 2:
                 delivered += await asyncio.to_thread(loops.deliver)
