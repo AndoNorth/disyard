@@ -9,13 +9,14 @@ import asyncio
 import threading
 import time
 import uuid
+from collections import Counter
 from dataclasses import dataclass
 
 import pytest
 from dsy_dispatchapi.control import control_job
 from dsy_dispatchapi.gateway import TemporalGateway
 from dsy_dispatchapi.models import ControlRequest
-from dsy_dispatchapi.ports import NoWorkflow
+from dsy_dispatchapi.ports import NoWorkflow, TemporalUnavailable
 from dsy_dispatchapi.retrier import BACKOFF_MAX_S, Retrier
 from dsy_dispatchapi.testing import FakeGateway
 from dsy_events import from_bytes
@@ -103,9 +104,26 @@ async def signals(client, row) -> list[tuple[str, int]]:
     return taken
 
 
+class Counting(TemporalGateway):
+    """A TemporalGateway that counts, per job, the signals it stopped waiting on. The server may
+    still take such a signal, and the pass that sends it again then makes it a second one."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.unanswered: Counter[str] = Counter()
+
+    def signal(self, job_id, name, signal) -> None:
+        try:
+            super().signal(job_id, name, signal)
+        except TemporalUnavailable:
+            self.unanswered[job_id] += 1
+            raise
+
+
 def test_request_during_outage_delivered_after(server, db, seed, control_conn, retrier, kit):
     """With the dev server stopped, a cancel and a pause are requested and no pass delivers them;
-    once it is started again, both are delivered and their delivery recorded."""
+    once it is started again, both are delivered and their delivery recorded. The workflow takes
+    each signal once, and again only as often as the gateway stopped waiting on it."""
     cancelled, paused = seed(2)
 
     async def body():
@@ -113,7 +131,7 @@ def test_request_during_outage_delivered_after(server, db, seed, control_conn, r
         for row in (cancelled, paused):
             await kit.start(client, db, row, task_queue=f"nobody-{uuid.uuid4()}")
             transition(db, row.job_id, "admitted", "running")
-        with TemporalGateway(server.address, call_timeout_s=1) as gateway:
+        with Counting(server.address, call_timeout_s=1) as gateway:
             loops = retrier(gateway)
             await asyncio.to_thread(server.stop)
             for row, action in ((cancelled, "cancel"), (paused, "pause")):
@@ -129,11 +147,12 @@ def test_request_during_outage_delivered_after(server, db, seed, control_conn, r
                 delivered += await asyncio.to_thread(loops.deliver)
                 await asyncio.sleep(0.5)
         client = await connect(server.address)
-        return [await signals(client, row) for row in (cancelled, paused)]
+        return gateway.unanswered, [await signals(client, row) for row in (cancelled, paused)]
 
-    taken = asyncio.run(asyncio.wait_for(body(), LIMIT_S))
-    assert taken == [[("cancel", 1)], [("pause", 1)]]
-    for row, action in ((cancelled, "cancel"), (paused, "pause")):
+    unanswered, taken = asyncio.run(asyncio.wait_for(body(), LIMIT_S))
+    for row, action, took in zip((cancelled, paused), ("cancel", "pause"), taken, strict=True):
+        assert took == [(action, 1)] * len(took)
+        assert 1 <= len(took) <= 1 + unanswered[row.job_id]
         status, outstanding, seq, delivered_at = outbox(db, row)
         assert (status, outstanding, seq) == ("running", action, 1)
         assert delivered_at is not None
