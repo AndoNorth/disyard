@@ -43,6 +43,22 @@ vulnerabilities:
       (libssl3t64, openssl, openssl-provider-legacy). The services serve no QUIC, and Python ssl over TCP never
       reaches that code.
     expired_at: 2027-02-15
+  - id: CVE-2026-154739
+    statement: >-
+      Debian 13 has published no fixed package yet, and no SQLite release carries the fix. The flaw is in NEAR queries
+      on FTS5 tables of libsqlite3-0, so it needs a process that runs SQL against an SQLite database. No package of this
+      repository imports sqlite3, no service opens an SQLite database, and pandas in the aggregate worker imports
+      sqlite3 only for SQL reads and writes, which the worker does not make. The package stays because util-linux,
+      which is essential, needs it through liblastlog2-2.
+    expired_at: 2027-02-15
+  - id: CVE-2026-154740
+    statement: >-
+      Debian 13 has published no fixed package yet, and no SQLite release carries the fix. The flaw is in FTS5 prefix
+      queries of libsqlite3-0 over a crafted index, so it needs a process that opens an SQLite database or runs SQL
+      against one. No package of this repository imports sqlite3, no service opens an SQLite database, and pandas in
+      the aggregate worker imports sqlite3 only for SQL reads and writes, which the worker does not make. The package
+      stays because util-linux, which is essential, needs it through liblastlog2-2.
+    expired_at: 2027-02-15
   - id: CVE-2026-16742
     statement: >-
       Debian 13 has published no fixed package yet. The flaw is in systemd-homed, and the image ships only libsystemd0
