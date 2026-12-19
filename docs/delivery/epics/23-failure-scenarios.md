@@ -323,10 +323,9 @@ All figures are estimates.
 
 ## 9. Closure
 
-Filled at close.
-- Commit: <sha> on `main`, CI run <url>.
-- Exit test: <the seven steps, the run folder>.
-- What was learned and what moved: the measured recovery times against their derived bounds, every scenario that was `not_reachable` and why, and every `revisit` issue filed (a broken invariant holds this epic's close; a missing alert or a slow recovery does not).
+- Commit: the merge of the exit-test change on `main`.
+- Exit test: steps 1 and 2 passed; step 3 ran the whole catalogue on `ci` with observability on, one id at a time with the open jobs cancelled between ids, because the intake scenarios leave jobs behind (the cause is filed as DISY-86); step 4 ran `node_loss` on `soak`, passing in 364.5 s against the corrected bound of 455 s; step 5 ran the eleven `ckpt_` ids, all passing; step 6 is the tables of [the guarantees document](../../guarantees.md#not-held-or-not-reachable); step 7 is in the pull request. The records are summarised in [23-failure-scenarios-evidence](23-failure-scenarios-evidence/README.md).
+- What was learned and what moved: all 63 ids have a record, 59 pass and 4 are `not_reachable` (`node_loss` counted once, as its `soak` pass), none failed and no invariant is false. Eight passes ran over their bound and one more (`node_loss`) ran over its first estimate; each has a `revisit` issue, listed in the guarantees document. The first estimate of `node_grace_s`, 40 s, left out the kubelet's 300 s not-ready toleration, so `node_loss` was bounded at 155 s and takes 365 s; the catalogue now holds 340 s. The `crash_window_*` scenarios submitted 1,050 jobs at a platform rate of about 0.2 jobs per second, so they could not end in their window (fixed by sizing them to cancel once each job has its workflow). A scenario run in sequence can leave state that fails its neighbour: a corrupt object store after `store_down`, and dead letters after a poison run.
 - Architecture note: refined if a guarantee changed a picture, and `scripts/export-diagrams.sh --check` clean.
 
 Closure addenda, one dated line each, added after close when a `revisit` child issue is filed against this epic:

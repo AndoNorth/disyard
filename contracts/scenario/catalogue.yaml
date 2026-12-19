@@ -435,8 +435,9 @@ entries:
           key: pools.simulate.heartbeat_s
         node_grace_s:
           kind: estimate
-          value: 40
-          source: node-not-ready grace of the kubelet default, in no contract key; the first soak run replaces it
+          value: 340
+          source: node-monitor grace of 40 s plus the 300 s not-ready toleration the kubelet default gives every pod
+            before its eviction, in no contract key; the first soak run replaces it
         pod_restart_s:
           kind: estimate
           value: 45

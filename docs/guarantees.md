@@ -130,16 +130,36 @@ These scenarios wait for the checkpoint contract and the lane C of epic #15.
 ## Not held or not reachable
 
 A missing alert or a slow recovery is a `revisit` issue and does not stop the epic; only a broken invariant does.
-A scenario that cannot reach its out-of-memory kill on a preset records `not_reachable` with the measured peak, and it is not proven there.
-Each item carries its revisit link, and an item without a run yet is listed with the issue that blocks its proof.
+A scenario that cannot reach its state on a preset records `not_reachable` with the measured peak or the refusal, and it is not proven there.
+Each item carries its revisit link.
 
-| Id | Status | Revisit |
+The exit test of epic #15 ran the whole catalogue on preset `ci` (observability on) and `node_loss` on preset `soak`.
+All 63 ids have a record with `pass` or `not_reachable`, none failed, and no invariant is false in any of them.
+The tables below are every record that ran over its bound or could not reach its state.
+
+### Held, but slower than the bound
+
+| Id | Preset | Recovery against the bound | Revisit |
+| --- | --- | --- | --- |
+| `control_in_outage` | ci | 242 s against 175 s (260 s in all) | [#1211](https://github.com/AndoNorth/disyard/issues/1211) |
+| `node_loss` | soak | 364.5 s against 155 s as first estimated; the bound now includes the kubelet's 300 s eviction toleration and reads 455 s, which it holds | [#1212](https://github.com/AndoNorth/disyard/issues/1212) |
+| `crash_window_manifest` | ci | 75.6 s against 75 s | [#1213](https://github.com/AndoNorth/disyard/issues/1213) |
+| `crash_window_links` | ci | 84.8 s against 75 s | [#1213](https://github.com/AndoNorth/disyard/issues/1213) |
+| `crash_window_start_ack` | ci | 175 s against 75 s | [#1213](https://github.com/AndoNorth/disyard/issues/1213) |
+| `memory_oom` | ci | 38 s against 10 s; the kill is reached and classified `oom_killed` | [#1217](https://github.com/AndoNorth/disyard/issues/1217) |
+| `compile_oom` | ci | 15.7 s against 10 s; classified `compile_oom` | [#1217](https://github.com/AndoNorth/disyard/issues/1217) |
+| `memory_pending` | ci | 1,970 s against 1,845 s, and the alert `DsyScheduleToStartBreached` did not fire | [#1215](https://github.com/AndoNorth/disyard/issues/1215) |
+| `poison_message` | ci | 55.7 s against 30 s | [#1216](https://github.com/AndoNorth/disyard/issues/1216) |
+
+### Not reachable
+
+| Id | Why | Revisit |
 | --- | --- | --- |
-| `memory_oom` | not reachable until the kubelet kills one process, not the whole container | [#1006](https://github.com/AndoNorth/disyard/issues/1006) |
-| `compile_oom` | not reachable until the kubelet kills one process, not the whole container | [#1006](https://github.com/AndoNorth/disyard/issues/1006) |
-| `aggregate_oom` | not reachable until the kubelet kills one process, not the whole container | [#1006](https://github.com/AndoNorth/disyard/issues/1006) |
-
-No scenario is recorded `not held` yet. The first measured run adds a row for each `over` flag and each failed scenario, with the link of its revisit issue.
+| `aggregate_oom` | the aggregate pod peaked at 607 MiB of 1,024 MiB with the largest result the staging cap allows | [#1217](https://github.com/AndoNorth/disyard/issues/1217) |
+| `crash_window_rows` | the state was not observed within 120 s on preset `ci` | [#1213](https://github.com/AndoNorth/disyard/issues/1213) |
+| `crash_window_publish` | the state was not observed within 120 s on preset `ci` | [#1213](https://github.com/AndoNorth/disyard/issues/1213) |
+| `memory_unschedulable` | the dispatch API refuses a 1,025 MiB task at submit, so placement never sees it | [#1215](https://github.com/AndoNorth/disyard/issues/1215) |
+| `node_loss` on `ci` | preset `ci` has one simulate node; the scenario runs on `soak` only | [#1212](https://github.com/AndoNorth/disyard/issues/1212) |
 
 ## Drills without a scenario
 
