@@ -9,6 +9,7 @@ import shutil
 import socket
 import subprocess
 import tarfile
+import tempfile
 import time
 from pathlib import Path
 
@@ -82,6 +83,20 @@ def test_build_timeout_on_heavy_bundle(tmp_path, capsys):
     assert reason == "reason: compile_timeout: componentize-py ran past the deadline"
     assert elapsed < TIMEOUT_S + 2
     assert not (tmp_path / "out/component.wasm").exists()
+
+
+def test_build_stopped_at_the_deadline_leaves_nothing_in_tmpdir(tmp_path, capsys, monkeypatch):
+    """A compile killed at its deadline leaves nothing in TMPDIR, neither its own work folder nor
+    the folders componentize-py makes there, so repeated runs of the unit tests, which stop one
+    at its deadline, do not fill a TMPDIR held in memory."""
+    path = heavy.write(heavy.LARGEST_BUILDING_MIB, tmp_path / "b")
+    tmpdir = tmp_path / "tmpdir"
+    tmpdir.mkdir()
+    monkeypatch.setenv("TMPDIR", str(tmpdir))
+    monkeypatch.setattr(tempfile, "tempdir", str(tmpdir))
+    _, _, reason = helpers.compile_(capsys, path, tmp_path / "out", "--timeout", str(TIMEOUT_S))
+    assert reason == "reason: compile_timeout: componentize-py ran past the deadline"
+    assert sorted(p.name for p in tmpdir.iterdir()) == []
 
 
 def test_fetch_timeout_on_silent_mirror(locked, tmp_path, capsys):

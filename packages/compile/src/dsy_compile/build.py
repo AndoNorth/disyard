@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sysconfig
@@ -84,7 +85,7 @@ def build(
         out.mkdir(parents=True, exist_ok=True)
         component = out / COMPONENT
         with resources.as_file(CONTRACT / "wit") as wit:
-            _componentize(wit, src, site, entry, component, deadline)
+            _componentize(wit, src, site, entry, component, Path(work) / "tmp", deadline)
             timings["componentize"], clock = _lap(clock)
             imports, exports = _check(wit, component, deadline)
             timings["check"], clock = _lap(clock)
@@ -164,11 +165,17 @@ def _install(src: Path, site: Path, requirements: Path, find_links, deadline) ->
     _run([*install, "-r", str(requirements)], "compile_dependency_unavailable", deadline)
 
 
-def _componentize(wit: Path, src: Path, site: Path, entry: str, component: Path, deadline):
+def _componentize(
+    wit: Path, src: Path, site: Path, entry: str, component: Path, tmp: Path, deadline
+):
     componentize_py = str(Path(sysconfig.get_path("scripts")) / "componentize-py")
     argv = [componentize_py, "-q", "-d", str(wit), "-w", WORLD, "componentize"]
     argv += ["-p", str(src), "-p", str(site), entry, "-o", str(component)]
-    _run(argv, "compile_failed", deadline, cwd=src)
+    # componentize-py removes the folders it makes in TMPDIR only when it exits by itself, so one
+    # killed at the deadline would leave them behind. Under the build's work folder they go with it.
+    tmp.mkdir()
+    env = {**os.environ, "TMPDIR": str(tmp)}
+    _run(argv, "compile_failed", deadline, cwd=src, env=env)
 
 
 def _check(wit: Path, component: Path, deadline) -> tuple[list[str], list[str]]:
