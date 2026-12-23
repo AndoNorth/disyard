@@ -21,6 +21,8 @@ from .conftest import scenario
 
 RUN = "r1"
 BIG = 100_000
+# Every run here turns its observers off, so it reaches for no cluster's Prometheus or Grafana.
+OBSERVERS_OFF = "observers: {prometheus: {mode: off}, grafana: {mode: off}}\n"
 
 
 @pytest.fixture
@@ -280,7 +282,7 @@ def test_run_resume_exits_2_when_the_scenario_file_changed(state, tmp_path, caps
     text = (
         "schema: urn:dsy:schema:load:1.0\nname: t\nseed: 1\n"
         "tenants: [{name: acme, shape: echo}]\nshapes: [{name: echo}]\n"
-        "arrival: {kind: burst}\njobs: 4\n"
+        "arrival: {kind: burst}\njobs: 4\n" + OBSERVERS_OFF
     )
     path.write_text(text)
     with FakeApi() as api:
@@ -297,7 +299,7 @@ def test_run_refuses_a_run_id_that_exists_and_an_endpoint_that_is_down(state, tm
     path.write_text(
         "schema: urn:dsy:schema:load:1.0\nname: t\nseed: 1\n"
         "tenants: [{name: acme, shape: echo}]\nshapes: [{name: echo}]\n"
-        "arrival: {kind: burst}\njobs: 2\n"
+        "arrival: {kind: burst}\njobs: 2\n" + OBSERVERS_OFF
     )
     with FakeApi() as api:
         base = ["run", str(path), "--run-id", RUN, "--endpoint", api.dispatch_endpoint]
@@ -372,7 +374,7 @@ sys.exit(code)
 BURST_100K = (
     "schema: urn:dsy:schema:load:1.0\nname: big\nseed: 5\n"
     "tenants: [{name: acme, shape: echo}]\nshapes: [{name: echo}]\n"
-    "arrival: {kind: burst}\njobs: 100000\n"
+    "arrival: {kind: burst}\njobs: 100000\n" + OBSERVERS_OFF
 )
 
 
@@ -448,7 +450,7 @@ STEADY = (
     "tenants: [{name: acme, shape: echo}]\nshapes: [{name: echo}]\n"
     "arrival: {kind: steady, rate_per_s: 6, entries_per_call: 3, process: fixed,"
     " calls_in_flight: 2}\n"
-    "jobs: 3000\n"
+    "jobs: 3000\n" + OBSERVERS_OFF
 )
 
 

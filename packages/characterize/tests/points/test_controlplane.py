@@ -164,6 +164,8 @@ def test_the_real_plane_submits_cancels_and_drains_a_batch_through_the_api(tmp_p
             "tenants": [{"name": "acme", "shape": "echo"}],
             "shapes": [{"name": "echo", "aggregate": "digest_list"}],
             "arrival": {"kind": "burst"}, "jobs": 6,
+            # Off, so the plane reaches for no cluster's Prometheus or Grafana.
+            "observers": {"prometheus": {"mode": "off"}, "grafana": {"mode": "off"}},
         }
     )  # fmt: skip
     with FakeApi() as api:

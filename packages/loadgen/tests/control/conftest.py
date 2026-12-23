@@ -30,6 +30,8 @@ def make_scenario(controls=()) -> dict:
         "arrival": {"kind": "burst"},
         "jobs": 1,
         "controls": list(controls),
+        # Off, so a control reaches for no cluster's Prometheus or Grafana.
+        "observers": {"prometheus": {"mode": "off"}, "grafana": {"mode": "off"}},
     }
 
 
