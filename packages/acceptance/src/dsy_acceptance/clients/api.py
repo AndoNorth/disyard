@@ -3,7 +3,9 @@ bundle, one simulate task over it and an aggregate over its result."""
 
 import hashlib
 import http.client
+import itertools
 import json
+import re
 import socket
 import threading
 import urllib.error
@@ -12,11 +14,13 @@ import uuid
 from collections.abc import Iterable
 from urllib.parse import urlsplit
 
+from dsy_faults import batches
 from dsy_workflow.harness import REAL_ENTRY
 
 from . import Failed
 
 CALL_TIMEOUT_S = 120.0
+SUBMIT = re.compile(r"^/v1/tenants/(?P<tenant>[^/]+)/batches$")
 
 
 def request(
@@ -35,6 +39,7 @@ def stream(url: str, lines: Iterable[bytes], timeout_s: float = CALL_TIMEOUT_S) 
     """The answer lines of an NDJSON call, read while a thread sends its body, as the contract asks
     of a client. A call whose connection the server drops, as a deleted pod does, returns the lines
     it answered, and a call refused before its answer raises Failed."""
+    lines = noting(url, lines)
     parts = urlsplit(url)
     sock = socket.create_connection((parts.hostname, parts.port), timeout=timeout_s)
 
@@ -68,6 +73,33 @@ def stream(url: str, lines: Iterable[bytes], timeout_s: float = CALL_TIMEOUT_S) 
         sender.join(timeout_s)
         sock.close()
     return answers
+
+
+def noting(url: str, lines: Iterable[bytes]) -> Iterable[bytes]:
+    """The lines of a call, unchanged. A batch submit first notes its tenant and batch key for the
+    failure runner, which cancels the batch once the scenario's test has ended, however it ended.
+    The note comes before the first byte is sent, so no job is accepted for a batch not noted."""
+    found = SUBMIT.match(urlsplit(url).path)
+    if found is None:
+        return lines
+    rest = iter(lines)
+    header = next(rest, None)
+    if header is None:
+        return rest
+    if key := submitted_key(header):
+        batches.note(found["tenant"], key)
+    return itertools.chain([header], rest)
+
+
+def submitted_key(header: bytes) -> str | None:
+    """The batch key of a submit's header line. A header without one, as a negative test sends,
+    makes the API refuse the whole call, which then has no job to cancel."""
+    try:
+        parsed = json.loads(header)
+    except ValueError:
+        return None
+    key = parsed.get("batch_key") if isinstance(parsed, dict) else None
+    return key if isinstance(key, str) and key else None
 
 
 def template(source: dict, simulate: dict, checkpoint: bool = False) -> dict:
