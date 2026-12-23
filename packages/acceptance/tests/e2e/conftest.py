@@ -1,7 +1,11 @@
 """The harness of the level 4 scenarios: each test carries `@pytest.mark.scenario("<id>")`, runs in
 the order of `dsy_acceptance.e2e.ORDER`, and the run ends with one summary line per scenario in the
 row format of the smoke gate. Fixtures hand out unique batch keys, the API of the e2e tenant,
-forwards to the observability stack and counter baselines taken from a quiet cluster."""
+forwards to the observability stack and counter baselines taken from a quiet cluster.
+
+The scenarios submit jobs to the running cluster, so they run only under the cluster lock, which
+`just e2e` takes and announces in `DSY_CLUSTER_LOCK_HELD`. A pytest run without that variable,
+such as a plain run over the package, skips each one before it starts."""
 
 import os
 import sys
@@ -15,11 +19,13 @@ from dsy_acceptance.e2e import CONTROL_API, DISPATCH, ORDER, TENANT, batch_key
 from dsy_acceptance.e2e.baseline import Baseline
 from dsy_acceptance.e2e.summary import Summary
 from dsy_acceptance.smoke import forwarded
+from dsy_faults.docker import LOCK_ENV
 
 CALL_S = 30.0
 # Short enough that a cleanup after the budget ran out ends before the timer's kill, 10 s later.
 CANCEL_S = 5.0
 OBS_NAMESPACE = "dsy-obs"
+REFUSED = "needs the cluster lock, run `just e2e`"
 
 SUMMARY = pytest.StashKey[Summary]()
 STARTED = pytest.StashKey[float]()
@@ -55,6 +61,13 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
             raise pytest.UsageError(f"{item.nodeid} names a scenario not in ORDER")
     ours.sort(key=lambda item: ORDER.index(scenario_of(item)))
     items[:] = [item for item in items if not is_scenario(item)] + ours
+
+
+# tryfirst, so the skip comes before any fixture of the scenario is set up.
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_setup(item: pytest.Item) -> None:
+    if is_scenario(item) and not os.environ.get(LOCK_ENV):
+        pytest.skip(REFUSED)
 
 
 REPORTS = pytest.StashKey[dict]()

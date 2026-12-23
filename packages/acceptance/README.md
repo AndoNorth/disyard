@@ -42,7 +42,7 @@ The clients and the gate are delivered, each under `src/dsy_acceptance/`:
 - `e2e.baseline.Baseline`: a counter read before a scenario and the change after it, asserted from a quiet baseline.
 - `e2e.summary.Summary`: one `ok|FAIL|skip <scenario> <detail>` line per scenario and a count line, in the smoke row format.
 - `tests/e2e/conftest.py`: the `@pytest.mark.scenario("<id>")` marker, the run order, and the fixtures `client`, `batches` (a fresh batch key per call, cancelled when the test fails), `prometheus`, `baseline` and `acceptance_job`, which holds H1's job for H2 and N6.
-  Its tests are marked `e2e` and `scripts/test.sh` leaves them out.
+  Its tests are marked `e2e` and `scripts/test.sh` leaves them out, and a pytest run without the `DSY_CLUSTER_LOCK_HELD` that `just e2e` sets skips each before it starts.
 - Every direct read the suite makes is listed in the ladder's [direct reads](../../docs/acceptance-ladder.md#direct-reads).
 
 ## The smoke recipe
