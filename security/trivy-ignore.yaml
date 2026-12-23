@@ -43,6 +43,13 @@ vulnerabilities:
       (libssl3t64, openssl, openssl-provider-legacy). The services serve no QUIC, and Python ssl over TCP never
       reaches that code.
     expired_at: 2027-02-15
+  - id: CVE-2026-146838
+    statement: >-
+      Debian 13 has published no fixed package yet and marks the flaw minor. The flaw is a wrong MB_CUR_MAX in
+      locale data built from the CP1255 charmap, which only the yi_US locale uses, so wcrtomb and wcsrtombs in that
+      locale can overflow a buffer sized by MB_CUR_MAX. The images carry no locales package, no charmaps and no
+      locale but C, C.utf8 and POSIX, so no process can select yi_US, and Python's cp1255 codec does not call glibc.
+    expired_at: 2027-02-15
   - id: CVE-2026-154739
     statement: >-
       Debian 13 has published no fixed package yet, and no SQLite release carries the fix. The flaw is in NEAR queries
