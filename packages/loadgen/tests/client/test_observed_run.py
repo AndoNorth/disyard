@@ -1,8 +1,14 @@
 """`run` and `control` build the observers of the scenario: annotations, warnings and notes."""
 
 import json
+import os
+import signal
+import subprocess
+import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 import dsy_clusterkit
 import pytest
@@ -57,7 +63,7 @@ def grafana(state, monkeypatch):
 @pytest.fixture
 def no_prometheus(monkeypatch):
     class NoForward:
-        def __init__(self, *args):
+        def __init__(self, *args, **kwargs):
             pass
 
         def open(self, timeout_s):
@@ -111,6 +117,9 @@ def test_the_wait_starts_at_the_last_entry_of_the_run(state):
         def on_control(self, control):
             pass
 
+        def close(self):
+            pass
+
     with FakeApi() as api:
         execute(
             scenario(jobs=3), RUN, api.dispatch_endpoint, RunDir(RUN), observe=lambda _: Hooks()
@@ -139,6 +148,117 @@ def test_after_run_can_still_write_to_the_ledger(state):
         def on_control(self, control):
             pass
 
+        def close(self):
+            pass
+
     with FakeApi() as api:
         execute(scenario(jobs=2), RUN, api.dispatch_endpoint, RunDir(RUN), observe=Hooks)
     assert notes() == ["after"]
+
+
+# The forward to Prometheus, which a run opens through kubectl.
+
+STAND_IN_KUBECTL = """
+import json, os, sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+with open(os.environ["STAND_IN_KUBECTL_PIDS"], "a") as pids:
+    pids.write(f"{os.getpid()}\\n")
+
+
+class NoSeries(BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = {"status": "success", "data": {"resultType": "vector", "result": []}}
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(json.dumps(body).encode())
+
+    def log_message(self, *args):
+        pass
+
+
+HTTPServer(("127.0.0.1", int(sys.argv[-1].split(":")[0])), NoSeries).serve_forever()
+"""
+PROMETHEUS_ONLY = "{prometheus: {mode: auto}, grafana: {mode: off}}"
+
+
+class StandInKubectl:
+    """A kubectl first on PATH whose port-forward serves a Prometheus with no series on the local
+    port it is given, and records its process id."""
+
+    def __init__(self, folder: Path):
+        self.path = folder / "kubectl"
+        self.path.write_text(f"#!{sys.executable}\n{STAND_IN_KUBECTL}")
+        self.path.chmod(0o755)
+        self.pids = folder / "kubectl.pids"
+
+    def started(self) -> list[int]:
+        return [int(x) for x in self.pids.read_text().split()] if self.pids.exists() else []
+
+    def running(self, pid: int) -> bool:
+        # A reused process id runs another command line, and a zombie's is empty.
+        try:
+            return str(self.path).encode() in Path(f"/proc/{pid}/cmdline").read_bytes()
+        except FileNotFoundError:
+            return False
+
+
+@pytest.fixture
+def kubectl(tmp_path, monkeypatch):
+    folder = tmp_path / "bin"
+    folder.mkdir()
+    stand_in = StandInKubectl(folder)
+    monkeypatch.setenv("PATH", f"{folder}:{os.environ['PATH']}")
+    monkeypatch.setenv("STAND_IN_KUBECTL_PIDS", str(stand_in.pids))
+    yield stand_in
+    for pid in stand_in.started():
+        if stand_in.running(pid):
+            os.kill(pid, signal.SIGKILL)
+
+
+def test_a_refused_run_ends_its_prometheus_forward_before_it_returns(state, kubectl):
+    """A run that ends in an error leaves no port-forward behind, in a process that lives on."""
+    path = scenario_file(state, PROMETHEUS_ONLY)
+    with FakeApi() as api:
+        api.fail("submit", "HEADER_TOO_LARGE")
+        assert main(["run", path, "--run-id", RUN, "--endpoint", api.dispatch_endpoint]) == 4
+    observations = [x.name for x in read(RunDir(RUN).ledger)[0] if x.kind == "observation"]
+    assert observations == ["caps"]
+    (pid,) = kubectl.started()
+    assert not kubectl.running(pid)
+
+
+STEADY = (
+    "schema: urn:dsy:schema:load:1.0\nname: steady\nseed: 5\n"
+    "tenants: [{name: acme, shape: echo}]\nshapes: [{name: echo}]\n"
+    "arrival: {kind: steady, rate_per_s: 6, entries_per_call: 3, process: fixed,"
+    " calls_in_flight: 2}\n"
+    f"jobs: 3000\nobservers: {PROMETHEUS_ONLY}\n"
+)
+
+
+def test_a_killed_run_leaves_no_prometheus_forward(state, kubectl):
+    """A run killed while it sends, which no handler can catch, leaves no port-forward behind."""
+    path = state / "steady.yaml"
+    path.write_text(STEADY)
+    with FakeApi(latency_s=0.3) as api:
+        child = subprocess.Popen(
+            [sys.executable, "-m", "dsy_loadgen", "run", str(path), "--run-id", RUN,
+             "--endpoint", api.dispatch_endpoint],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )  # fmt: skip
+        try:
+            ledger = RunDir(RUN).ledger
+            deadline = time.monotonic() + 60
+            while not (ledger.exists() and b'"kind":"request"' in ledger.read_bytes()):
+                assert time.monotonic() < deadline and child.poll() is None, "no call went"
+                time.sleep(0.02)
+            child.send_signal(signal.SIGKILL)
+            assert child.wait(timeout=10) == -signal.SIGKILL
+        finally:
+            child.kill()
+    (pid,) = kubectl.started()
+    deadline = time.monotonic() + 10
+    while kubectl.running(pid) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert not kubectl.running(pid)

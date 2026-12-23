@@ -334,9 +334,12 @@ def test_the_observer_hooks_are_called_around_the_run(state):
         def on_control(self, control):
             raise AssertionError
 
+        def close(self):
+            seen.append(("close",))
+
     with FakeApi() as api:
         run(scenario(jobs=2), api, observe=lambda _: Hooks())
-    assert seen == [("before", RUN, "run"), ("after", RUN, "run")]
+    assert seen == [("before", RUN, "run"), ("after", RUN, "run"), ("close",)]
 
 
 # Hold-depth through the client.
