@@ -161,6 +161,16 @@ The tables below are every record that ran over its bound or could not reach its
 | `memory_unschedulable` | the dispatch API refuses a 1,025 MiB task at submit, so placement never sees it | [#1215](https://github.com/AndoNorth/disyard/issues/1215) |
 | `node_loss` on `ci` | preset `ci` has one simulate node; the scenario runs on `soak` only | [#1212](https://github.com/AndoNorth/disyard/issues/1212) |
 
+## Long-run evidence from the soak
+
+The 72 h soak of epic #16 ran the platform at its caps with 14 disruptions, and its [result](characterization/soak-2026-12-20.md) is the long-run record of three guarantees.
+
+| Criterion | Guarantee it observes | Result | Revisit |
+| --- | --- | --- | --- |
+| C1 | no accepted job is lost or doubled | held: 0 jobs lost or duplicated | |
+| C2 | a job or task completes once | not held: the compile task of the 60 h job committed success on attempts 1 and 2 | [#1232](https://github.com/AndoNorth/disyard/issues/1232) |
+| C13 | a crash loses at most one checkpoint interval of progress | not held: 32.5 intervals lost after the hard crash at 29.7 h, because checkpoints commit once per segment | [#1234](https://github.com/AndoNorth/disyard/issues/1234) |
+
 ## Drills without a scenario
 
 These drills break a component that the platform's alerts watch, which epic #13 owns, and no catalogue entry observes them. They are not deleted.
