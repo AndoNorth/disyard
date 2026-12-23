@@ -8,10 +8,10 @@ resources:
   workflow-worker:
     requests:
       cpu: 150m
-      memory: 256Mi
+      memory: 320Mi
     limits:
       cpu: 500m
-      memory: 256Mi
+      memory: 320Mi
   workflow-worker-logins:
     requests:
       cpu: 1m
