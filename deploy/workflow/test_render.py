@@ -111,7 +111,7 @@ def test_requests_equal_limits_in_memory_on_the_infra_pool(rendered):
     pod = objects["Deployment", "workflow-worker-exit-a"]["spec"]["template"]["spec"]
     [container] = pod["containers"]
     resources = container["resources"]
-    assert resources["requests"]["memory"] == resources["limits"]["memory"] == "256Mi"
+    assert resources["requests"]["memory"] == resources["limits"]["memory"] == "320Mi"
     assert pod["nodeSelector"] == {"dsy.dev/pool": "infra"}
     assert container["readinessProbe"]["exec"]["command"] == ["test", "-e", "/tmp/dsy-ready"]
 

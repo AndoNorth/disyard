@@ -44,9 +44,9 @@ DRAIN = schedule.DRAIN
 # The workflow tasks run at once. A task takes tens of milliseconds of CPU, so on the pod's half
 # core more of them at once only queue inside the process until they pass their timeout.
 WORKFLOW_TASKS = 8
-# The workflows kept in memory between their tasks, up to half a MiB each, so the cache fits in
-# the pod's 256 MiB however many jobs are open. A workflow out of it replays its history on its
-# next task.
+# The workflows kept in memory between their tasks, up to half a MiB each, so what the worker
+# holds stops growing at this many open jobs, however many more are open. A workflow out of it
+# replays its history on its next task.
 CACHED_WORKFLOWS = 150
 
 # The catalogue's buckets of the histograms the workflow creates on its own meter.

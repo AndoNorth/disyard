@@ -4,17 +4,34 @@ The workflow worker service, `python -m dsy_workflow.service`, deployed in `dsy-
 One process runs the workflow worker of one build, its control activity worker on `dsy-control-<build id>` and the reaper's Schedule worker.
 Module: `workflow-worker`.
 Diagram: [workflow-worker.drawio.svg](workflow-worker.drawio.svg), the module for one build id, its Secrets, the logins and a second build during a rollout.
-Sizing: [worker-bounds.drawio.svg](worker-bounds.drawio.svg), how the service's bounds on workflow tasks and cached workflows keep the pod inside its 256 MiB and 500m with 2,000 jobs open.
+Sizing: [worker-bounds.drawio.svg](worker-bounds.drawio.svg), how the service's bounds on workflow tasks and cached workflows held 2,000 open jobs in 256 MiB and 500m, and [Memory](#memory), why the pod now has 320 MiB.
 
 ## Files
 
 | File | Holds |
 | --- | --- |
-| `module.yaml` | the module manifest: the pod at 256 MiB of memory, requests equal to limits, and the nominal entry of the login resource |
+| `module.yaml` | the module manifest: the pod at 320 MiB of memory, requests equal to limits, and the nominal entry of the login resource |
 | `Tiltfile.module` | the image build, the two Secrets, the login resource, the Deployment of the build id and the promotion of the build |
 | `image.sh`, `Dockerfile` | the image: wheels of the workspace packages built on the host, over the third-party packages that `uv.lock` pins by hash, on the pinned `python` image of `deploy/versions.yaml` |
 | `logins.sh`, `logins.py` | the service logins in the app database, whose passwords reach the server as SCRAM verifiers, and the render of the Secrets |
 | `test_render.py`, `test_logins.py` | the render tests, offline through `tilt alpha tiltfile-result`, and the integration tests of the logins against a migrated database |
+
+## Memory
+
+The pod has 320 MiB, requests equal to limits.
+What the worker holds grows with the open jobs until its cache of 150 workflows, `CACHED_WORKFLOWS` of `dsy_workflow.service`, is full, and a job out of the cache holds nothing in the worker until its next task replays its history.
+
+The [72 h soak](../../docs/characterization/soak-2026-12-20.md) measured, from the cAdvisor working set of the pod:
+
+| Reading | Working set |
+| --- | --- |
+| No job open | about 214 MiB |
+| About 250 jobs going live within one minute, at each flood burst | a rise of 21 to 25 MiB within that minute |
+| 1,000 jobs live in the max-load window | 224 to 253 MiB, median 238 MiB |
+| Hours 0 to 72 | no drift |
+
+At 256 MiB the max-load window left less room than one such rise, and the worker was OOM-killed once, 43.5 h in, after its working set rose from 238 to 252 MiB within one minute at 1,000 live jobs.
+320 MiB leaves about 70 MiB over the highest reading, nearly three times the largest rise, and the `ci` infra node still holds two builds with 82 MiB to spare.
 
 ## Build id
 
