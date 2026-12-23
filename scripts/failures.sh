@@ -2,9 +2,11 @@
 # `just failures [-k <id>|<prefix>_] ...`: runs the failure scenarios of contracts/scenario against the running cluster.
 # -k picks one catalogue id, or every id with a prefix that ends in an underscore, and may repeat. Without it every id runs.
 # Each run is recorded under the state directory, and the report is printed as a path at the end.
-# Exit 0 every selected scenario passed (a not_reachable is listed and does not fail), 1 a scenario failed, 2 usage,
-# 4 refused: no cluster answering /readyz, the observability stack off for an obs scenario, or the cluster lock not
-# taken in time.
+# After each scenario's test ends, however it ends, every batch it submitted is cancelled until none of its jobs is open.
+# A stop (SIGINT, SIGTERM or SIGHUP) lets the running test end, closes its batches the same way and starts no other.
+# Exit 0 every selected scenario passed (a not_reachable is listed and does not fail), 1 a scenario failed or left a job
+# open, 2 usage, 4 refused: no cluster answering /readyz, the observability stack off for an obs scenario, or the
+# cluster lock not taken in time, and 128 plus the signal's number for a stopped run.
 # A caller that holds the cluster lock for several runs sets DSY_CLUSTER_LOCK_HELD, which this script then does not take.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."

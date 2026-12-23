@@ -16,6 +16,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
+from ...clients import api
 from .broker import TERMINAL, Verdict, poll
 from .harness import Run
 
@@ -115,7 +116,7 @@ class Call:
     def __init__(self, url: str, lines: Iterable[bytes], timeout_s: float = 300.0):
         self.answers: list[dict] = []
         self.error: str | None = None
-        self._url, self._lines, self._timeout_s = url, lines, timeout_s
+        self._url, self._lines, self._timeout_s = url, api.noting(url, lines), timeout_s
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
 

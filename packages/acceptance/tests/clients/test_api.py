@@ -7,8 +7,11 @@ from pathlib import Path
 
 import pytest
 from dsy_acceptance.clients import Failed
-from dsy_acceptance.clients.api import Api, batch, batch_key, template
+from dsy_acceptance.clients.api import Api, batch, batch_key, stream, template
+from dsy_acceptance.failures.intake.crash import Call
 from dsy_dispatchapi import smoke as driver
+from dsy_faults import batches
+from dsy_faults.batches import Batch
 from dsy_workflow.harness import echo_params
 
 VECTORS = Path(__file__).resolve().parents[4] / "contracts/api/vectors"
@@ -27,6 +30,13 @@ SUBMITTED = vector("summary-line/valid/submit.json").strip() + b"\n"
 STATUS = vector("job-status/valid/running-with-detail.json")
 CANCELLED = vector("control-answer/valid/applied.json").strip() + b"\n"
 CANCEL_SUMMARY = vector("summary-line/valid/control.json").strip() + b"\n"
+NOT_A_HEADER = json.dumps(
+    {
+        "code": "INVALID_HEADER",
+        "message": "Expecting value: line 1 column 1 (char 0)",
+        "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+    }
+).encode()
 
 
 @pytest.fixture
@@ -86,6 +96,32 @@ def test_api_raises_on_an_answer_it_cannot_use(listeners):
     # A batch the control listener refuses outright.
     with pytest.raises(Failed, match="answered 404"):
         api.cancel_batch(batch_key())
+
+
+def test_a_submit_by_either_transport_notes_its_batch_for_the_failure_runner(
+    listeners, tmp_path, monkeypatch
+):
+    """Intent: after any failure scenario, pass or fail, no job it submitted is still open. The
+    runner cancels the batches the scenario's submits noted, so every submit notes its own."""
+    dispatch, control, api = listeners
+    notes = tmp_path / "cancel_single.batches"
+    monkeypatch.setenv(batches.NOTES_ENV, str(notes))
+    submit = f"/v1/tenants/{TENANT}/batches"
+    dispatch.answer("POST", submit, (200, ACCEPTED + SUBMITTED), (200, ACCEPTED + SUBMITTED))
+    dispatch.answer("POST", submit, (400, NOT_A_HEADER))
+    streamed, called = batch_key(), batch_key()
+    control.answer("POST", f"{submit}/{streamed}/cancel", (200, CANCELLED + CANCEL_SUMMARY))
+    document = template(json.loads(CREATED)["reference"], echo_params())
+
+    api.submit_one(document, streamed)
+    call = Call(dispatch.url + submit, batch(called, document, 1))
+    call.join(10)
+    api.cancel_batch(streamed)
+    with pytest.raises(Failed, match="answered 400"):
+        stream(dispatch.url + submit, [b"a header that is not JSON\n"])
+
+    assert call.accepted() == [json.loads(ACCEPTED)["job_id"]]
+    assert batches.noted(notes) == [Batch(TENANT, streamed), Batch(TENANT, called)]
 
 
 def test_template_matches_driver():
