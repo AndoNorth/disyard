@@ -6,6 +6,11 @@ updates:
       interval: weekly
     commit-message:
       prefix: "ci(actions)"
+    # Every step of codeql-action must run the same version, or the workflow fails, so its bumps share one pull request.
+    groups:
+      codeql-action:
+        patterns:
+          - "github/codeql-action*"
 
   - package-ecosystem: uv
     directory: /
