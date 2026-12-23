@@ -1,0 +1,138 @@
+{
+ "abort": {
+  "cause": "none",
+  "evidence": []
+ },
+ "criteria": {
+  "C1": {
+   "bound": 0.0,
+   "direction": "max",
+   "source": "dsy-load reconcile: lost plus duplicated",
+   "triage": "none",
+   "value": 0,
+   "verdict": "pass"
+  },
+  "C10": {
+   "bound": 0.0,
+   "direction": "max",
+   "source": "the alert history of Prometheus against the catalogue and the timetable",
+   "triage": "defect",
+   "value": 2,
+   "verdict": "fail"
+  },
+  "C11": {
+   "bound": 0.99,
+   "direction": "min",
+   "source": "Prometheus up and the volume gauges of the stores",
+   "triage": "none",
+   "value": 1.0,
+   "verdict": "pass"
+  },
+  "C12": {
+   "bound": 0.9,
+   "direction": "min",
+   "source": "the completion counter of the ledger and the database size series",
+   "triage": "none",
+   "value": 1.0161,
+   "verdict": "pass"
+  },
+  "C13": {
+   "bound": 1.0,
+   "direction": "max",
+   "source": "the task.checkpoint.committed events and the status of each disrupted job",
+   "triage": "defect",
+   "value": 32.4567,
+   "verdict": "fail"
+  },
+  "C14": {
+   "bound": 1.0,
+   "direction": "max",
+   "source": "the live-jobs gauge, the ledger and the status of the paused job",
+   "triage": "none",
+   "value": 0.1583,
+   "verdict": "pass"
+  },
+  "C15": {
+   "bound": 1.0,
+   "direction": "max",
+   "source": "the compile claims, the compile slots of the header and the hash checks",
+   "triage": "none",
+   "value": 0.0,
+   "verdict": "pass"
+  },
+  "C2": {
+   "bound": 0.0,
+   "direction": "max",
+   "source": "event rows: jobs with two completions plus tasks with two committed attempts",
+   "triage": "defect",
+   "value": 1,
+   "verdict": "fail"
+  },
+  "C3": {
+   "bound": 0.0,
+   "direction": "max",
+   "source": "host recompute of the verify=1 digests: mismatches",
+   "triage": "none",
+   "value": 0,
+   "verdict": "pass"
+  },
+  "C4": {
+   "bound": 0.0,
+   "direction": "max",
+   "source": "dsy_broker_dead_letter_total less the poison entries of the timetable",
+   "triage": "none",
+   "value": 0,
+   "verdict": "pass"
+  },
+  "C5": {
+   "bound": 1.2,
+   "direction": "max",
+   "source": "cAdvisor working set and the OOMKilled of kube-state-metrics and of the monitor",
+   "triage": "defect",
+   "value": 1.5037,
+   "verdict": "fail"
+  },
+  "C6": {
+   "bound": 0.0,
+   "direction": "max",
+   "source": "kube-state-metrics restarts and pod UIDs against the timetable",
+   "triage": "none",
+   "value": 0,
+   "verdict": "pass"
+  },
+  "C7": {
+   "bound": 0.0,
+   "direction": "max",
+   "source": "dsy_admission_live_jobs against dsy_admission_cap_jobs and the class caps",
+   "triage": "none",
+   "value": 0,
+   "verdict": "pass"
+  },
+  "C8": {
+   "bound": 1800.0,
+   "direction": "max",
+   "source": "approximate_backlog_age_seconds, dsy_admission_wait_seconds, dsy_placement_place_seconds",
+   "triage": "none",
+   "value": 1265.037696328,
+   "verdict": "pass"
+  },
+  "C9": {
+   "bound": 1.0,
+   "direction": "max",
+   "source": "the timetable, the catalogue bound of each entry and approximate_backlog_age_seconds",
+   "triage": "none",
+   "value": 0.2679,
+   "verdict": "pass"
+  }
+ },
+ "header": {
+  "date": "2026-12-20",
+  "duration_s": 259200,
+  "git_sha": "4af9c27bf7ff08472089fd5e1e3e75a5f2c4ee58",
+  "host_class": "wsl-8c-23g",
+  "preset": "soak",
+  "rehearsal": false,
+  "run_id": "2026-12-20-soak-4af9c27b-run"
+ },
+ "schema": "urn:dsy:schema:baseline:soak:1.0"
+}
