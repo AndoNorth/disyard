@@ -59,7 +59,10 @@ def _kube_forward() -> AbstractContextManager[str]:
 
     @contextmanager
     def forwarded() -> Iterator[str]:
-        forward = Forward(KUBE_CONTEXT, OBS_NAMESPACE, "svc/prometheus", 9090)
+        # `before_run` opens it on the thread that runs the whole run, so it may die with it.
+        forward = Forward(
+            KUBE_CONTEXT, OBS_NAMESPACE, "svc/prometheus", 9090, dies_with_opener=True
+        )
         try:
             forward.open(timeout_s=FORWARD_TIMEOUT_S)
         except (OSError, TimeoutError) as error:
@@ -242,14 +245,14 @@ class RunObserver:
         self._annotate(f"control {control['action']}", "control")
 
     def after_run(self, run: Mapping[str, Any]) -> None:
-        try:
-            if self._prometheus_up:
-                self._caps()
-            if self._prometheus_up and self.config.prometheus.wait_published:
-                self._wait_published(run.get("last_entry_at", self.clock.now()))
-            self._annotate("end", "end")
-        finally:
-            self.prometheus.close()
+        if self._prometheus_up:
+            self._caps()
+        if self._prometheus_up and self.config.prometheus.wait_published:
+            self._wait_published(run.get("last_entry_at", self.clock.now()))
+        self._annotate("end", "end")
+
+    def close(self) -> None:
+        self.prometheus.close()
 
     def _wait_published(self, last_entry_at: float) -> None:
         deadline = self.clock.now() + self.config.prometheus.wait_timeout_s

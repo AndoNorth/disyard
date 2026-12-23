@@ -14,6 +14,7 @@ import socket
 import subprocess
 import threading
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from contextlib import ExitStack
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -563,7 +564,8 @@ def execute(
     The `controls` of the scenario fire at their offsets from the start of the run, while the calls
     go, through the control listener at `control_endpoint`, and the run returns after the last.
 
-    `observe` builds the run's observer on the ledger writer, so its notes join the ledger.
+    `observe` builds the run's observer on the ledger writer, so its notes join the ledger, and
+    its `close` runs however the run ends.
 
     A set `stop` ends the run early: no call, duplicate or control starts after it, every call that
     started is answered and written, a `note` line records the stop and the ledger is flushed before
@@ -607,7 +609,7 @@ def execute(
             started=started,
         )
     begun = clock.now()
-    with LedgerWriter.open(directory.ledger) as writer:
+    with LedgerWriter.open(directory.ledger) as writer, ExitStack() as observing:
         ledger = _Live(writer, list(lines)) if scenario.controls else writer
         submitter = Submitter(
             scenario, run_id, endpoint, ledger, templates, clock=clock, backoff_s=backoff_s
@@ -616,6 +618,7 @@ def execute(
             ledger.append(run_line)
         observer = observe(ledger) if observe else None
         if observer:
+            observing.callback(observer.close)
             observer.before_run(run_line.model_dump(mode="json"))
         running = None
         if scenario.controls:

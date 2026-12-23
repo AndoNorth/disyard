@@ -7,8 +7,10 @@ restarts, stays in the driver.
 """
 
 import asyncio
+import ctypes
 import inspect
 import os
+import signal
 import socket
 import subprocess
 import threading
@@ -25,6 +27,8 @@ CONTROL = "dsy-control"
 WORKERS = "dsy-workers"
 # How long a restarted pod, a rollout, a forward or a new build has to come up.
 UP_S = 300.0
+# From <linux/prctl.h>.
+_PR_SET_PDEATHSIG = 1
 
 
 class Refused(Exception):
@@ -52,11 +56,37 @@ def _listening(port: int) -> bool:
         return probe.connect_ex(("127.0.0.1", port)) == 0
 
 
+def _dies_with(opener: int) -> Callable[[], None]:
+    """What a child runs between its fork and its exec so that Linux sends it SIGTERM once the
+    thread that forked it ends, which a SIGKILL of the whole process does too."""
+    prctl = ctypes.CDLL(None).prctl
+
+    def arm() -> None:
+        prctl(_PR_SET_PDEATHSIG, signal.SIGTERM)
+        # An opener that ended before the signal was armed sends none, and the child is adopted.
+        if os.getppid() != opener:
+            os._exit(1)
+
+    return arm
+
+
 class Forward:
     """A `kubectl port-forward` on a fixed local port, so the clients that use it reconnect to the
-    same address once it is opened again after its pod restarted."""
+    same address once it is opened again after its pod restarted.
 
-    def __init__(self, context: str, namespace: str, resource: str, remote: int):
+    With `dies_with_opener`, kubectl ends when the thread that last opened it ends, so a killed
+    opener leaves no forward behind. Only a thread that outlives the forward's use may open it,
+    which rules it out for a forward that a watchdog or a short-lived thread opens again."""
+
+    def __init__(
+        self,
+        context: str,
+        namespace: str,
+        resource: str,
+        remote: int,
+        *,
+        dies_with_opener: bool = False,
+    ):
         self.argv = [
             "kubectl",
             f"--context={context}",
@@ -66,6 +96,7 @@ class Forward:
             resource,
         ]
         self.remote = remote
+        self.dies_with_opener = dies_with_opener
         self.port = free_port()
         self.process: subprocess.Popen | None = None
         # The watchdog and a restart both open a forward again, each from its own thread.
@@ -76,6 +107,7 @@ class Forward:
             [*self.argv, f"{self.port}:{self.remote}"],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
+            preexec_fn=_dies_with(os.getpid()) if self.dies_with_opener else None,
         )
 
     def open(self, timeout_s: float = UP_S) -> None:

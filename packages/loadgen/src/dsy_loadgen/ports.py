@@ -16,6 +16,11 @@ class Observer(Protocol):
 
     def before_run(self, run: Mapping[str, Any]) -> None: ...
 
-    def after_run(self, run: Mapping[str, Any]) -> None: ...
+    def after_run(self, run: Mapping[str, Any]) -> None:
+        """Called when the run ends without an error."""
 
     def on_control(self, control: Mapping[str, Any]) -> None: ...
+
+    def close(self) -> None:
+        """Releases what `before_run` opened. Called last on every way out of the run, an error
+        or an interrupt included, and also when `before_run` itself failed."""

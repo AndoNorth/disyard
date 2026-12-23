@@ -177,6 +177,7 @@ flock /tmp/dsy-cluster.lock env DSY_CLUSTER_LOCK_HELD=1 nix develop -c just load
 With the observability stack on (`DSY_OBS=on` at `just up`), a run also writes Grafana annotations tagged `load` at its start, its end and each control action, and reads the admission gauges before and after.
 A scenario with `observers.prometheus.wait_published: true` waits until `dsy_dispatch_unpublished_jobs` reads 0 and prints the seconds it took, accurate to the 30 s scrape interval.
 Without the stack, each observer prints one warning, writes a `note` to the ledger and the run goes on.
+The gauges are read through a `kubectl port-forward` to Prometheus that the run opens, and the forward ends with the run however it ends: finished, refused, failed or killed.
 
 ## The exit test
 
