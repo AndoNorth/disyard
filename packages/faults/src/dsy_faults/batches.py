@@ -7,6 +7,7 @@ closes each: a cancel while any of its jobs is open, sent again while some stay 
 or the patience runs out.
 """
 
+import contextlib
 import http.client
 import json
 import os
@@ -20,6 +21,9 @@ from pathlib import Path
 import yaml
 
 from .bounds import REPO_ROOT
+from .cluster import Observation, State
+from .errors import DeadlineExceeded
+from .wait import wait_for
 
 NOTES_ENV = "DSY_FAILURES_BATCHES"
 NOTES_SUFFIX = ".batches"
@@ -90,10 +94,11 @@ def close(
     resend_s: float = RESEND_S,
     every_s: float = EVERY_S,
     clock: Callable[[], float] = time.monotonic,
-    sleep: Callable[[float], None] = time.sleep,
+    pause: Callable[[float], None] | None = None,
 ) -> Closed:
     """Cancels each batch while any of its jobs is open, and waits until none is. A batch whose read
-    fails is treated as open, so an API that is down at first is asked again."""
+    fails is treated as open, so an API that is down at first is asked again. `pause` replaces the
+    pause of the wait between reads."""
 
     def read(batch: Batch) -> int | str:
         try:
@@ -107,7 +112,12 @@ def close(
     closed = Closed(len(listed), dict(pending))
     sent: dict[Batch, float] = {}
     refused: dict[Batch, str] = {}
-    while pending and clock() - started < patience_s:
+
+    def probe() -> Observation:
+        nonlocal pending
+        # Until a first cancel is sent, the reading taken above is current.
+        if sent:
+            pending = {b: state for b in pending if (state := read(b)) != 0}
         for batch in pending:
             if batch not in sent or clock() - sent[batch] >= resend_s:
                 sent[batch] = clock()
@@ -116,8 +126,13 @@ def close(
                     refused.pop(batch, None)
                 except CALL_ERRORS as error:
                     refused[batch] = f"cancel failed: {error}"
-        sleep(every_s)
-        pending = {b: state for b in pending if (state := read(b)) != 0}
+        return Observation(not pending, f"{plural(len(pending), 'batch')} with a job open")
+
+    pacing = {} if pause is None else {"pause": pause}
+    with contextlib.suppress(DeadlineExceeded):
+        wait_for(
+            State("no job of the noted batches open", probe), patience_s, every_s, clock, **pacing
+        )
     closed.left = {
         b: f"{state if isinstance(state, str) else plural(state, 'job')}, {refused[b]}"
         if b in refused

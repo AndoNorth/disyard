@@ -66,7 +66,7 @@ class Clock:
 
 def close(platform: Platform, listed: list[Batch], clock: Clock, **kwargs) -> batches.Closed:
     return batches.close(
-        listed, platform.open_jobs, platform.cancel, clock=clock, sleep=clock.sleep, **kwargs
+        listed, platform.open_jobs, platform.cancel, clock=clock, pause=clock.sleep, **kwargs
     )
 
 
@@ -114,7 +114,7 @@ def test_a_batch_still_open_when_the_patience_runs_out_is_reported_with_its_open
 
     closed = close(platform, [OURS], Clock(), patience_s=30.0, resend_s=10.0, every_s=5.0)
 
-    assert platform.cancels == [OURS, OURS, OURS]
+    assert platform.cancels == [OURS, OURS, OURS, OURS]
     assert closed.left == {OURS: 3}
     assert batches.summary("control_in_outage", closed) == [
         "closed control_in_outage: cancelled 3 jobs open in 1 of 1 batch, "
@@ -140,7 +140,7 @@ def test_a_read_or_a_cancel_that_fails_is_tried_again_and_named_when_it_never_wo
 
     clock = Clock()
     closed = batches.close(
-        [OURS], open_jobs, cancel, resend_s=10.0, every_s=5.0, clock=clock, sleep=clock.sleep
+        [OURS], open_jobs, cancel, resend_s=10.0, every_s=5.0, clock=clock, pause=clock.sleep
     )
 
     assert closed.cancelled == {OURS: "unread: [Errno 111] Connection refused"}
@@ -151,7 +151,7 @@ def test_a_read_or_a_cancel_that_fails_is_tried_again_and_named_when_it_never_wo
 
     clock = Clock()
     closed = batches.close(
-        [OURS], lambda _b: 1, refused, patience_s=10.0, clock=clock, sleep=clock.sleep
+        [OURS], lambda _b: 1, refused, patience_s=10.0, clock=clock, pause=clock.sleep
     )
     assert closed.left == {OURS: "1 job, cancel failed: [Errno 111] Connection refused"}
 
