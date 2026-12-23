@@ -1,6 +1,5 @@
-"""Fixtures of the artifact scenarios: the API of the e2e tenant, the event rows of a job, the
-cluster the injections go through, and the unit tests of this folder leaving the `failure` marker
-that the folder above gives to every test."""
+"""Fixtures of the artifact scenarios: the API of the e2e tenant, the event rows of a job and the
+cluster the injections go through."""
 
 import sys
 from collections.abc import Callable, Iterator
@@ -15,18 +14,6 @@ from dsy_faults.kube import KubeCluster
 
 CALL_S = 30.0
 CANCEL_S = 5.0
-
-
-def pytest_itemcollected(item):
-    """The conftest above marks every test of the folder `failure` in its own modifyitems hook, and
-    the marker selection runs before any hook of this folder can take it off again. So a test of a
-    `*_logic.py` module, which reads recorded events and needs no cluster, refuses the marker as
-    it is collected and stays in the unit tier."""
-    if item.path.name.endswith("_logic.py"):
-        add = item.add_marker
-        item.add_marker = lambda mark, append=True: (
-            None if getattr(mark, "name", mark) == "failure" else add(mark, append)
-        )
 
 
 @pytest.fixture(scope="session")

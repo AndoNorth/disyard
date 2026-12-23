@@ -24,9 +24,10 @@ LIVE = {
 
 def pytest_collection_modifyitems(items):
     """Every test under this folder carries `failure`, so no tier runs a scenario that was not asked
-    for by name."""
+    for by name. A `*_logic.py` module holds the rules of the scenarios checked against recorded
+    runs and stand-ins, needs no cluster, and stays in the unit tier."""
     for item in items:
-        if HERE in Path(item.fspath).parents:
+        if HERE in Path(item.fspath).parents and not item.path.name.endswith("_logic.py"):
             item.add_marker(pytest.mark.failure)
 
 
