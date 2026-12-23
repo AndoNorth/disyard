@@ -2,6 +2,7 @@
 
 import base64
 import json
+import os
 import threading
 import urllib.request
 from contextlib import contextmanager
@@ -229,8 +230,16 @@ def _stack_on() -> bool:
     return True
 
 
-@pytest.mark.skipif(not _stack_on(), reason="the observability stack is off")
+@pytest.mark.cluster
+@pytest.mark.skipif(
+    not os.environ.get("DSY_CLUSTER_LOCK_HELD"), reason="needs the running cluster and its lock"
+)
 def test_the_live_stack_reads_back_the_annotations(tmp_path):
+    """Needs the Grafana of `DSY_OBS=on just up`, under the cluster lock:
+    `flock /tmp/dsy-cluster.lock env DSY_CLUSTER_LOCK_HELD=1 scripts/test.sh --tier cluster
+    packages/loadgen`."""
+    if not _stack_on():
+        pytest.skip("the observability stack is off")
     from dsy_clusterkit import state_dir
 
     credential = (state_dir() / "grafana.credential").read_text().strip()

@@ -28,6 +28,8 @@ SCENARIO = Scenario.model_validate(
         "shapes": [{"name": "echo", "aggregate": "digest_list"}],
         "arrival": {"kind": "burst"},
         "jobs": 2,
+        # Off, so the step reaches for no cluster's Prometheus or Grafana.
+        "observers": {"prometheus": {"mode": "off"}, "grafana": {"mode": "off"}},
     }
 )
 
