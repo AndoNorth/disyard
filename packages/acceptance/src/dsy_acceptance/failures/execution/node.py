@@ -31,10 +31,6 @@ from .worker import (
 )
 
 POOL_LABEL = "dsy.dev/pool=simulate"
-# The kubelet default tolerates a not-ready node for 300 s before the pods on it are evicted. The
-# catalogue's node grace covers only the 40 s the node controller takes to mark the node, so the
-# wait adds the eviction toleration and a slow recovery is recorded as over, not as a timeout.
-EVICTION_S = 300.0
 # A started node container needs its kubelet to post ready status again.
 RESTART_S = 300.0
 JOB_END_S = 1800.0
@@ -126,8 +122,11 @@ def node_loss() -> None:
             stopped = lost
             out.see(f"stopped node {lost}")
             try:
+                # The bound's node grace holds the 300 s not-ready and unreachable tolerations that
+                # the API server's DefaultTolerationSeconds admission plugin adds to every pod, so
+                # the pod's eviction needs no wait beyond the bound's factor.
                 moved = surfaces.cluster.wait_for(
-                    pod_ready_on(surfaces, other), WAIT_FACTOR * value_s + EVICTION_S
+                    pod_ready_on(surfaces, other), WAIT_FACTOR * value_s
                 )
                 out.see(f"{moved.detail} after {time.monotonic() - injected:.1f} s")
                 again = surfaces.cluster.wait_for(
