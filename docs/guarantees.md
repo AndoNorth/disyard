@@ -168,7 +168,7 @@ The 72 h soak of epic #16 ran the platform at its caps with 14 disruptions, and 
 | Criterion | Guarantee it observes | Result | Revisit |
 | --- | --- | --- | --- |
 | C1 | no accepted job is lost or doubled | held: 0 jobs lost or duplicated | |
-| C2 | a job or task completes once | not held: the compile task of the 60 h job committed success on attempts 1 and 2 | [#1232](https://github.com/AndoNorth/disyard/issues/1232) |
+| C2 | a job or task completes once | not held: the compile task of the 60 h job committed success on attempts 1 and 2; whether that followed the planned resume is unproven, the export now carries the event times that decide it | [#1232](https://github.com/AndoNorth/disyard/issues/1232) |
 | C13 | a crash loses at most one checkpoint interval of progress | not held: 32.5 intervals lost after the hard crash at 29.7 h, because checkpoints commit once per segment | [#1234](https://github.com/AndoNorth/disyard/issues/1234) |
 
 ## Drills without a scenario
