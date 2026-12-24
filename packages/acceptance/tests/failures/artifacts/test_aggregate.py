@@ -5,6 +5,7 @@ catalogue."""
 import json
 import time
 
+import yaml
 from dsy_acceptance.clients import api
 from dsy_acceptance.e2e import negatives
 from dsy_acceptance.failures.artifacts import cluster_reads as reads
@@ -12,6 +13,7 @@ from dsy_acceptance.failures.artifacts import events as ev
 from dsy_acceptance.failures.artifacts import heavy_result, store, waits
 from dsy_acceptance.failures.artifacts.scenario import Run
 from dsy_acceptance.fixtures import bundles, jobs
+from dsy_faults.bounds import REPO_ROOT
 from dsy_workflow.harness import echo_params
 
 ROOM = 3
@@ -23,6 +25,9 @@ SLOW = {"workload": "fault", "seed": 7, "args": {"mode": "slow_start", "seconds"
 DRAIN_S = 300.0
 # What the heavy result takes from the simulate before the aggregate reads it.
 HEAVY_S = 420.0
+# Between what the pod holds before the reduce, about 205 MiB anonymous, and its peak on the heavy
+# result, about 385 MiB, so the kernel kills the aggregate child and nothing else.
+LOWERED_MIB = 300
 
 
 def test_malformed_block(client: api.Api, events, batches):
@@ -117,51 +122,66 @@ def test_aggregate_input_lost(client: api.Api, events, batches):
 
 def test_aggregate_oom(client: api.Api, events, batches):
     with Run("aggregate_oom") as run:
-        limit_mib = _limit_mib()
-        before = reads.worker_pods(AGGREGATE_POD)
-        source = client.upload_source(heavy_result.result_bundle(f"heavy-{time.time_ns()}"))
-        document = heavy_result.document(api.template(source, echo_params()))
-        job_id = client.submit_one(document, batches())
-        peak = _peak_during_aggregate(client, job_id)
-        status = waits.until_terminal(client, job_id, HEAVY_S)
-        rows = events(job_id)
-        after = reads.worker_pods(AGGREGATE_POD)
-        failed = ev.failed_attempts(rows, "agg")
-        run.observe(
-            f"job {job_id}: a result of {heavy_result.ROWS} rows; the aggregate ended "
-            f"{status['status']} after {_agg_s(rows)} s; the pod held at most {peak / 2**20:.0f} "
-            f"MiB of {limit_mib:.0f} MiB while it ran"
-        )
-        run.observe(
-            f"aggregate worker pods before {[(p.name, p.restarts) for p in before]}, after "
-            f"{[(p.name, p.restarts) for p in after]}"
-        )
-        reason = ev.job_reason(rows)
-        killed = bool(failed) and all(a.reason.startswith("aggregate_oom:") for a in failed)
-        reached = bool(failed)
-        sibling_ok = True
-        if reached:
-            sibling_source, _ = waits.fresh_source(client, "agg-oom-sibling")
-            sibling_id = client.submit_one(api.template(sibling_source, echo_params()), batches())
-            sibling = waits.until_terminal(client, sibling_id, DRAIN_S)
-            sibling_ok = sibling["status"] == "succeeded"
-            run.observe(f"sibling job {sibling_id} ended {sibling['status']}; job reason {reason}")
-        else:
+        container, original = reads.container_memory(AGGREGATE)
+        reads.set_container_memory(AGGREGATE, container, f"{LOWERED_MIB}Mi")
+        try:
+            _aggregate_oom(client, events, batches, run)
+        finally:
+            reads.set_container_memory(AGGREGATE, container, original)
             run.observe(
-                "not reachable on this preset: the largest result the staging cap allows does "
-                "not take the aggregate to its limit"
+                f"cleanup: the aggregate worker's memory request and limit are back to {original} "
+                f"and its pod is ready: {[p.name for p in reads.worker_pods(AGGREGATE_POD)]}"
             )
-        survived = [(p.uid, p.restarts) for p in before] == [(p.uid, p.restarts) for p in after]
-        outcome = "not_reachable" if not reached else "pass" if killed and sibling_ok else "fail"
-        run.conclude(
-            outcome,
-            {
-                "no_job_lost": status["status"] in ("succeeded", "failed")
-                and (status["status"] == "succeeded" or bool(reason)),
-                "no_job_doubled": not ev.succeeded_twice(rows) and (survived or reached),
-            },
-            recovery_s=_first_attempt_s(rows) if reached else None,
-        )
+
+
+def _aggregate_oom(client: api.Api, events, batches, run: Run) -> None:
+    pool_mib = _pool_mib()
+    limit_mib = _limit_mib()
+    run.observe(
+        f"the aggregate worker's memory request and limit are lowered to {LOWERED_MIB} MiB for "
+        f"this run, {limit_mib:.0f} MiB at its cgroup, against the {pool_mib} MiB of "
+        f"contracts/temporal/pools.yaml"
+    )
+    before = reads.worker_pods(AGGREGATE_POD)
+    source = client.upload_source(heavy_result.result_bundle(f"heavy-{time.time_ns()}"))
+    document = heavy_result.document(api.template(source, echo_params()))
+    job_id = client.submit_one(document, batches())
+    peak = _peak_during_aggregate(client, job_id)
+    status = waits.until_terminal(client, job_id, HEAVY_S)
+    rows = events(job_id)
+    after = reads.worker_pods(AGGREGATE_POD)
+    failed = ev.failed_attempts(rows, "agg")
+    run.observe(
+        f"job {job_id}: a result of {heavy_result.ROWS} rows; the aggregate ended "
+        f"{status['status']} after {_agg_s(rows)} s; the pod held at most {peak / 2**20:.0f} "
+        f"MiB of {limit_mib:.0f} MiB while it ran"
+    )
+    run.observe(
+        f"aggregate worker pods before {[(p.name, p.restarts) for p in before]}, after "
+        f"{[(p.name, p.restarts) for p in after]}"
+    )
+    reason = ev.job_reason(rows)
+    killed = bool(failed) and all(a.reason.startswith("aggregate_oom:") for a in failed)
+    reached = bool(failed)
+    sibling_ok = False
+    if reached:
+        sibling_source, _ = waits.fresh_source(client, "agg-oom-sibling")
+        sibling_id = client.submit_one(api.template(sibling_source, echo_params()), batches())
+        sibling = waits.until_terminal(client, sibling_id, DRAIN_S)
+        sibling_ok = sibling["status"] == "succeeded"
+        run.observe(f"sibling job {sibling_id} ended {sibling['status']}; job reason {reason}")
+    else:
+        run.observe(f"the aggregate was not killed at {limit_mib:.0f} MiB: no attempt failed")
+    survived = [(p.uid, p.restarts) for p in before] == [(p.uid, p.restarts) for p in after]
+    run.conclude(
+        "pass" if killed and sibling_ok and survived and status["status"] == "failed" else "fail",
+        {
+            "no_job_lost": status["status"] in ("succeeded", "failed")
+            and (status["status"] == "succeeded" or bool(reason)),
+            "no_job_doubled": not ev.succeeded_twice(rows) and survived,
+        },
+        recovery_s=_first_attempt_s(rows) if reached else None,
+    )
 
 
 def test_aggregate_killed(client: api.Api, events, batches, cluster):
@@ -272,6 +292,11 @@ def _first_attempt_s(rows) -> float | None:
     if started is None or not failed:
         return None
     return round((failed[0].at - started).total_seconds(), 1)
+
+
+def _pool_mib() -> int:
+    pools = yaml.safe_load((REPO_ROOT / "contracts/temporal/pools.yaml").read_text())["pools"]
+    return pools["aggregate"]["memory_mib"]
 
 
 def _limit_mib() -> float:

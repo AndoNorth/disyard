@@ -1748,9 +1748,9 @@ entries:
     scenario: aggregate_oom
     issue: A.3
     injection:
-      tool: fixture
-      target: the heavy_result bundle
-      action: aggregate
+      tool: kubectl
+      target: the aggregate worker deployment, run with the heavy_result bundle
+      action: lower the memory request and limit to 300 MiB for the run
     trigger:
       observe: temporal
       state: an aggregate attempt is running
@@ -1762,12 +1762,13 @@ entries:
       - no_job_lost
       - no_job_doubled
     bound:
-      formula: oom_typing_s
+      formula: oom_attempt_s
       inputs:
-        oom_typing_s:
+        oom_attempt_s:
           kind: estimate
-          value: 10
-          source: time from the kill to the typed class; the first measured run replaces it
+          value: 60
+          source: from the aggregate attempt running to the first attempt ended, the worker limit lowered to 300 MiB;
+            measured 51.3 s in the first run, a single run that the next measured run replaces
     promise: false
     preset: ci
     tier: T2

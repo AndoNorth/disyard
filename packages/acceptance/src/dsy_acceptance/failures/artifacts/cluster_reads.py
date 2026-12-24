@@ -70,6 +70,33 @@ def container_limit_bytes(deployment: str, namespace: str = "dsy-workers") -> in
     return _cgroup_value(deployment, "memory.max", namespace)
 
 
+def _kubectl(*args: str) -> str:
+    return subprocess.run(
+        ["kubectl", f"--context={CONTEXT}", *args], capture_output=True, text=True, check=True
+    ).stdout
+
+
+def container_memory(deployment: str, namespace: str = "dsy-workers") -> tuple[str, str]:
+    """The name of the first container of the deployment and the memory limit its template asks
+    for, as Kubernetes writes it."""
+    spec = json.loads(_kubectl("-n", namespace, "get", "deployment", deployment, "-o", "json"))
+    container = spec["spec"]["template"]["spec"]["containers"][0]
+    return container["name"], container["resources"]["limits"]["memory"]
+
+
+def set_container_memory(
+    deployment: str, container: str, memory: str, namespace: str = "dsy-workers"
+) -> None:
+    """Sets the memory request and limit of the container together, so the pod keeps its
+    guaranteed class, and returns once the rollout has left only the new pod, ready."""
+    memory_of = {"memory": memory}
+    resources = {"requests": memory_of, "limits": memory_of}
+    spec = {"containers": [{"name": container, "resources": resources}]}
+    patch = {"spec": {"template": {"spec": spec}}}
+    _kubectl("-n", namespace, "patch", "deployment", deployment, "-p", json.dumps(patch))
+    _kubectl("-n", namespace, "rollout", "status", f"deployment/{deployment}", "--timeout=300s")
+
+
 def exit_classes(pool: str) -> dict[str, float]:
     """The attempts of the pool counted so far, by the exit class the worker gave them."""
     query = f'sum by (exit_class) (dsy_worker_tasks_total{{pool="{pool}"}})'

@@ -147,6 +147,7 @@ The tables below are every record that ran over its bound or could not reach its
 | `crash_window_links` | ci | 84.8 s against 75 s | [#1213](https://github.com/AndoNorth/disyard/issues/1213) |
 | `crash_window_start_ack` | ci | 175 s against 75 s | [#1213](https://github.com/AndoNorth/disyard/issues/1213) |
 | `memory_oom` | ci | 38 s against 10 s; the kill is reached and classified `oom_killed` | [#1217](https://github.com/AndoNorth/disyard/issues/1217) |
+| `aggregate_oom` | ci | 51.3 s against 10 s with the worker limit lowered to 300 MiB; the kill is reached and classified `aggregate_oom` | [#1217](https://github.com/AndoNorth/disyard/issues/1217) |
 | `compile_oom` | ci | 15.7 s against 10 s; classified `compile_oom` | [#1217](https://github.com/AndoNorth/disyard/issues/1217) |
 | `memory_pending` | ci | 1,970 s against 1,845 s, and the alert `DsyScheduleToStartBreached` did not fire | [#1215](https://github.com/AndoNorth/disyard/issues/1215) |
 | `poison_message` | ci | 55.7 s against 30 s | [#1216](https://github.com/AndoNorth/disyard/issues/1216) |
@@ -155,7 +156,6 @@ The tables below are every record that ran over its bound or could not reach its
 
 | Id | Why | Revisit |
 | --- | --- | --- |
-| `aggregate_oom` | the aggregate pod peaked at 607 MiB of 1,024 MiB with the largest result the staging cap allows | [#1217](https://github.com/AndoNorth/disyard/issues/1217) |
 | `crash_window_rows` | the state was not observed within 120 s on preset `ci` | [#1213](https://github.com/AndoNorth/disyard/issues/1213) |
 | `crash_window_publish` | the state was not observed within 120 s on preset `ci` | [#1213](https://github.com/AndoNorth/disyard/issues/1213) |
 | `memory_unschedulable` | the dispatch API refuses a 1,025 MiB task at submit, so placement never sees it | [#1215](https://github.com/AndoNorth/disyard/issues/1215) |
