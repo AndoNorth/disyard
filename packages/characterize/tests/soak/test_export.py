@@ -284,6 +284,24 @@ class Prometheus:
         return [{"metric": labels, "value": [at, str(value(at))]} for labels, value in lines]
 
 
+ADMISSIONS = [
+    {
+        "job_id": "6f1c2d5e-8a41-4c0b-9a57-2b0d8e3f4a11",
+        "tenant": "steady",
+        "priority_class": "standard",
+        "accepted_s": 1500.25,
+        "admitted_s": 2290.5,
+    },
+    {
+        "job_id": "a93b7c10-52de-4f68-b1a4-7e6d0c9f2b35",
+        "tenant": "acme",
+        "priority_class": "bulk",
+        "accepted_s": 700.0,
+        "admitted_s": None,
+    },
+]
+
+
 class AppDb:
     """The event rows: no job completed twice, the times of each long job, and one build of each
     compile key."""
@@ -294,6 +312,8 @@ class AppDb:
     def __call__(self, query):
         if "distinct on (event_id)" in query:
             return []
+        if "window_admissions" in query or "accepted_job" in query:
+            return ADMISSIONS
         if "json_build_object" in query:
             return self.times[re.search(r"job_id = '([0-9a-f-]{36})'", query)[1]]
         if "md5(" in query:
@@ -565,6 +585,23 @@ def test_the_export_reads_what_the_run_did(cluster):
     }
 
 
+def test_the_export_keeps_the_window_admission_times_beside_the_c2_events(cluster):
+    """Intent: C8 reads the longest wait of each class from the event store, so the export holds
+    the accept and admit times of each job of the max-load window in its sql folder."""
+    collection = cluster.source.collect(record())
+    assert collection.evidence["C8"]["window_admissions"] == {
+        "start_s": 2000,
+        "end_s": 2300,
+        "jobs": ADMISSIONS,
+    }
+    export_folder = cluster.folder / "exports" / "003600s" / "sql"
+    saved = json.loads((export_folder / "c08-window-admissions.json").read_text())
+    assert saved["result"] == ADMISSIONS
+    assert (export_folder / "c02-events.json").exists()
+    assert f"to_timestamp({START + 2300:.3f})" in saved["query"]
+    assert f"to_timestamp({START + 2000:.3f})" in saved["query"]
+
+
 def test_c5_names_the_components_as_the_monitor_does(cluster):
     shutil.rmtree(cluster.folder / "monitor")
     watch(cluster.folder, events=lambda t: {"u-fe": 3} if t >= 2400 else {})
@@ -707,14 +744,14 @@ def test_a_read_that_fails_is_the_named_gap_of_the_criteria_it_feeds_and_the_res
     cluster.readers.scratch = gone
     collection = cluster.source.collect(record())
     assert collection.gaps == {
-        name: "OSError: appdb is unreachable" for name in ("C2", "C13", "C15")
+        name: "OSError: appdb is unreachable" for name in ("C2", "C8", "C13", "C15")
     }
     outcomes, gaps = export.compute(collection.evidence, collection.gaps)
     assert gaps == [
         f"{n}: no evidence was collected: OSError: appdb is unreachable"
-        for n in ("C2", "C13", "C15")
+        for n in ("C2", "C8", "C13", "C15")
     ]
-    assert sum(o is not None for o in outcomes.values()) == 12
+    assert sum(o is not None for o in outcomes.values()) == 11
     folder = cluster.folder / "exports" / "003600s"
     manifest = json.loads((folder / "manifest.json").read_text())
     assert manifest["missing"] == {"temporal/workflows.json": "OSError: appdb is unreachable"}

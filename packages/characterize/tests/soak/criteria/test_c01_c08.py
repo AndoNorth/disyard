@@ -262,8 +262,8 @@ def test_c8_does_not_judge_the_max_load_window_and_lists_its_figures():
     assert (result.verdict, result.value) == ("pass", 14.363157894736842)
     assert result.detail == (
         "worst end admission_wait_s",
-        "max-load window, not judged: admission_wait_s 3545.22, backlog_age_s 1809.18, "
-        "placement_s 0.00099",
+        "max-load window, not judged: admission_wait_histogram_p99_s 3545.22, "
+        "backlog_age_s 1809.18, placement_s 0.00099",
     )
 
 
@@ -273,3 +273,51 @@ def test_c8_fails_a_wait_over_the_bound_at_the_end():
     result = c8(fixture("c08_fail_end"))
     assert (result.verdict, result.value) == ("fail", 3552.017142857143)
     assert result.detail[0] == "worst end admission_wait_s"
+
+
+def job(job_id, tenant, priority_class, accepted_s, admitted_s):
+    return {
+        "job_id": job_id,
+        "tenant": tenant,
+        "priority_class": priority_class,
+        "accepted_s": accepted_s,
+        "admitted_s": admitted_s,
+    }
+
+
+# A window of 2,000 s to 2,300 s. The first job was admitted before it and is not in the export.
+WINDOW_JOBS = [
+    job("00000000-0000-4000-8000-000000000001", "steady", "standard", 100, 2010),
+    job("00000000-0000-4000-8000-000000000002", "acme", "standard", 900, 2100),
+    job("00000000-0000-4000-8000-000000000003", "steady", "standard", 1500, 2290),
+    job("00000000-0000-4000-8000-000000000004", "acme", "standard", 1000, 2400),
+    job("00000000-0000-4000-8000-000000000005", "steady", "standard", 1800, None),
+    job("00000000-0000-4000-8000-000000000006", "steady", "bulk", 50, 2200),
+    job("00000000-0000-4000-8000-000000000007", "acme", "bulk", 700, None),
+    job("00000000-0000-4000-8000-000000000008", "acme", "bulk", 2250, None),
+]
+
+
+def test_c8_reads_each_class_waits_from_the_event_times_of_the_window():
+    """Intent: the histogram p99 of the window is a bucket-interpolated figure and never counts a
+    job still waiting, so C8 reports the measured longest wait, p50 and p99 of the jobs admitted in
+    the window, and the count and oldest age of those waiting at its end, per priority class."""
+    evidence = fixture("c08_pass_max_load_window")
+    evidence["window_admissions"] = {"start_s": 2000, "end_s": 2300, "jobs": WINDOW_JOBS}
+    detail = c8(evidence).detail
+    assert detail[2:] == (
+        "max-load window bulk, not judged: 1 admitted, longest wait 2150 s, p50 2150 s, "
+        "p99 2150 s; 2 waiting at the window's end, oldest 1600 s",
+        "max-load window standard, not judged: 3 admitted, longest wait 1910 s, p50 1200 s, "
+        "p99 1910 s; 2 waiting at the window's end, oldest 1300 s",
+    )
+
+
+def test_c8_of_a_class_with_nothing_admitted_in_the_window_has_no_wait_figures():
+    evidence = fixture("c08_pass_max_load_window")
+    jobs = [job("00000000-0000-4000-8000-000000000009", "acme", "bulk", 700, None)]
+    evidence["window_admissions"] = {"start_s": 2000, "end_s": 2300, "jobs": jobs}
+    assert c8(evidence).detail[2] == (
+        "max-load window bulk, not judged: 0 admitted, longest wait none, p50 none, p99 none; "
+        "1 waiting at the window's end, oldest 1600 s"
+    )
