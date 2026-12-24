@@ -104,7 +104,14 @@ async def run_task(task: TaskInput) -> TaskResult:
 
 async def _run(task: TaskInput) -> TaskResult:
     served, tmp, metrics = _SERVING.get()
-    context = replace(served, beat=None, metrics=metrics, checkpoint=None)
+    checkpoints = task.checkpoint_interval_s is not None
+    context = replace(
+        served,
+        beat=None,
+        metrics=metrics,
+        checkpoint=None,
+        checkpointed_at=time.monotonic() if checkpoints else None,
+    )
     started_at = format_time(activity.info().started_time)
     context.beat_now = lambda: activity.heartbeat(heartbeat_details(context, started_at))
     context.scratch.mkdir(parents=True, exist_ok=True)
@@ -129,6 +136,8 @@ async def _run(task: TaskInput) -> TaskResult:
         raise await _failure(context, task, "worker_shutdown", reason, started_at, error) from error
     finally:
         beating.cancel()
+        if metrics is not None:
+            metrics.checkpoint_age(0.0)
 
 
 def path_of(event):
@@ -162,7 +171,8 @@ def heartbeat_details(context: Context, started_at: str) -> HeartbeatDetails:
 async def _heartbeat(context: Context, started_at: str, metrics: Metrics | None) -> None:
     """Beats from the start of the task to its end, whatever the child prints, because a cancel
     reaches the activity only in the reply to a heartbeat. A beat is recorded as the lag since the
-    one before and never logged."""
+    one before and never logged, and sets the checkpoint age of a task that checkpoints, which is
+    what a crash at that beat would lose."""
     timeout = activity.info().heartbeat_timeout
     every = min(HEARTBEAT_EVERY_S, timeout.total_seconds() / 3) if timeout else HEARTBEAT_EVERY_S
     last = None
@@ -171,6 +181,8 @@ async def _heartbeat(context: Context, started_at: str, metrics: Metrics | None)
         now = time.monotonic()
         if metrics is not None and last is not None:
             metrics.heartbeat_lag(now - last)
+        if metrics is not None and context.checkpointed_at is not None:
+            metrics.checkpoint_age(now - context.checkpointed_at)
         last = now
         await asyncio.sleep(every)
 

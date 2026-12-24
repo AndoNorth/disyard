@@ -1,15 +1,19 @@
 """The worker stores each checkpoint of a guest before it heartbeats the reference (issue K.2 of
 the checkpoint epic): a pointer never names a missing object, a failed upload is its own failure
-class, and the failure of a task carries the latest reference that was stored."""
+class, the failure of a task carries the latest reference that was stored, and the heartbeats
+report how long the task has gone since it stored one."""
 
 import asyncio
 import contextlib
+import dataclasses
 import hashlib
 import json
 import signal
 import subprocess
 import sys
+import time
 import uuid
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -27,6 +31,7 @@ from dsy_worker.pools import Context, simulate
 from dsy_workflow.models import HeartbeatDetails, TaskInput
 from dsy_workflow.testing import connect
 from dsy_workflow.testing.pool import RunTaskOnce
+from temporalio.testing import ActivityEnvironment
 from temporalio.worker import UnsandboxedWorkflowRunner, Worker
 
 VECTOR = Path(__file__).resolve().parents[3] / "contracts/activity/vectors/task-input/valid"
@@ -41,6 +46,7 @@ KILL_AFTER_S = 3
 # read of a line keeps the file the line names from being replaced before it is verified.
 STEP_S = 0.3
 STARTED = "2026-12-06T10:00:00.000000Z"
+AGE = "dsy_worker_checkpoint_age_seconds"
 
 
 class RecordingStore:
@@ -76,10 +82,12 @@ class RecordingStore:
 
 
 class Meter:
-    """The instruments of a meter, kept as the calls made on them."""
+    """The instruments of a meter, kept as the calls made on them, and each value a gauge is set to
+    with the monotonic time it was set."""
 
     def __init__(self):
         self.calls = []
+        self.sets = []
 
     def create_counter(self, name, **_):
         return type(
@@ -91,16 +99,27 @@ class Meter:
             "Hist", (), {"record": lambda _, v, labels=None: self.calls.append((name, v))}
         )()
 
+    def create_gauge_float(self, name, **_):
+        return type(
+            "Gauge",
+            (),
+            {"set": lambda _, v, labels=None: self.sets.append((name, v, time.monotonic()))},
+        )()
+
 
 def uploader(directory, store, metrics=None):
     return Uploader(store, directory, PRODUCER, "acme", "b1", 0, WASM, metrics)
 
 
-def run_guest(tmp_path, up, context, interval=2, total=6):
-    argv = [
-        sys.executable, "-m", GUEST, "--ckpt", str(tmp_path), "--interval", str(interval),
+def guest_argv(ckpt, interval, total):
+    return [
+        sys.executable, "-m", GUEST, "--ckpt", str(ckpt), "--interval", str(interval),
         "--total", str(total), "--step-s", str(STEP_S),
     ]  # fmt: skip
+
+
+def run_guest(tmp_path, up, context, interval=2, total=6):
+    argv = guest_argv(tmp_path, interval, total)
     return asyncio.run(simulate._run(argv, tmp_path, context, LineParser(), up))
 
 
@@ -191,6 +210,45 @@ def test_the_heartbeat_details_carry_the_latest_reference(tmp_path):
     run_guest(tmp_path, uploader(tmp_path, RecordingStore([])), context, interval=3, total=6)
     details = activity.heartbeat_details(context, "2026-12-06T10:00:00.000000Z")
     assert details.checkpoint == context.checkpoint is not None
+
+
+def test_each_stored_checkpoint_restarts_the_age_the_heartbeats_report(monkeypatch, tmp_path):
+    """Once the guest stored its first checkpoint, no beat reports an age longer than the longest
+    wait between two stored checkpoints, or from the last one to the end of the task."""
+    meter = Meter()
+    stored = []
+    up = uploader(tmp_path, RecordingStore([]))
+    commit = up.commit
+
+    async def recorded(line, context):
+        ended = await commit(line, context)
+        stored.append(time.monotonic())
+        return ended
+
+    up.commit = recorded
+
+    async def checkpoints(task, context):
+        argv = guest_argv(tmp_path, interval=2, total=10)
+        exit, _, ended = await simulate._run(argv, tmp_path, context, LineParser(), up)
+        assert (exit.code, ended) == (0, None)
+        return object()
+
+    monkeypatch.setattr(simulate, "run", checkpoints)
+    task = TaskInput.model_validate_json((VECTOR / "simulate-checkpointed.json").read_text())
+    environment = ActivityEnvironment()
+    environment.info = dataclasses.replace(
+        environment.info, heartbeat_timeout=timedelta(seconds=0.3)
+    )
+    context = Context(store=None, scratch=tmp_path / "scratch", slot_memory_mib=384)
+    with activity.serving(context, tmp_path / "tmp", Metrics(meter, "simulate")):
+        asyncio.run(environment.run(activity.run_task, task))
+    ended = time.monotonic()
+    assert len(stored) == 5
+    longest = max(b - a for a, b in zip(stored, [*stored[1:], ended], strict=True))
+    ages = [age for name, age, at in meter.sets if name == AGE and at > stored[0]]
+    assert ages and max(ages) > 0
+    # The worker sets the time inside the commit, a moment before the test records it.
+    assert max(ages) <= longest + 0.1
 
 
 def line_of(path: Path, body: bytes, sequence: int = 1):

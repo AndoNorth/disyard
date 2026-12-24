@@ -3,34 +3,47 @@ rule_files:
 evaluation_interval: 1m
 tests:
   - interval: 1m
-    name: stale checkpoint fires above the threshold and stays silent below it
+    name: stale checkpoint fires for a task whose uploads stopped, not for one that checkpoints
     input_series:
-      - series: 'dsy_state_checkpoint_age_seconds{case="old"}'
-        values: '2400x30'
-      - series: 'dsy_state_checkpoint_age_seconds{case="young"}'
-        values: '600x30'
+      - series: 'dsy_worker_checkpoint_age_seconds{pod="stuck"}'
+        values: '0+60x50'
+      - series: 'dsy_worker_checkpoint_age_seconds{pod="healthy"}'
+        values: '0+60x9 0+60x9 0+60x9 0+60x9 0+60x9'
     alert_rule_test:
-      - eval_time: 5m
+      - eval_time: 35m
         alertname: DsyCheckpointStale
         exp_alerts: []
-      - eval_time: 15m
+      - eval_time: 45m
         alertname: DsyCheckpointStale
         exp_alerts:
           - exp_labels: {severity: warning}
             exp_annotations:
               runbook_url: >-
                 https://github.com/AndoNorth/disyard/blob/main/docs/runbooks/alerts.md#dsycheckpointstale
-              summary: The oldest newest checkpoint among open jobs is 40m 0s old.
+              summary: A running simulate task has stored no checkpoint for 45m 0s.
               description: >-
-                A job with checkpointing has gone over three default checkpoint intervals without a new
-                checkpoint, so a kill now would lose more work than the interval allows.
+                A task with checkpointing has gone over three default checkpoint intervals without
+                storing a checkpoint, so a crash now would lose more work than the interval allows.
   - interval: 1m
-    name: stale checkpoint stays silent when every age is below the threshold
+    name: stale checkpoint stays silent through a 6 h segment that checkpoints every 600 s
     input_series:
+      # The age of the newest indexed checkpoint rises through the whole segment, because the
+      # workflow indexes a checkpoint only at a segment or attempt end.
       - series: 'dsy_state_checkpoint_age_seconds'
-        values: '600x30'
+        values: '0+60x360'
+      - series: 'dsy_worker_checkpoint_age_seconds{pod="simulate"}'
+        values: >-
+          0+60x9 0+60x9 0+60x9 0+60x9 0+60x9 0+60x9
+          0+60x9 0+60x9 0+60x9 0+60x9 0+60x9 0+60x9
+          0+60x9 0+60x9 0+60x9 0+60x9 0+60x9 0+60x9
+          0+60x9 0+60x9 0+60x9 0+60x9 0+60x9 0+60x9
+          0+60x9 0+60x9 0+60x9 0+60x9 0+60x9 0+60x9
+          0+60x9 0+60x9 0+60x9 0+60x9 0+60x9 0+60x9
     alert_rule_test:
-      - eval_time: 20m
+      - eval_time: 3h
+        alertname: DsyCheckpointStale
+        exp_alerts: []
+      - eval_time: 5h59m
         alertname: DsyCheckpointStale
         exp_alerts: []
   - interval: 1m

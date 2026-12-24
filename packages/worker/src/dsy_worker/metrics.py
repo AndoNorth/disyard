@@ -23,6 +23,9 @@ COUNTERS = {
     "dsy_worker_aggregate_rows_total": (),
     "dsy_worker_checkpoint_upload_failures_total": (),
 }
+AGES = {
+    "dsy_worker_checkpoint_age_seconds": (),
+}
 HISTOGRAMS = {
     "dsy_worker_task_seconds": ("pool", "exit_class"),
     "dsy_worker_heartbeat_lag_seconds": ("pool",),
@@ -54,6 +57,7 @@ class Metrics:
     def __init__(self, meter: MetricMeter, pool: str):
         self.pool = pool
         self.counters = {name: meter.create_counter(name) for name in COUNTERS}
+        self.ages = {name: meter.create_gauge_float(name, unit="s") for name in AGES}
         self.histograms = {
             name: meter.create_histogram_float(name, unit="s") for name in HISTOGRAMS
         }
@@ -61,6 +65,7 @@ class Metrics:
             self.counters["dsy_worker_tasks_total"].add(0, self._labels(exit_class))
         self.counters["dsy_worker_aggregate_inputs_total"].add(0)
         self.counters["dsy_worker_aggregate_rows_total"].add(0)
+        self.checkpoint_age(0.0)
 
     def _labels(self, exit_class: str) -> dict[str, str]:
         return {"pool": self.pool, "exit_class": exit_class}
@@ -88,3 +93,8 @@ class Metrics:
 
     def checkpoint_upload_failed(self) -> None:
         self.counters["dsy_worker_checkpoint_upload_failures_total"].add(1)
+
+    def checkpoint_age(self, seconds: float) -> None:
+        """Sets how long the running task has gone without storing a checkpoint, 0 when no task
+        that checkpoints is running."""
+        self.ages["dsy_worker_checkpoint_age_seconds"].set(seconds)
