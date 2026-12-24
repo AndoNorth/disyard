@@ -57,10 +57,16 @@ def intake_case(client, scenario_id: str, case: poison.Case) -> None:
 @pytest.mark.timeout(TIMEOUT_S)
 def test_poison_message(client):
     run = Run.begin("poison_message")
-    with wiring.intake(client, "n2a") as world:
+    with wiring.intake(client, "n2a") as world, wiring.broker_address() as address:
+        dlq = dead_letter_tool(address)
         finish(
             run,
-            poison.wrapped_n4(run, accepted_since=world.accepted_since, workflows=world.workflows),
+            poison.wrapped_n4(
+                run,
+                accepted_since=world.accepted_since,
+                workflows=world.workflows,
+                letters=lambda: parse_letters(dlq("list")),
+            ),
         )
 
 

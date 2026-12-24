@@ -8,6 +8,7 @@ against fakes in the unit tests, and the test module wires them to the cluster.
 
 import subprocess
 import sys
+import tempfile
 import time
 from collections import Counter
 from collections.abc import Callable, Sequence
@@ -27,6 +28,8 @@ N4 = (
 # major, the second parses as JSON and breaks the schema of its data.
 PREVIOUS_MAJOR = "wrong-major"
 SCHEMA_INVALID = "schema-invalid-data"
+
+NEEDED = {"MALFORMED", "UNSUPPORTED_VERSION"}
 
 DeadLetters = Callable[..., str]
 
@@ -208,34 +211,64 @@ def wrapped_n4(
     *,
     accepted_since: Callable[[float], list[str]],
     workflows: Callable[[list[str]], Counter],
+    letters: Callable[[], list[Letter]],
     node: str = N4,
     timeout_s: float = 600.0,
+    every_s: float = 0.5,
 ) -> Verdict:
     """Runs the existing N4 test of the end-to-end suite as it is and records its verdict. The
     test asserts the dead letters, their reasons and bodies, and that a job beside them ends
     `succeeded`. It counts no workflows, so the run reads them for every job accepted since it
-    began."""
+    began.
+
+    Recovery is the moment both dead letters are seen in the queue while the test runs, because
+    admission dead-letters them at once and the test then waits for the sibling job to end. The
+    test's own pass stays the invariant check. When the test ends without the run having seen
+    both letters, recovery is the end of the test."""
     began = time.time()
     run.disrupt()
-    done = subprocess.run(
-        [sys.executable, "-m", "pytest", node, "-q", "-p", "no:cacheprovider"],
-        capture_output=True,
-        text=True,
-        timeout=timeout_s,
-    )
-    recovered = time.time()
-    tail = done.stdout.strip().splitlines()[-1:] or [f"pytest exited {done.returncode}"]
+    with tempfile.TemporaryFile("w+") as out:
+        child = subprocess.Popen(
+            [sys.executable, "-m", "pytest", node, "-q", "-p", "no:cacheprovider"],
+            stdout=out,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+        landed = None
+        try:
+            end = time.monotonic() + timeout_s
+            while child.poll() is None:
+                if time.monotonic() > end:
+                    raise subprocess.TimeoutExpired(node, timeout_s)
+                if landed is None and {x.reason for x in letters()} >= NEEDED:
+                    landed = time.time()
+                time.sleep(every_s)
+        finally:
+            if child.poll() is None:
+                child.kill()
+                child.wait()
+        ended = time.time()
+        out.seek(0)
+        lines = out.read().strip().splitlines()
+    tail = lines[-1:] or [f"pytest exited {child.returncode}"]
     run.observe(f"N4 ({node.rpartition('::')[2]}): {tail[0]}")
+    if landed is None:
+        run.observe("both dead letters were not seen while the test ran, recovery is its end")
+    else:
+        run.observe(
+            f"both dead letters landed {landed - began:.1f} s in, "
+            f"the test ended {ended - began:.1f} s in"
+        )
     ids = accepted_since(began)
     twice = doubled(ids, workflows)
     run.observe(
         f"{len(ids)} jobs accepted during the test, {len(twice)} with more than one workflow"
     )
-    ok = done.returncode == 0
+    ok = child.returncode == 0
     return Verdict(
         "pass" if ok and not twice else "fail",
         {"no_job_lost": ok, "no_job_doubled": not twice},
-        recovered,
+        landed or ended,
     )
 
 

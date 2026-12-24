@@ -4,6 +4,7 @@ republishes an unconfirmed publish, one workflow per job, a redelivered start is
 import ast
 import itertools
 import json
+import time
 from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
@@ -412,6 +413,7 @@ def test_the_wrapped_test_runs_as_it_is_and_its_pass_with_one_workflow_per_job_p
         make_run("poison_message"),
         accepted_since=world.accepted,
         workflows=world.workflows,
+        letters=list,
         node=n4_node(tmp_path, "def test_n4():\n    assert True\n"),
     )
     assert verdict.outcome == "pass"
@@ -425,12 +427,47 @@ def test_the_wrapped_test_that_fails_is_a_lost_job_and_a_second_workflow_is_a_do
         make_run("poison_message"),
         accepted_since=world.accepted,
         workflows=world.workflows,
+        letters=list,
         node=n4_node(tmp_path, "def test_n4():\n    assert False\n"),
     )
     assert (verdict.outcome, verdict.invariants) == (
         "fail",
         {"no_job_lost": False, "no_job_doubled": False},
     )
+
+
+SLOW_N4 = "import time\n\ndef test_n4():\n    time.sleep(3)\n"
+BOTH = [Letter("MALFORMED", "q"), Letter("UNSUPPORTED_VERSION", "q")]
+
+
+def test_recovery_is_when_both_dead_letters_land_not_when_the_wrapped_test_ends(make_run, tmp_path):
+    world = Doubled(1)
+    seen = iter([[], BOTH[:1]])
+    began = time.time()
+    verdict = poison.wrapped_n4(
+        make_run("poison_message"),
+        accepted_since=world.accepted,
+        workflows=world.workflows,
+        letters=lambda: next(seen, BOTH),
+        node=n4_node(tmp_path, SLOW_N4),
+        every_s=0.1,
+    )
+    assert verdict.outcome == "pass"
+    assert verdict.recovered_s < began + 2.5
+
+
+def test_recovery_is_the_end_of_the_wrapped_test_when_both_letters_never_show(make_run, tmp_path):
+    world = Doubled(1)
+    began = time.time()
+    verdict = poison.wrapped_n4(
+        make_run("poison_message"),
+        accepted_since=world.accepted,
+        workflows=world.workflows,
+        letters=lambda: BOTH[:1],
+        node=n4_node(tmp_path, SLOW_N4),
+        every_s=0.1,
+    )
+    assert verdict.recovered_s >= began + 3
 
 
 def test_the_wrapped_node_is_the_n4_test_of_the_end_to_end_suite():
