@@ -238,7 +238,7 @@
           "range": false
         }
       ],
-      "description": "Observations per pinned bucket over the dashboard range, cumulative as Prometheus counts them. Pinned bounds: 0.1, 1, 5, 15, 60, 300, 900, 3600, 14400, 86400.",
+      "description": "Observations per pinned bucket over the dashboard range, cumulative as Prometheus counts them. Pinned bounds: 0.1, 1, 5, 15, 60, 300, 900, 3600, 14400, 28800, 43200, 86400, 172800.",
       "options": {
         "displayMode": "basic",
         "orientation": "horizontal",

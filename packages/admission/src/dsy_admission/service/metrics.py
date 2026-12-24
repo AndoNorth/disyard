@@ -36,10 +36,25 @@ HISTOGRAMS = {
     "dsy_admission_wait_seconds": ("priority_class",),
     "dsy_admission_snapshot_seconds": (),
 }
-# The buckets of each histogram, in seconds: a wait spans a free slot to a long backlog, and a
-# snapshot is a few milliseconds until its scan of the rows grows.
+# The buckets of each histogram, in seconds, held equal to the catalogue by a test: a wait spans
+# a free slot to a long backlog, and a snapshot is a few milliseconds until its scan of the rows
+# grows.
 BUCKETS = {
-    "dsy_admission_wait_seconds": [0.1, 1, 5, 15, 60, 300, 900, 3600, 4 * 3600, 24 * 3600],
+    "dsy_admission_wait_seconds": [
+        0.1,
+        1,
+        5,
+        15,
+        60,
+        300,
+        900,
+        3600,
+        14400,
+        28800,
+        43200,
+        86400,
+        172800,
+    ],
     "dsy_admission_snapshot_seconds": [0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 1],
 }
 READMITTED = ("resumed-before-start", "stuck-admitted")

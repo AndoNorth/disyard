@@ -10,9 +10,11 @@ import urllib.request
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
+import pytest
+import yaml
 from dsy_admission.policy import Caps
 from dsy_admission.service import _timed, prometheus
-from dsy_admission.service.metrics import Metrics
+from dsy_admission.service.metrics import BUCKETS, Metrics
 from dsy_broker.tenancy import load
 from dsy_events.metrics import registry
 from dsy_obs import logs
@@ -71,3 +73,9 @@ def test_event_bytes_buckets_are_the_catalogue_bounds(free_port):
     ]
     # The registry loads its bounds from contracts/instrumentation/metrics.yaml.
     assert served == registry.histograms["dsy_event_bytes"].bounds, body
+
+
+@pytest.mark.parametrize("name", sorted(BUCKETS))
+def test_buckets_are_the_catalogue_buckets(root, name):
+    catalogue = yaml.safe_load((root / "contracts/instrumentation/metrics.yaml").read_text())
+    assert BUCKETS[name] == catalogue["metrics"][name]["buckets"]
