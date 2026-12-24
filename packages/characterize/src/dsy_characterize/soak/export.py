@@ -348,6 +348,7 @@ def _event_type(*names: str) -> str:
 
 TERMINAL_TYPE = _event_type(*JOB_TERMINAL)
 COMMIT_TYPE = _event_type(TASK_COMMIT)
+RESUMED_TYPE = _event_type("job.resumed")
 
 
 def workload(pod: str) -> str:
@@ -569,12 +570,15 @@ def _c1(x: _Export) -> dict:
 
 def _c2(x: _Export) -> dict:
     """Only the rows of a job with two completions or of a task with two committed attempts are
-    read, which are all the criterion counts."""
+    read, which are all the criterion counts, each with its event time. The `job.resumed` rows of
+    those jobs come with them: a recompile after a planned resume commits a second attempt, and the
+    times tell whether it followed the resume."""
     start = x.record.started
     events = x.sql(
         "c02-events",
         f"""with rows as (
-  select distinct on (event_id) event_id, type, job_id::text as job_id, task_id, attempt
+  select distinct on (event_id) event_id, type, job_id::text as job_id, task_id, attempt,
+         extract(epoch from event_time) as event_time
   from event
   where event_time >= to_timestamp({start:.3f})
     and (type ~ '{TERMINAL_TYPE}' or type ~ '{COMMIT_TYPE}')
@@ -584,10 +588,20 @@ def _c2(x: _Export) -> dict:
 ), recommitted as (
   select job_id, task_id from rows where type ~ '{COMMIT_TYPE}'
   group by job_id, task_id having count(distinct attempt) > 1
+), selected as (
+  select * from rows
+  where job_id in (select job_id from doubled)
+     or (job_id, task_id) in (select job_id, task_id from recommitted)
+), resumed as (
+  select distinct on (event_id) event_id, type, job_id::text as job_id, task_id, attempt,
+         extract(epoch from event_time) as event_time
+  from event
+  where type ~ '{RESUMED_TYPE}'
+    and job_id::text in (select job_id from selected)
+  order by event_id
 )
-select coalesce(json_agg(rows), '[]'::json) from rows
-where job_id in (select job_id from doubled)
-   or (job_id, task_id) in (select job_id, task_id from recommitted)""",
+select coalesce(json_agg(r), '[]'::json)
+from (select * from selected union all select * from resumed) r""",
     )
     return {"events": events}
 
