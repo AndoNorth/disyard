@@ -328,12 +328,13 @@ entries:
       - no_job_lost
       - no_job_doubled
     bound:
-      formula: oom_typing_s
+      formula: oom_attempt_s
       inputs:
-        oom_typing_s:
+        oom_attempt_s:
           kind: estimate
-          value: 10
-          source: time from the kill to the typed class; the first measured run replaces it
+          value: 45
+          source: from the attempt running to the first attempt ended, which includes the cold wasm warm-up after the
+            pod restart; measured 38.2 s in the exit-test run, a single run that the next measured run replaces
     promise: false
     preset: ci
     tier: T2
@@ -844,7 +845,7 @@ entries:
       - no_job_doubled
       - caps_hold
     bound:
-      formula: pod_restart_s + reconcile_s
+      formula: pod_restart_s + reconcile_s + resend_s
       inputs:
         pod_restart_s:
           kind: estimate
@@ -855,6 +856,12 @@ entries:
           kind: estimate
           value: 30
           source: reconciler and placement pass interval, an estimate; the first measured run replaces it
+        resend_s:
+          kind: estimate
+          value: 80
+          source: the client resends all 1,050 jobs until every row is published, measured 73.1 to 84.8 s in the
+            exit-test run across the manifest, links, answer and receipt windows, less the dispatch pod restart of under
+            8 s (crash_window_grant recovers in 7.5 s); a single run, so the next measured run replaces it
     promise: false
     preset: ci
     tier: T2
@@ -879,7 +886,7 @@ entries:
       - no_job_doubled
       - caps_hold
     bound:
-      formula: pod_restart_s + reconcile_s
+      formula: pod_restart_s + reconcile_s + resend_s
       inputs:
         pod_restart_s:
           kind: estimate
@@ -890,6 +897,12 @@ entries:
           kind: estimate
           value: 30
           source: reconciler and placement pass interval, an estimate; the first measured run replaces it
+        resend_s:
+          kind: estimate
+          value: 80
+          source: the client resends all 1,050 jobs until every row is published, measured 73.1 to 84.8 s in the
+            exit-test run across the manifest, links, answer and receipt windows, less the dispatch pod restart of under
+            8 s (crash_window_grant recovers in 7.5 s); a single run, so the next measured run replaces it
     promise: false
     preset: ci
     tier: T2
@@ -949,7 +962,7 @@ entries:
       - no_job_doubled
       - caps_hold
     bound:
-      formula: pod_restart_s + reconcile_s
+      formula: pod_restart_s + reconcile_s + resend_s
       inputs:
         pod_restart_s:
           kind: estimate
@@ -960,6 +973,12 @@ entries:
           kind: estimate
           value: 30
           source: reconciler and placement pass interval, an estimate; the first measured run replaces it
+        resend_s:
+          kind: estimate
+          value: 80
+          source: the client resends all 1,050 jobs until every row is published, measured 73.1 to 84.8 s in the
+            exit-test run across the manifest, links, answer and receipt windows, less the dispatch pod restart of under
+            8 s (crash_window_grant recovers in 7.5 s); a single run, so the next measured run replaces it
     promise: false
     preset: ci
     tier: T2
@@ -1019,7 +1038,7 @@ entries:
       - no_job_doubled
       - caps_hold
     bound:
-      formula: pod_restart_s + reconcile_s
+      formula: pod_restart_s + reconcile_s + resend_s
       inputs:
         pod_restart_s:
           kind: estimate
@@ -1030,6 +1049,12 @@ entries:
           kind: estimate
           value: 30
           source: reconciler and placement pass interval, an estimate; the first measured run replaces it
+        resend_s:
+          kind: estimate
+          value: 80
+          source: the client resends all 1,050 jobs until every row is published, measured 73.1 to 84.8 s in the
+            exit-test run across the manifest, links, answer and receipt windows, less the dispatch pod restart of under
+            8 s (crash_window_grant recovers in 7.5 s); a single run, so the next measured run replaces it
     promise: false
     preset: ci
     tier: T2
@@ -1089,7 +1114,7 @@ entries:
       - no_job_doubled
       - caps_hold
     bound:
-      formula: pod_restart_s + reconcile_s
+      formula: pod_restart_s + reconcile_s + broker_requeue_s
       inputs:
         pod_restart_s:
           kind: estimate
@@ -1100,6 +1125,16 @@ entries:
           kind: estimate
           value: 30
           source: reconciler and placement pass interval, an estimate; the first measured run replaces it
+        broker_requeue_s:
+          kind: estimate
+          value: 170
+          source: crash_window_start_ack recovered in 175.4 s in the exit-test run, less the 7.5 s pod restart.
+            Hypothesis,
+            not confirmed - the iptables rule that drops the admission pod's sends to the broker also drops the
+            connection
+            close of the killed pod, so the broker may keep the unacked message until it sees the connection dead; a
+            single
+            run, so the next measured run replaces it
     promise: false
     preset: ci
     tier: T2
@@ -1495,12 +1530,13 @@ entries:
       - no_job_lost
       - no_job_doubled
     bound:
-      formula: oom_typing_s
+      formula: oom_attempt_s
       inputs:
-        oom_typing_s:
+        oom_attempt_s:
           kind: estimate
-          value: 10
-          source: time from the kill to the typed class; the first measured run replaces it
+          value: 20
+          source: from the compile start to the typed compile_oom failure; measured 15.7 s in the exit-test run, a
+            single run that the next measured run replaces
     promise: false
     preset: ci
     tier: T2
