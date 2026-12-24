@@ -149,7 +149,18 @@ def test_requests_taken_while_temporal_is_down_are_applied_after_it_returns(make
     assert "2 requests were recorded and not delivered" not in run.observed
     assert "3 requests were recorded and not delivered, 3 live jobs" in run.observed
     assert run.observed[-1] == "live-job cap 5, largest live jobs sampled 3"
+    assert "the scenario held Temporal down for 0 s" in run.observed
     assert verdict.recovered_s is not None
+
+
+def test_the_record_times_each_step_of_the_recovery_from_the_outage_start(make_run):
+    """Issue #1211: the slow step of control_in_outage cannot be named without per-step times."""
+    _, run, _ = go(make_run)
+    steps = [line for line in run.observed if "after Temporal went down" in line]
+    assert [line.split(" ")[0] for line in steps] == ["Temporal", "requests", "job", "tasks"]
+    assert any(line.startswith("requests delivered: ") and "of 3" in line for line in steps)
+    assert any(line.startswith("job status changes: ") and "of 3" in line for line in steps)
+    assert any(line.startswith("tasks stopped: ") and "of 1" in line for line in steps)
 
 
 def test_the_record_it_writes_holds_the_bound_and_the_invariants_of_the_catalogue_entry(make_run):
