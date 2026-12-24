@@ -18,6 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import get_args
 
 from dsy_artifactreaper import schedule
 from dsy_artifactreaper.schedule import RunPass
@@ -32,7 +33,14 @@ from temporalio.worker import Worker
 
 from ..activities.plan import limits
 from ..contract import naming
-from ..job import JOBS_TOTAL_HELP, JobWorkflow
+from ..failures import Fallback
+from ..job import (
+    FALLBACKS_HELP,
+    HALF_LIMIT_HELP,
+    JOBS_TOTAL_HELP,
+    RESCHEDULES_HELP,
+    JobWorkflow,
+)
 from ..modules import Context, load
 from ..placement import Placer, ServicePlacer, StaticPlacer
 from ..worker import THREADS, control_worker, workflow_worker
@@ -158,10 +166,11 @@ def prometheus(address: str) -> Runtime:
 
 
 def start_job_counters(meter: MetricMeter, namespace: str) -> None:
-    """Creates the job-end counter at 0 for each job class and terminal status, since a counter
-    with no increment is not exported and `increase` over the series of the first job to end is
-    empty. The workflow's meter adds the namespace, task queue and workflow type to every series,
-    so the zero series carry them too and are the series the first job then increments."""
+    """Creates the job-end counter at 0 for each job class and terminal status, and the reschedule,
+    checkpoint fallback and pause half-limit counters at 0, since a counter with no increment is
+    not exported and `increase` over a series born at 1 reads 0, so its alert cannot fire on the
+    first event. The workflow's meter adds the namespace, task queue and workflow type to every
+    series, so the zero series carry them too and are the series the first job then increments."""
     meter = meter.with_additional_attributes(
         {
             "namespace": namespace,
@@ -174,6 +183,11 @@ def start_job_counters(meter: MetricMeter, namespace: str) -> None:
     for job_class in sorted(classes):
         for outcome in sorted(status_vocabulary().terminal):
             counter.add(0, {"job_class": job_class, "outcome": outcome})
+    meter.create_counter("dsy_workflow_reschedules_total", RESCHEDULES_HELP).add(0)
+    meter.create_counter("dsy_workflow_pause_half_limit_total", HALF_LIMIT_HELP).add(0)
+    fallbacks = meter.create_counter("dsy_workflow_checkpoint_fallbacks_total", FALLBACKS_HELP)
+    for target in get_args(Fallback):
+        fallbacks.add(0, {"to": target})
 
 
 async def serve(
