@@ -437,8 +437,9 @@ entries:
         node_grace_s:
           kind: estimate
           value: 340
-          source: node-monitor grace of 40 s plus the 300 s not-ready toleration the kubelet default gives every pod
-            before its eviction, in no contract key; the first soak run replaces it
+          source: node-monitor grace of 40 s plus the 300 s not-ready and unreachable tolerations that the API server's
+            DefaultTolerationSeconds admission plugin adds to every pod before its eviction, in no contract key; the
+            first soak run replaces it
         pod_restart_s:
           kind: estimate
           value: 45

@@ -142,7 +142,7 @@ The tables below are every record that ran over its bound or could not reach its
 | Id | Preset | Recovery against the bound | Revisit |
 | --- | --- | --- | --- |
 | `control_in_outage` | ci | 242 s against 175 s (260 s in all) | [#1211](https://github.com/AndoNorth/disyard/issues/1211) |
-| `node_loss` | soak | 364.5 s against 155 s as first estimated; the bound now includes the kubelet's 300 s eviction toleration and reads 455 s, which it holds | [#1212](https://github.com/AndoNorth/disyard/issues/1212) |
+| `node_loss` | soak | 364.5 s against 155 s as first estimated; the bound now includes the 300 s eviction toleration the API server adds to every pod and reads 455 s, which it holds | [#1212](https://github.com/AndoNorth/disyard/issues/1212) |
 | `crash_window_manifest` | ci | 75.6 s against 75 s | [#1213](https://github.com/AndoNorth/disyard/issues/1213) |
 | `crash_window_links` | ci | 84.8 s against 75 s | [#1213](https://github.com/AndoNorth/disyard/issues/1213) |
 | `crash_window_start_ack` | ci | 175 s against 75 s | [#1213](https://github.com/AndoNorth/disyard/issues/1213) |
