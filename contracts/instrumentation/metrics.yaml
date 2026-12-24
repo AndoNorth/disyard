@@ -330,6 +330,14 @@ metrics:
     conditional: true
     buckets: [0.1, 0.5, 1, 2, 5, 15, 30, 60]
     labels: {}
+  dsy_worker_checkpoint_age_seconds:
+    type: gauge
+    unit: seconds
+    help: >-
+      Seconds since the running simulate task last uploaded a checkpoint, or since it started when it
+      has uploaded none; 0 with no checkpointing task running.
+    conditional: true
+    labels: {}
   dsy_worker_checkpoint_upload_failures_total:
     type: counter
     help: Checkpoint uploads that failed.
