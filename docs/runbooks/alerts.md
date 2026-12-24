@@ -315,11 +315,13 @@ The rule names its own threshold, and this page never restates it beyond what an
 
 ### DsyCheckpointStale
 
-- Means: the oldest newest checkpoint among open jobs is over 30 minutes old, three times the default checkpoint interval, for 10 minutes.
+- Means: a running simulate task with checkpointing has stored no checkpoint for over 30 minutes, three times the default checkpoint interval, for 10 minutes, so a crash now would lose that work.
+  The simulate worker that runs the task reports the age, counted from the task's start until its first checkpoint, and reports 0 when it runs no such task.
   A job that sets a longer `checkpoint_interval_s` can trip it without a fault.
-- Confirm: `max(dsy_state_checkpoint_age_seconds)`, and the `checkpoint` panels of the `characterization` dashboard.
-- Check first: whether [DsyCheckpointUploadFailing](#dsycheckpointuploadfailing) fires too, and the interval of the oldest job in its job document.
-- Resolve: fix the upload cause when uploads fail, otherwise the task is not writing checkpoints, so read the `simulate-worker` log of its attempt.
+- Confirm: `max(dsy_worker_checkpoint_age_seconds)`, and `dsy_worker_checkpoint_age_seconds` by `pod` for the worker that runs the task.
+- Check first: whether [DsyCheckpointUploadFailing](#dsycheckpointuploadfailing) fires too, the `checkpoint` panels of the `characterization` dashboard, and the interval of the task's job in its job document.
+  The task is the pending activity, among the running workflows in the Temporal UI, whose worker identity ends in that pod's name.
+- Resolve: fix the upload cause when uploads fail, otherwise the guest is not printing checkpoints, so read the `simulate-worker` log of its attempt.
 
 ### DsyCheckpointUploadFailing
 

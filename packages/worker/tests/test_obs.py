@@ -7,6 +7,7 @@ import io
 import json
 import logging
 import re
+import time
 import urllib.request
 from datetime import timedelta
 from pathlib import Path
@@ -35,6 +36,7 @@ CATALOGUE = yaml.safe_load((ROOT / "contracts/instrumentation/metrics.yaml").rea
 POOLS = ("compile", "simulate", "aggregate")
 CASES = [(pool, exit_class) for pool in POOLS for exit_class in classes_of(pool)]
 SAMPLE = re.compile(r"^(?P<name>\w+)(?:\{(?P<labels>[^}]*)\})? (?P<value>\S+)$")
+AGE = "dsy_worker_checkpoint_age_seconds", frozenset()
 
 
 def free_address() -> str:
@@ -98,6 +100,15 @@ def task_of(pool: str) -> TaskInput:
     return TaskInput.model_validate_json((VECTORS / f"{pool}.json").read_text())
 
 
+def beating_every(seconds: float) -> ActivityEnvironment:
+    """An activity environment whose heartbeat timeout makes the activity beat every `seconds`."""
+    environment = ActivityEnvironment()
+    environment.info = dataclasses.replace(
+        environment.info, heartbeat_timeout=timedelta(seconds=3 * seconds)
+    )
+    return environment
+
+
 def script(monkeypatch, pool: str, outcome) -> None:
     """Sets the task path of `pool` to one that ends as `outcome`: an error it raises, or a result
     it returns."""
@@ -148,6 +159,37 @@ def test_every_series_of_a_pool_is_served_before_its_first_task(served, pool):
         assert samples["dsy_worker_tasks_total", pool_labels(pool, exit_class)] == 0
     assert samples["dsy_worker_aggregate_inputs_total", frozenset()] == 0
     assert samples["dsy_worker_aggregate_rows_total", frozenset()] == 0
+    assert samples[AGE] == 0
+
+
+@pytest.mark.parametrize(
+    ("vector", "checkpoints"), [("simulate-checkpointed", True), ("simulate", False)]
+)
+def test_a_task_that_checkpoints_ages_from_its_start_until_it_ends(
+    monkeypatch, served, vector, checkpoints
+):
+    """The age a running task reports before its first checkpoint, which DsyCheckpointStale reads,
+    counts from the start of the task, and a task without a checkpoint interval reports none."""
+    address = served("simulate")
+    wait_s = 1.0
+    during = []
+
+    async def waits(task, context):
+        await asyncio.sleep(wait_s)
+        during.append((time.monotonic(), scrape(address)[AGE]))
+        return object()
+
+    import dsy_worker.pools.simulate
+
+    monkeypatch.setattr(dsy_worker.pools.simulate, "run", waits)
+    began = time.monotonic()
+    run(task_of(vector), beating_every(0.1))
+    [(read_at, age)] = during
+    if checkpoints:
+        assert wait_s / 2 <= age <= read_at - began
+    else:
+        assert age == 0
+    assert scrape(address)[AGE] == 0
 
 
 def test_an_aggregate_counts_the_result_files_it_read_and_their_rows(tmp_path):
@@ -232,11 +274,7 @@ def test_heartbeats_are_recorded_and_never_logged(monkeypatch, served, lines):
     import dsy_worker.pools.simulate
 
     monkeypatch.setattr(dsy_worker.pools.simulate, "run", slow)
-    environment = ActivityEnvironment()
-    environment.info = dataclasses.replace(
-        environment.info, heartbeat_timeout=timedelta(seconds=0.9)
-    )
-    run(task_of("simulate"), environment)
+    run(task_of("simulate"), beating_every(0.3))
     lag = scrape(address)[
         "dsy_worker_heartbeat_lag_seconds_count", frozenset({("pool", "simulate")})
     ]

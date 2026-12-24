@@ -119,6 +119,7 @@ class Uploader:
         if self.metrics is not None:
             self.metrics.checkpoint_uploaded(time.monotonic() - began)
         context.checkpoint = reference
+        context.checkpointed_at = time.monotonic()
         if context.beat_now is not None:
             context.beat_now()
         return None
