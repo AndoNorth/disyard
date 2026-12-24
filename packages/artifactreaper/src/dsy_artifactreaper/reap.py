@@ -100,13 +100,15 @@ def remove_prefix(
 ) -> int:
     """Deletes every object under the prefix, a batch at a time, and returns how many.
 
-    A heartbeat follows each batch. The listing starts over after a delete and ends on an empty
-    page, so a clean return means the prefix is empty. A dry run only counts.
+    A heartbeat follows each listing and each delete, so one slow call never spans a beat. The
+    listing starts over after a delete and ends on an empty page, so a clean return means the
+    prefix is empty. A dry run only counts.
     """
     count, token, previous = 0, None, None
     while True:
         extra = {"ContinuationToken": token} if token else {}
         page = s3.list_objects_v2(Bucket=bucket, Prefix=prefix, MaxKeys=OBJECT_BATCH, **extra)
+        heartbeat()
         keys = [item["Key"] for item in page.get("Contents", [])]
         if keys and not dry_run:
             if keys == previous:
@@ -116,10 +118,9 @@ def remove_prefix(
             )
             if reply.get("Errors"):
                 raise ReapFailed(f"{bucket}: {reply['Errors'][0]}")
+            heartbeat()
         previous = keys
         count += len(keys)
-        if keys:
-            heartbeat()
         if dry_run:
             token = page.get("NextContinuationToken")
             if not token:
@@ -171,6 +172,7 @@ def reap_terminal(
                 with conn.transaction():
                     for prefix in prefixes:
                         mark_deleted_under(conn, rule.bucket, prefix, now)
+                        heartbeat()
             for prefix in prefixes:
                 report.deleted_objects += remove_prefix(s3, rule.bucket, prefix, heartbeat, dry_run)
             if not dry_run:
@@ -181,6 +183,7 @@ def reap_terminal(
                     {"job": job, "now": now},
                 )
             setattr(report, rule.counter, getattr(report, rule.counter) + 1)
+            heartbeat()
             after = (terminal_at.isoformat(), job)
         if len(due) < JOB_PAGE:
             return
@@ -219,6 +222,7 @@ def prune_running(
     ).fetchall()
     for job, task in tasks:
         live = checkpoints_of(conn, job, task)
+        heartbeat()
         doomed = prune_plan(live, keep)
         report.kept_live += len(live) - len(doomed)
         for row in doomed:
@@ -227,6 +231,7 @@ def prune_running(
             if not dry_run:
                 with conn.transaction():
                     mark_deleted_under(conn, row.bucket, folder, now)
+                heartbeat()
             report.pruned_checkpoints += 1
 
 
@@ -269,8 +274,9 @@ def reap_once(
     """Runs the passes once under the reaper's database login and store credentials.
 
     `conn` is an autocommit connection of the `dsy_reaper` role and `client` is a boto3 client of
-    the `reaper` store role. `heartbeat` is called after each batch of objects. A dry run lists but
-    changes no row and no object. `hooks` names callables for the points of `content.HOOK_POINTS`.
+    the `reaper` store role. `heartbeat` is called after every call to the store and every unit
+    of work. A dry run lists but changes no row and no object. `hooks` names callables for the
+    points of `content.HOOK_POINTS`.
     """
     if not conn.autocommit:
         raise ValueError("the reaper needs an autocommit connection")

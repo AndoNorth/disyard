@@ -1,6 +1,7 @@
 """The Temporal Schedule that runs a reaper pass, and the worker that serves it.
 
-The Schedule starts one workflow whose single activity runs a pass and heartbeats once per batch.
+The Schedule starts one workflow whose single activity runs a pass and heartbeats after
+every call to the store and every unit of work.
 Overlapping starts are skipped, so a slow pass is never doubled, and the pass itself also holds
 a database lock for the case of a second worker.
 The names are pinned in contracts/temporal/naming.yaml.
@@ -44,6 +45,9 @@ CATCHUP_WINDOW = timedelta(hours=1)
 # One pass is bounded by its batches, and a missing heartbeat means the worker is gone.
 PASS_TIMEOUT = timedelta(hours=1)
 HEARTBEAT_TIMEOUT = timedelta(minutes=2)
+# Below the heartbeat timeout, so a stuck statement fails the pass with its own error instead of
+# a missing heartbeat.
+STATEMENT_TIMEOUT = "90s"
 RETRY = RetryPolicy(
     initial_interval=timedelta(seconds=1),
     backoff_coefficient=2.0,
@@ -58,7 +62,8 @@ ENV_DSN = "DSY_REAPER_DSN"
 ENV_ENDPOINT = "DSY_REAPER_ENDPOINT"
 ENV_CREDENTIALS = "DSY_REAPER_CREDENTIALS"
 
-# A pass receives the heartbeat to call after each batch and returns the counters of its report.
+# A pass receives the heartbeat to call after each unit of work and returns the counters of its
+# report.
 RunPass = Callable[[Callable[[], None]], dict[str, Any]]
 
 
@@ -96,7 +101,7 @@ def default_pass() -> RunPass:
 
         from .reap import ROLE, load_windows, reap_once
 
-        with pg.connect(dsn, autocommit=True) as conn:
+        with pg.connect(dsn, autocommit=True, statement_timeout=STATEMENT_TIMEOUT) as conn:
             report = reap_once(
                 conn,
                 s3_client(endpoint, load_credentials(credentials)[ROLE]),
