@@ -130,7 +130,7 @@ metrics:
     type: histogram
     unit: seconds
     help: Time from acceptance to admission, by priority class.
-    buckets: [0.1, 1, 5, 15, 60, 300, 900, 3600, 14400, 86400]
+    buckets: [0.1, 1, 5, 15, 60, 300, 900, 3600, 14400, 28800, 43200, 86400, 172800]
     labels:
       priority_class:
         values: [standard]

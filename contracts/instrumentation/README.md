@@ -1,7 +1,7 @@
 # Instrumentation contract
 
 Owner epic: #13 (observability), which took the contract over from #4 (job event envelope and state propagation).
-Version: 10
+Version: 11
 Consumers: every component that emits a metric, a log line or a span, #14, #15, #16, #17 and the checkpoint epic (#18).
 
 This contract pins the rules for metrics, labels, log fields and traces, and the platform catalogue in `metrics.yaml`.
@@ -68,6 +68,7 @@ The stored event key keeps the name `event_id`, which is the pair `<source>#<id>
 `metrics.yaml` holds every `dsy_` name under `metrics`, with its type, unit, help, labels and, for a histogram, its buckets.
 The buckets are pinned here, and an emitter passes them to its runtime as they are; a change to them is a contract-change PR.
 The top finite bucket of `dsy_workflow_job_seconds` is 604,800 s, the 7-day maximum of a job, so a full-length job does not land in `+Inf`.
+The buckets of `dsy_admission_wait_seconds` run from 0.1 s to 172,800 s (48 h), with 28,800 s and 43,200 s between 14,400 s and 86,400 s, so a wait of many hours is placed within a factor of two and not lost in one wide bucket.
 
 | Emitter | Names |
 | --- | --- |
