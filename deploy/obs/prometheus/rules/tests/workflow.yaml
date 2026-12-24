@@ -20,6 +20,17 @@ tests:
       - eval_time: 30m
         alertname: DsyScheduleToStartBreached
         exp_alerts: []
+  # A series first seen at 1 has no earlier sample, so `increase` reads 0: the worker must export
+  # the counter at 0 at start, as the case above seeds it.
+  - interval: 1m
+    name: schedule to start cannot fire on a series born at 1
+    input_series:
+      - series: 'dsy_workflow_reschedules_total'
+        values: '_ _ 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: DsyScheduleToStartBreached
+        exp_alerts: []
   - interval: 1m
     name: schedule to start stays silent for a flat counter
     input_series:

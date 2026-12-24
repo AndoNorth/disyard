@@ -251,20 +251,20 @@ entries:
       action: submit
     trigger:
       observe: status_api
-      state: the job is admitted
+      state: the submit is answered
     expected:
-      - a typed non-retryable verdict at placement
-      - no attempt is started
+      - the dispatch API refuses the task at submit with INVALID_TEMPLATE
+      - no job is created and no attempt is started
     invariants:
       - no_job_lost
       - no_job_doubled
     bound:
-      formula: placement_s
+      formula: submit_s
       inputs:
-        placement_s:
+        submit_s:
           kind: estimate
           value: 10
-          source: time for the placement call to answer; the first measured run replaces it
+          source: time for the submit call to answer; the first measured run replaces it
     promise: false
     preset: ci
     tier: T2

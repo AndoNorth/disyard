@@ -41,6 +41,9 @@ TIME_FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"
 # The help of the job-end counter, which the service also creates to start every series at zero, so
 # both ends register one instrument.
 JOBS_TOTAL_HELP = "Jobs ended, by job class and terminal status."
+RESCHEDULES_HELP = "Schedule-to-start timeouts followed by a new place."
+FALLBACKS_HELP = "Resumes that fell back from the newest checkpoint, by what they fell back to."
+HALF_LIMIT_HELP = "Paused jobs that reached half of the time the checkpoints are kept."
 # The control requests that end a job, each overriding the ones before it.
 ENDING = ("cancel", "terminate")
 RANK: dict[Stop | None, int] = {None: 0, "pause": 1, "cancel": 2, "terminate": 3}
@@ -150,9 +153,7 @@ class JobWorkflow:
         self.retries = meter.create_counter(
             "dsy_workflow_retries_total", "Attempts run again after a failure, by budget charged."
         )
-        self.reschedules = meter.create_counter(
-            "dsy_workflow_reschedules_total", "Schedule-to-start timeouts followed by a new place."
-        )
+        self.reschedules = meter.create_counter("dsy_workflow_reschedules_total", RESCHEDULES_HELP)
         self.job_seconds = meter.create_histogram_float(
             "dsy_workflow_job_seconds",
             "Duration of a job from its start to its terminal status, by job class and terminal"
@@ -160,13 +161,11 @@ class JobWorkflow:
             "s",
         )
         self.fallbacks = meter.create_counter(
-            "dsy_workflow_checkpoint_fallbacks_total",
-            "Resumes that fell back from the newest checkpoint, by what they fell back to.",
+            "dsy_workflow_checkpoint_fallbacks_total", FALLBACKS_HELP
         )
         self.jobs = meter.create_counter("dsy_workflow_jobs_total", JOBS_TOTAL_HELP)
         self.half_limit = meter.create_counter(
-            "dsy_workflow_pause_half_limit_total",
-            "Paused jobs that reached half of the time the checkpoints are kept.",
+            "dsy_workflow_pause_half_limit_total", HALF_LIMIT_HELP
         )
 
     @workflow.run

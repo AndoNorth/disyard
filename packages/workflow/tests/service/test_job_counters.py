@@ -1,4 +1,5 @@
-"""The job-end counter is served for every job class and terminal status before any job ends."""
+"""The counters whose alerts read `increase` are served at 0 before their first event, since a
+series born at 1 makes `increase` read 0 and the alert cannot fire."""
 
 import re
 import urllib.request
@@ -34,3 +35,28 @@ def test_every_job_end_series_is_served_at_zero_before_any_job_ends():
         assert 'namespace="dsy"' in labels
         assert 'workflow_type="JobWorkflow"' in labels
         assert 'task_queue="' in labels
+
+
+def test_alert_counters_are_served_at_zero_with_the_labels_the_workflow_adds():
+    port = free_port()
+    runtime = metrics.runtime(f"127.0.0.1:{port}", BUCKETS)
+
+    start_job_counters(runtime.metric_meter, "dsy")
+
+    with urllib.request.urlopen(f"http://127.0.0.1:{port}/metrics", timeout=5) as response:
+        text = response.read().decode()
+    for name in (
+        "dsy_workflow_reschedules_total",
+        "dsy_workflow_pause_half_limit_total",
+    ):
+        (labels,) = re.findall(rf"^{name}{{([^}}]*)}} 0$", text, re.MULTILINE)
+        assert 'namespace="dsy"' in labels
+        assert 'workflow_type="JobWorkflow"' in labels
+        assert 'task_queue="' in labels
+    fallbacks = re.findall(
+        r"^dsy_workflow_checkpoint_fallbacks_total{([^}]*)} 0$", text, re.MULTILINE
+    )
+    assert sorted(re.search(r'to="([^"]*)"', labels).group(1) for labels in fallbacks) == [
+        "previous",
+        "start",
+    ]

@@ -102,8 +102,8 @@ def restarts(surfaces: Surfaces, pod: str) -> int:
 
 def memory_unschedulable() -> None:
     """Submits a job whose simulate task asks for more memory than the largest pool slot, and reads
-    the verdict at placement and that no attempt started. The API refuses such a task at submit on
-    a profile with no ceilings, which is recorded not_reachable with the refusal."""
+    the verdict at placement and that no attempt started. The API refuses such a task at submit with
+    INVALID_TEMPLATE, which is the pass; a job it admits is read for the typed verdict instead."""
     began = time.monotonic()
     entry = entry_of("memory_unschedulable")
     value_s, _ = bound_s(entry)
@@ -117,9 +117,12 @@ def memory_unschedulable() -> None:
                 {"workload": "fault", "args": {"mode": "slow_start", "seconds": 1}}, asked
             )
         except Failed as refusal:
-            out.reachable = False
+            out.expect(
+                "INVALID_TEMPLATE" in str(refusal),
+                "the API refuses the task at submit with INVALID_TEMPLATE",
+                f"the submit was refused: {refusal}",
+            )
             out.held = {name: True for name in entry.invariants}
-            out.see(f"the API refused the job at submit, so placement never saw it: {refusal}")
             finish(entry, out, began)
             return
         out.see(f"job {job.job_id} admitted")
