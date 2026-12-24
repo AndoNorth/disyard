@@ -87,6 +87,7 @@ def control_in_outage(
             run.observe(str(error))
             return Verdict("not_reachable", dict.fromkeys(OUTAGE_INVARIANTS, True), None)
         went_down = time.monotonic()
+        went_down_wall = time.time()
         answers = request("cancel", cancels) + (request("pause", pauses) if pauses else [])
         outcomes = Counter(a.get("outcome") for a in answers)
         recorded = undelivered(ids)
@@ -97,12 +98,38 @@ def control_in_outage(
         )
         time.sleep(max(outage_s - (time.monotonic() - went_down), 0.0))
         bring_back()
+        marks: list[tuple[str, float]] = []
+
+        def since_down() -> float:
+            return time.monotonic() - went_down
+
+        def serving() -> bool:
+            if ready():
+                marks.append(("Temporal and both API ports ready", since_down()))
+                return True
+            return False
+
+        deliveries: list[float] = []
+
+        def delivered() -> bool:
+            left = undelivered(ids)
+            deliveries.extend([since_down()] * max(recorded - len(deliveries) - left, 0))
+            return left == 0
+
+        changed: list[float] = []
+
+        def changed_to(job: str, action: str) -> str | None:
+            state = _reached(status, job, ENDS[action])
+            if state is not None:
+                changed.append(since_down())
+            return state
+
         try:
-            poll(ready, restore_s, "Temporal and both API ports ready")
-            poll(lambda: undelivered(ids) == 0, bound_s * 4, "every request delivered")
+            poll(serving, restore_s, "Temporal and both API ports ready")
+            poll(delivered, bound_s * 4, "every request delivered")
             final = {
                 job: poll(
-                    lambda j=job, a=action: _reached(status, j, ENDS[a]),
+                    lambda j=job, a=action: changed_to(j, a),
                     ended_s,
                     f"job {job} {ENDS[action]}",
                 )
@@ -116,6 +143,17 @@ def control_in_outage(
                 "fail", dict.fromkeys(OUTAGE_INVARIANTS, True) | {"no_job_lost": False}, None
             )
         recovered = time.time()
+    # Every time is in seconds from the instant Temporal was seen unreachable, which is where the
+    # recovery starts, so the scenario's own outage is the first part of it.
+    run.observe(f"the scenario held Temporal down for {outage_s:g} s")
+    for label, at in marks:
+        run.observe(f"{label} {at:.1f} s after Temporal went down")
+    run.observe(f"requests delivered: {_span(deliveries)} s after Temporal went down")
+    run.observe(f"job status changes: {_span(changed)} s after Temporal went down")
+    run.observe(
+        f"tasks stopped: {_span([at - went_down_wall for at in stops.values()])} s after "
+        "Temporal went down"
+    )
     count_after = accepted()
     found = workflows(ids)
     run.observe(f"final status: {sorted(Counter(final.values()).items())}")
@@ -151,6 +189,13 @@ def _reached(status: Callable[[str], str], job: str, wanted: str) -> str | None:
         # A restored cluster resets a connection now and then: the read is taken again.
         return None
     return state if state == wanted else None
+
+
+def _span(times: Sequence[float]) -> str:
+    """The first and the last of the times, which the steps of a recovery are compared by."""
+    if not times:
+        return "none"
+    return f"{min(times):.1f} first, {max(times):.1f} last of {len(times)}"
 
 
 def _all(found: dict[str, float], wanted: list[str]) -> dict[str, float] | None:
