@@ -1,12 +1,12 @@
 """The passes of one reaper run against a real store and database."""
 
 import threading
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from dsy_artifactclient.checkpoint import verify_checkpoint
 from dsy_artifactindex import CacheEntry, index_reference, lookup_cache_entry, record_cache_entry
-from dsy_artifactreaper.reap import load_windows
+from dsy_artifactreaper.reap import load_windows, reap_once
 from dsy_events.models import ContentReference
 
 pytestmark = [pytest.mark.integration, pytest.mark.pair]
@@ -185,6 +185,60 @@ def test_heartbeat_is_sent_per_batch_of_objects(world, reap, ago):
     assert report.deleted_objects == 5000
     assert len(beats) >= 10
     assert world.keys("dsy-results") == []
+
+
+class Slow:
+    """A store whose every call is a slow one, writing each call and each heartbeat to one log."""
+
+    def __init__(self, s3, log):
+        self._s3 = s3
+        self.log = log
+
+    def __getattr__(self, name):
+        call = getattr(self._s3, name)
+
+        def logged(**kwargs):
+            self.log.append("call")
+            return call(**kwargs)
+
+        return logged
+
+
+def calls_without_a_beat(log):
+    """How many store calls followed another store call with no heartbeat between them."""
+    return sum(1 for a, b in zip(log, log[1:], strict=False) if a == b == "call")
+
+
+def test_heartbeat_follows_every_store_call_and_every_due_job(world, reaper, store, ago, now):
+    # #1233: a slow store passed the 2 min heartbeat timeout between two beats.
+    jobs = [world.job("succeeded", ago(9 + n)) for n in range(3)]
+    for job in jobs:
+        world.bulk(job, 3)
+    log = []
+    store = Slow(store, log)
+
+    report = reap_once(reaper, store, now, WINDOWS, heartbeat=lambda: log.append("beat"))
+
+    assert report.results_jobs == 3
+    assert log.count("call") >= 3 * 3
+    assert calls_without_a_beat(log) == 0
+    assert log.count("beat") >= log.count("call") + 3
+    assert world.keys("dsy-results") == []
+
+
+def test_heartbeat_follows_each_deleted_orphan(world, reaper, store):
+    world.clear_content()
+    for n in range(4):
+        world.admin.put_object(Bucket="dsy-sources", Key=f"orphan-{world.label}-{n}", Body=b"x")
+    log = []
+    store = Slow(store, log)
+
+    later = datetime.now(UTC) + timedelta(days=WINDOWS.content.orphan_grace_days + 1)
+
+    report = reap_once(reaper, store, later, WINDOWS, heartbeat=lambda: log.append("beat"))
+
+    assert report.orphans >= 4
+    assert calls_without_a_beat(log) == 0
 
 
 def test_two_overlapping_runs_do_not_double_work(world, reap, ago, login):

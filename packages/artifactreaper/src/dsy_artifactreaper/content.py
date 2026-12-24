@@ -20,7 +20,7 @@ from dsy_artifactclient.keys import split_uri
 from dsy_artifactclient.models import Retention
 from dsy_artifactindex import Deleted, Purged, purge, tombstone, unreferenced_content
 
-# Objects per listing and per heartbeat. An estimate.
+# Objects per listing. An estimate.
 OBJECT_BATCH = 500
 # Listing pages one run reads from a bucket before it leaves the rest to the next run.
 SWEEP_PAGES = 20
@@ -83,7 +83,7 @@ def collect_content(
     interval = timedelta(hours=rules.tombstone_interval_hours)
     # ponytail: the candidates are held in memory, a page of rows each if the store grows past it
     candidates = unreferenced_content(conn, now, grace)
-    tombstoned = purged = handled = 0
+    tombstoned = purged = 0
     for row in candidates:
         if row.deleted_at is None:
             if dry_run:
@@ -98,11 +98,7 @@ def collect_content(
             else:
                 fire(hooks, BEFORE_PURGE, row.uri)
                 purged += purge_object(conn, s3, row.uri, now, interval, grace, hooks)
-        else:
-            continue
-        handled += 1
-        if handled % OBJECT_BATCH == 0:
-            heartbeat()
+        heartbeat()
     return tombstoned, purged
 
 
@@ -172,7 +168,8 @@ def sweep_orphans(
             page = s3.list_objects_v2(Bucket=bucket, MaxKeys=OBJECT_BATCH, **extra)
             listed = page.get("Contents", [])
             old = [item["Key"] for item in listed if item["LastModified"] <= oldest]
-            deleted += sweep_page(conn, s3, bucket, old, now, windows, dry_run, hooks)
+            heartbeat()
+            deleted += sweep_page(conn, s3, bucket, old, now, windows, heartbeat, dry_run, hooks)
             heartbeat()
             more = page.get("IsTruncated", False) and bool(listed)
             position = listed[-1]["Key"] if more else ""
@@ -190,6 +187,7 @@ def sweep_page(
     keys: list[str],
     now: datetime,
     windows: Retention,
+    heartbeat: Callable[[], None],
     dry_run: bool,
     hooks: Hooks,
 ) -> int:
@@ -211,6 +209,7 @@ def sweep_page(
             if not dry_run:
                 fire(hooks, SWEEP_BEFORE_DELETE, uri)
                 delete_object(s3, uri)
+                heartbeat()
             deleted += 1
             continue
         deleted_at, purged_at = rows[uri]
@@ -225,6 +224,7 @@ def sweep_page(
             continue
         fire(hooks, SWEEP_BEFORE_LOCK, uri)
         deleted += sweep_row(conn, s3, uri, now, interval, grace, hooks)
+        heartbeat()
     return deleted
 
 
