@@ -1,29 +1,29 @@
 {
   "evidence": {
+    "heartbeat_s": 10,
     "interval_s": 600,
     "jobs": [
       {
-        "checkpoint_at_s": [
-          600,
-          1200,
-          3200
-        ],
         "digest": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
         "disrupted_at_s": 3500,
         "expected_digest": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
         "job_id": "long-1",
+        "resumed_from": {
+          "requested_at_s": 3575,
+          "stored_at_s": 3200
+        },
         "started_at_s": 0,
         "status": "succeeded"
       },
       {
-        "checkpoint_at_s": [
-          6000,
-          6600
-        ],
         "digest": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
         "disrupted_at_s": 7140,
         "expected_digest": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
         "job_id": "long-2",
+        "resumed_from": {
+          "requested_at_s": 7215,
+          "stored_at_s": 6600
+        },
         "started_at_s": 0,
         "status": "succeeded"
       }

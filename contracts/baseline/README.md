@@ -1,7 +1,7 @@
 # Baseline contract
 
 Owner epic: #16 (system characterization and soak tests).
-Version: 5, in [VERSION](VERSION).
+Version: 6, in [VERSION](VERSION).
 The [Consumers](#consumers) section names who reads each part.
 
 A baseline here is a measured report of the platform on one preset and one host class: the numbers, the settings they were measured under, and whether the platform stayed correct while they were taken.
@@ -87,12 +87,14 @@ The criteria code reads each bound from this table and does not repeat it.
 | C10 | expected alerts missing, unexpected pages, and a missing `DsyWatchdog` | max | 0 | count | the alert history |
 | C11 | scrape availability, read with the store volumes, none over 90 percent | min | 0.99 | ratio | Prometheus `up` and the volume gauges |
 | C12 | throughput of the last 24 h over the early steady rate | min | 0.9 | ratio | the ledger and `dsy_` throughput series |
-| C13 | checkpoint loss over the checkpoint interval, worst disrupted long job, which also finishes with the right digest | max | 1.0 | ratio | the checkpoint events and the status of each job |
+| C13 | progress lost to a crash over the checkpoint interval plus one heartbeat period, worst disrupted long job, which also finishes with the right digest | max | 1.0 | ratio | the checkpoint the next attempt resumed from, the time the store took it, and the status of each job |
 | C14 | resume delay of the deliberate pause over its bound, with the slot released and the caps held | max | 1.0 | ratio | the live gauge, the ledger and the status |
 | C15 | builds of one compile key over the compile slots, with no cached wasm failing its hash check | max | 1.0 | ratio | the compile claims, the header's slot count and the hash checks |
 
 C5 judges memory pressure by working-set growth and OOM kills only.
 The `memory.events` `max` counter is sampled and kept in the run's evidence, but it does not fail C5: it rises each time a cgroup reaches its limit and reclaims, which a database or an object store does continuously once its page cache fills the limit.
+C13 reads the checkpoint that the first attempt after a crash resumed from, because the platform hands the newest checkpoint in the heartbeat to the next attempt, while the index row and `task.checkpoint.committed` are written only at segment and attempt ends.
+The loss is the time from the store taking that checkpoint to the crash, so a checkpoint stored after the last delivered heartbeat counts as lost, which is why the bound is one interval plus one heartbeat period (10 s, `HEARTBEAT_EVERY_S` of the worker).
 C8 judges the end of the run only. The max-load window holds its depth above the global cap on purpose, so its backlog is long by design (about 1,800 s of backlog age and an hour of admission wait in the rehearsals); the window's readings stay in the C8 slice of the run's evidence (`max_load_window`) as information. The window is judged by C7, which reads the caps, and the backlog it leaves must be gone by the end of the run, where C8 reads it; C9 reads only the disruptions of the timetable, and the window holds none.
 The working set counts anonymous memory and leaves out the inactive page cache, so a leak still shows in the ratio, and a component starved of memory shows in the throughput of C12 and the backlog age of C8.
 

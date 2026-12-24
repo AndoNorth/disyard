@@ -203,17 +203,21 @@ def c12(evidence: dict) -> Outcome:
 
 
 def c13(evidence: dict) -> Outcome:
-    """The worst checkpoint loss over the interval across the disrupted long jobs, failed also by a
-    job that does not finish or finishes with another digest.
+    """The worst progress lost to a crash over the interval plus one heartbeat period, across the
+    disrupted long jobs, failed also by a job that does not finish or finishes with another digest.
 
-    The loss is the time from the last committed checkpoint before the disruption to the
-    disruption, and from the start of the task when it had none."""
-    interval = evidence["interval_s"]
+    The loss is the time from the store taking the checkpoint the next attempt resumed from to the
+    disruption, and from the start of the task when that attempt had none. The platform holds the
+    newest checkpoint in the heartbeat, so the checkpoints of the index, written at segment ends,
+    say nothing of what a crash loses. A checkpoint stored after the last delivered heartbeat is
+    lost with the crash, which is why the heartbeat period is added."""
+    limit = evidence["interval_s"] + evidence["heartbeat_s"]
     ratios, detail, broken = [], [], False
     for job in evidence["jobs"]:
-        before = [t for t in job["checkpoint_at_s"] if t <= job["disrupted_at_s"]]
-        loss = job["disrupted_at_s"] - max(before, default=job["started_at_s"])
-        ratios.append(loss / interval)
+        resumed = job["resumed_from"]
+        kept_from = job["started_at_s"] if resumed is None else resumed["stored_at_s"]
+        loss = max(0, job["disrupted_at_s"] - kept_from)
+        ratios.append(loss / limit)
         right = job["status"] == "succeeded" and job["digest"] == job["expected_digest"]
         broken |= not right
         detail.append(
@@ -224,7 +228,8 @@ def c13(evidence: dict) -> Outcome:
     return _outcome(
         "C13",
         worst,
-        "the task.checkpoint.committed events and the status of each disrupted job",
+        "the checkpoint the next attempt of each disrupted job resumed from, its stored time and "
+        "the status of the job",
         detail,
         failed=broken or worst > bound("C13"),
     )

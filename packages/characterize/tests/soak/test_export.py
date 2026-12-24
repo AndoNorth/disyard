@@ -369,22 +369,29 @@ def write_ledger(api, preset, count):
     return directory, jobs
 
 
+RESUMED = "s3://dsy-checkpoints/steady/b/j/1/t/r1a1/1/checkpoint.json"
+STORED = {RESUMED: START + 2600}
+
+
 def long_job_times(jobs):
-    """The first long job runs across the pool rollout at 2700 s with a checkpoint 100 s before
-    it; the others end before it."""
+    """The first long job runs across the pool rollout at 2700 s and its next attempt, requested at
+    2760 s, resumes from the checkpoint the store took at 2600 s; the others end before it."""
     first, *rest = jobs
     times = {
         first.job_id: {
             "started": START + 2000,
             "ended": START + 3500,
-            "checkpoints": [START + 2600, START + 3200],
+            "requests": [
+                {"at": START + 2000, "resume_uri": None},
+                {"at": START + 2760, "resume_uri": RESUMED},
+            ],
         }
     }
     for job in rest:
         times[job.job_id] = {
             "started": START + 2000,
             "ended": START + 2650,
-            "checkpoints": [START + 2600],
+            "requests": [{"at": START + 2000, "resume_uri": None}],
         }
     return times
 
@@ -475,6 +482,7 @@ def cluster(tmp_path, monkeypatch):
             ledgers=tmp_path / "dsy-load",
             job=reads.job,
             read_object=api.store.get,
+            stored_at=STORED.__getitem__,
             workflows=lambda query: c.temporal.workflows(query),
             history=lambda job_id: c.temporal.history(job_id),
             pods=lambda: pods_at(LENGTH),
@@ -546,9 +554,10 @@ def test_the_export_reads_what_the_run_did(cluster):
     ]
     long = cluster.long_jobs[0]
     assert [
-        (j["job_id"], j["disrupted_at_s"], j["checkpoint_at_s"]) for j in evidence["C13"]["jobs"]
-    ] == [(long.job_id, 2700, [2600, 3200])]
+        (j["job_id"], j["disrupted_at_s"], j["resumed_from"]) for j in evidence["C13"]["jobs"]
+    ] == [(long.job_id, 2700, {"requested_at_s": 2760, "stored_at_s": 2600})]
     assert evidence["C13"]["interval_s"] == 600
+    assert evidence["C13"]["heartbeat_s"] == 10
     assert evidence["C15"] == {
         "slots": 2,
         "builds": {"5d41402abc4b2a76b9719d911017c592": 1, "7d793037a0760186574b0282f2f435e7": 1},
