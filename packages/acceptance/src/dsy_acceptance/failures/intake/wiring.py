@@ -16,6 +16,7 @@ from collections import Counter
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 
 from dsy_broker.client import connect
 from dsy_broker.contract import topology
@@ -36,6 +37,7 @@ from ...e2e import intake as intake_logic
 from ...e2e.negatives import name_of
 from ...fixtures import bundles
 from ...smoke import forwarded
+from . import dispatch_pause
 from .crash import Call
 
 BROKER_SELECTOR = "app=rabbitmq"
@@ -287,82 +289,104 @@ def drop_acks(cluster: KubeCluster) -> Callable[[], None]:
     return lambda: run("-D")
 
 
-APPDB = "pod/appdb-0"
-HOLD_S = 120
-
-
-def psql(sql: str) -> str:
-    return kubectl(
-        CONTEXT,
-        f"--namespace={INFRA}",
-        "exec",
-        APPDB,
-        "--",
-        "psql",
-        "-U",
-        "postgres",
-        "-At",
-        "-c",
-        sql,
-    )
-
-
-class ReceiptHold:
-    """Locks the rows of a call's jobs in a transaction of the database's own superuser, so the
-    receipt the publisher writes for a message the broker already confirmed waits on the lock. The
-    rows must exist when `start` is called. The lock lets go on `release`, or after `HOLD_S`."""
-
-    def __init__(self, ids: list[str]):
-        self._ids = ids
-        self._holder: subprocess.Popen | None = None
-
-    def start(self) -> None:
-        listed = ",".join(f"'{i}'" for i in self._ids)
-        self._holder = subprocess.Popen(
-            [
-                "kubectl",
-                f"--context={CONTEXT}",
-                f"--namespace={INFRA}",
-                "exec",
-                APPDB,
-                "--",
-                "psql",
-                "-U",
-                "postgres",
-                "-At",
-                "-c",
-                f"BEGIN; SELECT count(*) FROM accepted_job WHERE job_id IN ({listed}) FOR UPDATE; "
-                f"SELECT pg_sleep({HOLD_S});",
-            ],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-
-    def waiting(self) -> bool:
-        """Whether a receipt is waiting on the lock."""
-        return (
-            int(
-                psql(
-                    "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' "
-                    "AND query ILIKE '%UPDATE%accepted_job%'"
-                )
-            )
-            > 0
-        )
-
-    def release(self) -> None:
-        if self._holder is None:
-            return
-        psql(
-            "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
-            f"WHERE query LIKE '%pg_sleep({HOLD_S})%' AND pid <> pg_backend_pid()"
-        )
-        self._holder.terminate()
-        self._holder.wait()
-        self._holder = None
-
-
 DISPATCH_SELECTOR = "app.kubernetes.io/name=dispatch"
+DISPATCH_DEPLOYMENT = "deployment/dispatch"
+PAUSE_MAP = "dispatch-crash-window-pause"
+PAUSE_DIR = "/etc/dsy/pause"
+PAUSE_ROLLOUT_S = 300
+
+
+def _dispatch_kubectl(*args: str) -> str:
+    return kubectl(CONTEXT, f"--namespace={CONTROL}", *args)
+
+
+def pause_held(step: str) -> bool:
+    """Whether the dispatch pod has logged that its wrapper holds `step`. A replacement pod never
+    logs it, since its resent call has no new rows in its first chunk."""
+    logs = _dispatch_kubectl("logs", "-l", DISPATCH_SELECTOR, "--tail=-1")
+    return dispatch_pause.line(step) in logs
+
+
+def _dispatch_answers(patience_s: float = 60.0) -> None:
+    """Waits until the host port of the dispatch API serves `/readyz`, which a finished rollout
+    does not promise: the node port can still reach the pod that is gone."""
+    end = time.monotonic() + patience_s
+    while True:
+        try:
+            if api.request(f"{DISPATCH}/readyz", timeout_s=5.0)[0] == 200:
+                return
+        except OSError:
+            pass
+        if time.monotonic() > end:
+            raise RuntimeError("the dispatch API does not answer /readyz after the rollout")
+        time.sleep(1.0)
+
+
+@contextlib.contextmanager
+def dispatch_paused(cluster: KubeCluster, step: str) -> Iterator[None]:
+    """Runs the dispatch pod under `dispatch_pause` holding `step` for the block, and puts the
+    deployment back as it was, with its ConfigMap deleted, however the block ends. The deployment
+    keeps one replica and the Recreate strategy, so one pod serves throughout and the rollout
+    waits for it. Needs the cluster lock and a cluster `just up` started, as an injection does."""
+    require_lock()
+    require_started(cluster.cluster)
+    found = json.loads(_dispatch_kubectl("get", DISPATCH_DEPLOYMENT, "-o", "json"))
+    spec = found["spec"]["template"]["spec"]
+    index = next(i for i, c in enumerate(spec["containers"]) if c["name"] == "dispatch")
+    container = spec["containers"][index]
+    base = f"/spec/template/spec/containers/{index}"
+    restore = [
+        {"op": "replace", "path": "/spec/template/spec/volumes", "value": spec["volumes"]},
+        {"op": "replace", "path": f"{base}/env", "value": container["env"]},
+        {"op": "replace", "path": f"{base}/volumeMounts", "value": container["volumeMounts"]},
+        {
+            "op": "replace" if "command" in container else "remove",
+            "path": f"{base}/command",
+            **({"value": container["command"]} if "command" in container else {}),
+        },
+    ]
+    script = Path(dispatch_pause.__file__)
+    _dispatch_kubectl("delete", "configmap", PAUSE_MAP, "--ignore-not-found")
+    _dispatch_kubectl("create", "configmap", PAUSE_MAP, f"--from-file={script}")
+    try:
+        try:
+            patch = {
+                "spec": {
+                    "template": {
+                        "spec": {
+                            "containers": [
+                                {
+                                    "name": "dispatch",
+                                    "command": ["python", f"{PAUSE_DIR}/{script.name}"],
+                                    "env": [{"name": dispatch_pause.STEP_ENV, "value": step}],
+                                    "volumeMounts": [
+                                        {"name": "pause", "mountPath": PAUSE_DIR, "readOnly": True}
+                                    ],
+                                }
+                            ],
+                            "volumes": [{"name": "pause", "configMap": {"name": PAUSE_MAP}}],
+                        }
+                    }
+                }
+            }
+            _dispatch_kubectl("patch", DISPATCH_DEPLOYMENT, "-p", json.dumps(patch))
+            _dispatch_kubectl(
+                "rollout", "status", DISPATCH_DEPLOYMENT, f"--timeout={PAUSE_ROLLOUT_S}s"
+            )
+            _dispatch_answers()
+            yield
+        finally:
+            _dispatch_kubectl(
+                "patch", DISPATCH_DEPLOYMENT, "--type=json", "-p", json.dumps(restore)
+            )
+            _dispatch_kubectl(
+                "rollout", "status", DISPATCH_DEPLOYMENT, f"--timeout={PAUSE_ROLLOUT_S}s"
+            )
+            _dispatch_answers()
+    finally:
+        _dispatch_kubectl("delete", "configmap", PAUSE_MAP, "--ignore-not-found")
+
+
 LIVE_JOBS = "dsy_admission_live_jobs"
 GLOBAL_CAP = 'dsy_admission_cap_jobs{scope="global"}'
 
@@ -380,7 +404,6 @@ class Crashes:
     call: Call | None = None
     since: float = 0.0
     lines: list[bytes] | None = None
-    hold: "ReceiptHold | None" = None
 
     def send(self, count: int) -> list[str]:
         """Starts a batch call of `count` jobs without waiting for it, and returns the ids the call

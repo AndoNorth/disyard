@@ -156,8 +156,6 @@ The tables below are every record that ran over its bound or could not reach its
 
 | Id | Why | Revisit |
 | --- | --- | --- |
-| `crash_window_rows` | the state was not observed within 120 s on preset `ci` | [#1213](https://github.com/AndoNorth/disyard/issues/1213) |
-| `crash_window_publish` | the state was not observed within 120 s on preset `ci` | [#1213](https://github.com/AndoNorth/disyard/issues/1213) |
 | `memory_unschedulable` | the dispatch API refuses a 1,025 MiB task at submit, so placement never sees it | [#1215](https://github.com/AndoNorth/disyard/issues/1215) |
 | `node_loss` on `ci` | preset `ci` has one simulate node; the scenario runs on `soak` only | [#1212](https://github.com/AndoNorth/disyard/issues/1212) |
 

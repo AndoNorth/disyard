@@ -9,6 +9,7 @@ On the cluster (`just failures -k crash_window_`) each id is one run that force 
 the state of its window is observed, and writes the record of its catalogue entry.
 """
 
+import contextlib
 import http.client
 import json
 import os
@@ -83,25 +84,21 @@ def kill_dispatch(cluster, gone: set[str]):
     return lambda: gone.update(wiring.delete(cluster, wiring.DISPATCH_SELECTOR))
 
 
-def dispatch_window(client, cluster, scenario_id: str, state, hold=None):
+def dispatch_window(client, cluster, scenario_id: str, state, step: str | None = None):
+    """`step` runs the dispatch pod under `wiring.dispatch_paused`, which holds that step of the
+    first chunk until the pod is deleted."""
     run = Run.begin(scenario_id)
     window = crash.WINDOWS[scenario_id]
     limit = bound_s(run.entry)[0] * PATIENCE
     gone: set[str] = set()
     ready = wiring.replacement_ready(CONTROL, wiring.DISPATCH_SELECTOR, gone)
-    with wiring.crashes(client, scenario_id) as seen:
+    paused = wiring.dispatch_paused(cluster, step) if step else contextlib.nullcontext()
+    with paused, wiring.crashes(client, scenario_id) as seen:
 
         def begin() -> list[str]:
-            ids = seen.send(CALL_JOBS)
-            if hold:
-                seen.hold = wiring.ReceiptHold(ids)
-                crash.poll(lambda: seen.rows() > 0, 60.0, "rows of the call", 0.02)
-                seen.hold.start()
-            return ids
+            return seen.send(CALL_JOBS)
 
         def recover() -> None:
-            if hold:
-                seen.hold.release()
             seen.resend()
 
         try:
@@ -130,8 +127,6 @@ def dispatch_window(client, cluster, scenario_id: str, state, hold=None):
             # A run that ends before the verdict's own cancel, as one whose state is never seen,
             # would leave its jobs holding the live-job cap for the next scenario. The call is
             # let finish first, so no row of it is written after the cancel.
-            if seen.hold:
-                seen.hold.release()
             if seen.call:
                 seen.call.join(OBSERVE_S)
                 seen.world.client.cancel_batch(seen.key, "crash window ended")
@@ -173,9 +168,10 @@ def test_crash_window_rows(client, cluster):
         cluster,
         "crash_window_rows",
         lambda s: when(
-            s.rows() > 0 and not s.call.answers,
-            "job rows were written and the client had read no answer line",
+            s.rows() > 0 and not s.call.answers and wiring.pause_held("rows"),
+            "job rows were written, the client had read no answer line and the pod held the step",
         ),
+        step="rows",
     )
 
 
@@ -194,13 +190,13 @@ def test_crash_window_answer(client, cluster):
 
 @pytest.mark.timeout(TIMEOUT_S)
 def test_crash_window_publish(client, cluster):
-    """The rows are locked once they exist, so the receipt of a message the broker confirmed waits
-    on the lock: the window of a few milliseconds is held until the pod is deleted."""
-
     def publishing(s) -> str | None:
-        return when(s.hold.waiting(), "a receipt waited for its row after the broker confirmed")
+        return when(
+            s.rows() > 0 and s.published() == 0 and wiring.pause_held("publish"),
+            "the broker confirmed a publish and the pod held its receipt",
+        )
 
-    dispatch_window(client, cluster, "crash_window_publish", publishing, hold=True)
+    dispatch_window(client, cluster, "crash_window_publish", publishing, step="publish")
 
 
 @pytest.mark.timeout(TIMEOUT_S)

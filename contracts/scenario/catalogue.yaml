@@ -928,7 +928,7 @@ entries:
       - no_job_doubled
       - caps_hold
     bound:
-      formula: pod_restart_s + reconcile_s
+      formula: pod_restart_s + reconcile_s + resend_s
       inputs:
         pod_restart_s:
           kind: estimate
@@ -939,6 +939,12 @@ entries:
           kind: estimate
           value: 30
           source: reconciler and placement pass interval, an estimate; the first measured run replaces it
+        resend_s:
+          kind: estimate
+          value: 80
+          source: the client resends all 1,050 jobs until every row is published, measured 73.1 to 84.8 s in the
+            exit-test run across the manifest, links, answer and receipt windows, less the dispatch pod restart of under
+            8 s (crash_window_grant recovers in 7.5 s); a single run, so the next measured run replaces it
     promise: false
     preset: ci
     tier: T2
@@ -1004,7 +1010,7 @@ entries:
       - no_job_doubled
       - caps_hold
     bound:
-      formula: pod_restart_s + reconcile_s
+      formula: pod_restart_s + reconcile_s + resend_s
       inputs:
         pod_restart_s:
           kind: estimate
@@ -1015,6 +1021,12 @@ entries:
           kind: estimate
           value: 30
           source: reconciler and placement pass interval, an estimate; the first measured run replaces it
+        resend_s:
+          kind: estimate
+          value: 80
+          source: the client resends all 1,050 jobs until every row is published, measured 73.1 to 84.8 s in the
+            exit-test run across the manifest, links, answer and receipt windows, less the dispatch pod restart of under
+            8 s (crash_window_grant recovers in 7.5 s); a single run, so the next measured run replaces it
     promise: false
     preset: ci
     tier: T2
