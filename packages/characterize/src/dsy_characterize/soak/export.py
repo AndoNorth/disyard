@@ -353,6 +353,8 @@ def _event_type(*names: str) -> str:
 TERMINAL_TYPE = _event_type(*JOB_TERMINAL)
 COMMIT_TYPE = _event_type(TASK_COMMIT)
 RESUMED_TYPE = _event_type("job.resumed")
+ACCEPTED_TYPE = _event_type("job.accepted")
+ADMITTED_TYPE = _event_type("job.admitted")
 
 
 def workload(pod: str) -> str:
@@ -815,6 +817,40 @@ def _latency(x: _Export, label: str, start_s: float, end_s: float) -> dict:
     }
 
 
+def _admissions(x: _Export, start_s: float, end_s: float) -> dict:
+    """The accept and admit times of every job accepted before the window ends that was admitted
+    after it starts or not yet, in seconds since the run started. The histogram never counts a job
+    still waiting, and a wait read from its buckets is a quantile placed inside a bucket."""
+    started = x.record.started
+    rows = x.sql(
+        "c08-window-admissions",
+        f"""with accepted as (
+  select job_id, min(event_time) as accepted_at
+  from event
+  where type ~ '{ACCEPTED_TYPE}' and event_time >= to_timestamp({started:.3f})
+  group by job_id
+  having min(event_time) < to_timestamp({started + end_s:.3f})
+), admitted as (
+  select job_id, min(event_time) as admitted_at
+  from event
+  where type ~ '{ADMITTED_TYPE}' and event_time >= to_timestamp({started:.3f})
+  group by job_id
+)
+select coalesce(json_agg(r), '[]'::json)
+from (
+  select a.job_id::text as job_id, j.tenant, j.priority_class,
+         extract(epoch from a.accepted_at) - {started:.3f} as accepted_s,
+         extract(epoch from d.admitted_at) - {started:.3f} as admitted_s
+  from accepted a
+  join accepted_job j on j.job_id = a.job_id
+  left join admitted d on d.job_id = a.job_id
+  where d.admitted_at is null or d.admitted_at >= to_timestamp({started + start_s:.3f})
+  order by a.accepted_at, a.job_id
+) r""",
+    )
+    return {"start_s": start_s, "end_s": end_s, "jobs": rows}
+
+
 def _c8(x: _Export) -> dict:
     window = x.record.timetable["run"]["max_load_window"]
     if window is None:
@@ -825,6 +861,7 @@ def _c8(x: _Export) -> dict:
     return {
         "end": _latency(x, "end", max(0.0, end - LAST_S), end),
         "max_load_window": _latency(x, "window", window["start_s"], window["end_s"]),
+        "window_admissions": _admissions(x, window["start_s"], window["end_s"]),
     }
 
 

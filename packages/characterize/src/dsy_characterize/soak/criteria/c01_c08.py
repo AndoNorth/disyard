@@ -6,6 +6,7 @@ from the ledger, the event rows, the host recompute, the broker, cAdvisor, kube-
 sampled `memory.events` and the admission and placement series.
 """
 
+import math
 import statistics
 from collections import Counter, defaultdict
 from dataclasses import dataclass
@@ -201,17 +202,74 @@ def c7(evidence: dict) -> Outcome:
     )
 
 
+# The window's histogram wait is a p99 placed inside a bucket, so its name says so.
+WINDOW_FIGURES = {"admission_wait_s": "admission_wait_histogram_p99_s"}
+
+
+def _percentile(sorted_values: list[float], fraction: float) -> float:
+    """Nearest rank: a figure that is a wait some job had, never one placed between two."""
+    return sorted_values[max(0, math.ceil(fraction * len(sorted_values)) - 1)]
+
+
+def window_waits(admissions: dict) -> dict[str, dict]:
+    """Per priority class, from the event times of each job accepted before the window ends that
+    was admitted after it starts or not yet: the longest wait, p50 and p99 of the jobs admitted in
+    the window, and the count and oldest age of the jobs still waiting when it ends."""
+    start, end = admissions["start_s"], admissions["end_s"]
+    waits: dict[str, list[float]] = defaultdict(list)
+    waiting: dict[str, list[float]] = defaultdict(list)
+    for job in admissions["jobs"]:
+        admitted = job["admitted_s"]
+        if admitted is not None and admitted <= end:
+            if admitted >= start:
+                waits[job["priority_class"]].append(admitted - job["accepted_s"])
+        else:
+            waiting[job["priority_class"]].append(end - job["accepted_s"])
+    return {
+        name: {
+            "admitted": len(waits[name]),
+            "longest_s": max(waits[name], default=None),
+            "p50_s": _percentile(sorted(waits[name]), 0.5) if waits[name] else None,
+            "p99_s": _percentile(sorted(waits[name]), 0.99) if waits[name] else None,
+            "waiting": len(waiting[name]),
+            "oldest_waiting_s": max(waiting[name], default=None),
+        }
+        for name in sorted({*waits, *waiting})
+    }
+
+
+def _waits_line(name: str, w: dict) -> str:
+    def seconds(value):
+        return "none" if value is None else f"{value:.0f} s"
+
+    return (
+        f"max-load window {name}, not judged: {w['admitted']} admitted, longest wait "
+        f"{seconds(w['longest_s'])}, p50 {seconds(w['p50_s'])}, p99 {seconds(w['p99_s'])}; "
+        f"{w['waiting']} waiting at the window's end, oldest {seconds(w['oldest_waiting_s'])}"
+    )
+
+
 def c8(evidence: dict) -> Outcome:
     """The worst of backlog age, admission wait and placement time at the end of the run. The
     max-load window holds its depth above the global cap on purpose, so its figures are listed in
-    the detail and never judged."""
+    the detail and never judged. An export from before the per-job read has no `window_admissions`
+    and lists the histogram figures alone."""
     worst = max(evidence["end"], key=evidence["end"].get)
-    window = ", ".join(f"{name} {value:g}" for name, value in evidence["max_load_window"].items())
+    window = ", ".join(
+        f"{WINDOW_FIGURES.get(name, name)} {value:g}"
+        for name, value in evidence["max_load_window"].items()
+    )
+    admissions = evidence.get("window_admissions")
+    waits = window_waits(admissions) if admissions else {}
     return _outcome(
         "C8",
         evidence["end"][worst],
         "approximate_backlog_age_seconds, dsy_admission_wait_seconds, dsy_placement_place_seconds",
-        [f"worst end {worst}", f"max-load window, not judged: {window}"],
+        [
+            f"worst end {worst}",
+            f"max-load window, not judged: {window}",
+            *(_waits_line(name, w) for name, w in waits.items()),
+        ],
     )
 
 
