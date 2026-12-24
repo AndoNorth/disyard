@@ -200,30 +200,66 @@ def test_c12_still_fails_88_percent_that_database_growth_explains_and_reports_th
     assert explained.detail[1] != plain.detail[1]
 
 
-# C13: the interval is 600 s.
+# C13: the interval is 600 s and the beat period of the worker 10 s, so the bound is 610 s. Intent:
+# the checkpoint guarantee is progress lost, at most one interval plus one heartbeat per crash.
+def test_c13_beat_period_is_the_one_the_worker_beats_at():
+    from dsy_worker.activity import HEARTBEAT_EVERY_S
+
+    assert fixture("c13_pass")["heartbeat_s"] == HEARTBEAT_EVERY_S
+
+
 def test_c13_passes_disrupted_jobs_that_lose_at_most_one_interval_and_keep_their_digest():
     result = c13(fixture("c13_pass"))
-    assert (3500 - 3200, 7140 - 6600) == (300, 540)
-    assert (result.verdict, result.value) == ("pass", 0.9)
+    assert (3500 - 3200, 7140 - 6600, 600 + 10) == (300, 540, 610)
+    assert (result.verdict, result.value) == ("pass", round(540 / 610, 4))
+
+
+def test_c13_passes_a_loss_of_exactly_one_interval_and_one_heartbeat():
+    result = c13(fixture("c13_pass_at_bound"))
+    assert 4610 - 4000 == 610
+    assert (result.verdict, result.value) == ("pass", 1.0)
+
+
+def test_c13_fails_a_loss_one_second_over_one_interval_and_one_heartbeat():
+    result = c13(fixture("c13_fail_just_over"))
+    assert 4611 - 4000 == 611
+    assert result.verdict == "fail"
+    assert "long-3 lost 611 s" in result.detail
 
 
 def test_c13_fails_a_job_that_lost_one_and_a_half_intervals():
     result = c13(fixture("c13_fail_loss"))
     assert 4500 - 3600 == 900
-    assert (result.verdict, result.value) == ("fail", 1.5)
+    assert (result.verdict, result.value) == ("fail", round(900 / 610, 4))
     assert "long-3 lost 900 s" in result.detail
 
 
 def test_c13_fails_a_job_that_finishes_with_another_digest_inside_the_interval():
     result = c13(fixture("c13_fail_digest"))
-    assert (result.verdict, result.value) == ("fail", 0.9)
+    assert (result.verdict, result.value) == ("fail", round(540 / 610, 4))
     assert f"long-3 lost 300 s, succeeded with digest {'e2' * 32}" in result.detail
 
 
-def test_c13_counts_a_job_with_no_checkpoint_from_the_start_of_its_task():
+def test_c13_counts_a_job_that_resumed_from_nothing_from_the_start_of_its_task():
     evidence = fixture("c13_pass")
-    evidence["jobs"][0]["checkpoint_at_s"] = []
-    assert c13(evidence).value == round(3500 / 600, 4)
+    evidence["jobs"][0]["resumed_from"] = None
+    assert c13(evidence).value == round(3500 / 610, 4)
+
+
+def test_c13_reads_the_stored_time_of_the_resumed_checkpoint_not_the_commits_of_the_index():
+    # The 60 h job of the 72 h soak had its last indexed commit 19,474 s before the crash and
+    # still resumed from a checkpoint stored 300 s before it.
+    evidence = fixture("c13_pass")
+    evidence["jobs"][0] |= {"disrupted_at_s": 106829, "checkpoint_at_s": [106829 - 19474]}
+    evidence["jobs"][0]["resumed_from"]["stored_at_s"] = 106829 - 300
+    assert c13(evidence).value == round(540 / 610, 4)
+
+
+def test_c13_counts_no_loss_below_zero_for_a_checkpoint_stored_after_the_disruption():
+    evidence = fixture("c13_pass")
+    evidence["jobs"] = evidence["jobs"][:1]
+    evidence["jobs"][0]["resumed_from"]["stored_at_s"] = 3510
+    assert (c13(evidence).verdict, c13(evidence).value) == ("pass", 0.0)
 
 
 # C14: the resume bound is the interval plus the heartbeat of ckpt_pause_resume, 60 + 60 s.

@@ -820,7 +820,7 @@ def live_readers(expiry: ScratchBucket | None = None) -> Iterator[export.Readers
 
     from dsy_faults.alerts import forwarded
     from dsy_loadgen.ledger import state_dir
-    from dsy_loadgen.verify import store_reader
+    from dsy_loadgen.verify import store_clock, store_reader
     from dsy_obs.query import prom
 
     from ..report.collect import live_fetch
@@ -851,17 +851,21 @@ def live_readers(expiry: ScratchBucket | None = None) -> Iterator[export.Readers
                 ).removeprefix("http://"),
             )
 
-        def store() -> Callable[[str], bytes]:
-            # The cluster publishes no host port for the object store, so the reader goes through
-            # a forward of its own and not the loadgen's default address.
+        def objectstore() -> str:
+            # The cluster publishes no host port for the object store, so the readers go through
+            # a forward of their own and not the loadgen's default address.
             return once(
-                "store",
-                lambda: store_reader(
-                    stack.enter_context(
-                        forwarded(KUBE_CONTEXT, "dsy-infra", "svc/objectstore", 8333)
-                    )
+                "objectstore",
+                lambda: stack.enter_context(
+                    forwarded(KUBE_CONTEXT, "dsy-infra", "svc/objectstore", 8333)
                 ),
             )
+
+        def store() -> Callable[[str], bytes]:
+            return once("store", lambda: store_reader(objectstore()))
+
+        def clock() -> Callable[[str], float]:
+            return once("clock", lambda: store_clock(objectstore()))
 
         reads = Reads(f"http://{dispatch_endpoint()}", f"http://{CONTROL_ENDPOINT}")
         yield export.Readers(
@@ -872,6 +876,7 @@ def live_readers(expiry: ScratchBucket | None = None) -> Iterator[export.Readers
             ledgers=state_dir(),
             job=reads.job,
             read_object=lambda uri: store()(uri),
+            stored_at=lambda uri: clock()(uri),
             workflows=lambda query: asyncio.run(_workflows(temporal(), query)),
             history=lambda job_id: asyncio.run(_history(temporal(), job_id)),
             pods=read_pods,

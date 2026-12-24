@@ -27,6 +27,8 @@ from pathlib import Path
 from string import Template
 from typing import Any, Protocol
 
+from dsy_worker.activity import HEARTBEAT_EVERY_S
+
 from ..harness import preflight
 from . import timetable
 from .abort import COMPONENTS_LOG, HOST_LOG, component, component_evidence, watched
@@ -321,10 +323,11 @@ class Readers:
     `instant` an instant query, `[{"metric", "value": [t, "v"]}]`; `sql` the one JSON value a query
     of the application database selects. `reconcile` runs `dsy-load reconcile` over the copy of a
     ledger kept under a folder and returns its document; `ledgers` is the folder `dsy-load` keeps
-    its runs in. `job` reads a job's status, `read_object` an object of the store. `workflows`
-    lists the Temporal workflows of a visibility query and `history` the history of a job's
-    workflow. `pods` lists the cluster's pods as `kubectl get pods -o json` lists them. `scratch` is
-    the object state of the store's expiry check, or None when it has none.
+    its runs in. `job` reads a job's status, `read_object` an object of the store and `stored_at`
+    the wall-clock time the store took it. `workflows` lists the Temporal workflows of a visibility
+    query and `history` the history of a job's workflow. `pods` lists the cluster's pods as
+    `kubectl get pods -o json` lists them. `scratch` is the object state of the store's expiry
+    check, or None when it has none.
     """
 
     series: Callable[[str, float, float, int], list[dict]]
@@ -334,6 +337,7 @@ class Readers:
     ledgers: Path
     job: Callable[[str, str], dict | None]
     read_object: Callable[[str], bytes]
+    stored_at: Callable[[str], float]
     workflows: Callable[[str], list[dict]]
     history: Callable[[str], list[dict]]
     pods: Callable[[], list[dict]]
@@ -917,7 +921,7 @@ def _c12(x: _Export) -> dict:
 
 def _times(x: _Export, job_id: str) -> dict:
     job = str(uuid.UUID(job_id))
-    checkpoint = _event_type("task.checkpoint.committed")
+    requested = _event_type("task.requested")
     return x.sql(
         f"c13-times-{job}",
         f"""select json_build_object(
@@ -925,9 +929,12 @@ def _times(x: _Export, job_id: str) -> dict:
               where job_id = '{job}' and type ~ '{_event_type("job.started")}'),
   'ended', (select extract(epoch from min(event_time)) from event
             where job_id = '{job}' and type ~ '{TERMINAL_TYPE}'),
-  'checkpoints', (select coalesce(json_agg(extract(epoch from event_time) order by event_time),
-                  '[]'::json) from event
-                  where job_id = '{job}' and type ~ '{checkpoint}'))""",
+  'requests', (select coalesce(json_agg(json_build_object(
+                  'at', extract(epoch from event_time),
+                  'resume_uri', body::jsonb #>> '{{data,resume_checkpoint,uri}}')
+                  order by event_time), '[]'::json) from event
+               where job_id = '{job}' and type ~ '{requested}'
+                 and body::jsonb #>> '{{data,task_type}}' = 'simulate'))""",
     )
 
 
@@ -941,9 +948,24 @@ def _long_loads(x: _Export) -> list[tuple[str, list, Any]]:
     return found
 
 
+def _resumed_from(x: _Export, requests: list[dict], disrupted_at_s: float) -> dict | None:
+    """The checkpoint the first attempt requested after the disruption resumed from, with the time
+    the request was made and the time the store took the checkpoint, or None when that attempt
+    started from the beginning or none followed."""
+    after = [r for r in requests if x.at(float(r["at"])) > disrupted_at_s]
+    if not after or after[0]["resume_uri"] is None:
+        return None
+    return {
+        "requested_at_s": x.at(float(after[0]["at"])),
+        "stored_at_s": x.at(x.readers.stored_at(after[0]["resume_uri"])),
+    }
+
+
 def _c13(x: _Export) -> dict:
-    """Each long job with each disruption of its pool while it ran: the checkpoints it committed,
-    and its status and digests now."""
+    """Each long job with each disruption of its pool while it ran: the checkpoint the next attempt
+    of its simulate task resumed from and when the store took it, and the job's status and digests
+    now. The events of the index are not read: they are written at segment and attempt ends, so
+    they date a checkpoint late."""
     from dsy_loadgen.control import ledger_jobs
 
     from .scenario import timings
@@ -967,19 +989,20 @@ def _c13(x: _Export) -> dict:
                 continue
             status, summary = _summary(x, job.tenant, job.job_id)
             for entry in disrupted:
+                resumed = _resumed_from(x, times["requests"], entry["at_s"])
                 jobs.append(
                     {
                         "job_id": job.job_id,
                         "started_at_s": started,
                         "disrupted_at_s": entry["at_s"],
-                        "checkpoint_at_s": [x.at(float(t)) for t in times["checkpoints"]],
+                        "resumed_from": resumed,
                         "status": status,
                         "digest": None if summary is None else _digests(summary),
                         "expected_digest": _digests(_expected(scenario, job)),
                     }
                 )
     interval = min(timings(scenario.name).checkpoint_interval_s for _, _, scenario in loads)
-    return {"interval_s": interval, "jobs": jobs}
+    return {"interval_s": interval, "heartbeat_s": HEARTBEAT_EVERY_S, "jobs": jobs}
 
 
 def _c14(x: _Export) -> dict:

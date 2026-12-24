@@ -154,3 +154,18 @@ def store_reader(endpoint: str) -> ObjectReader:
         return s3.get_object(Bucket=bucket, Key=key)["Body"].read()
 
     return read
+
+
+def store_clock(endpoint: str) -> Callable[[str], float]:
+    """The time, in seconds since the epoch, that the store at `endpoint` took the object of an
+    `s3://bucket/key` uri."""
+    from dsy_clusterkit import store_credentials
+    from dsy_storecheck.s3 import client
+
+    s3 = client(endpoint, store_credentials()["export"])
+
+    def stored(uri: str) -> float:
+        bucket, _, key = uri.removeprefix("s3://").partition("/")
+        return s3.head_object(Bucket=bucket, Key=key)["LastModified"].timestamp()
+
+    return stored

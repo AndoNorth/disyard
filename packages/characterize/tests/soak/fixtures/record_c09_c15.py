@@ -97,12 +97,17 @@ def record_c12() -> None:
         )
 
 
-def job(job_id: str, disrupted_at: int, checkpoints: list[int], **over) -> dict:
+def job(job_id: str, disrupted_at: int, stored_at: int | None, **over) -> dict:
+    """A job disrupted at `disrupted_at`, whose next attempt resumed from the checkpoint the store
+    took at `stored_at`, or started again from the beginning when that is None."""
+    resumed = None
+    if stored_at is not None:
+        resumed = {"stored_at_s": stored_at, "requested_at_s": disrupted_at + 75}
     return {
         "job_id": job_id,
         "started_at_s": 0,
         "disrupted_at_s": disrupted_at,
-        "checkpoint_at_s": checkpoints,
+        "resumed_from": resumed,
         "status": "succeeded",
         "digest": "d1" * 32,
         "expected_digest": "d1" * 32,
@@ -110,13 +115,18 @@ def job(job_id: str, disrupted_at: int, checkpoints: list[int], **over) -> dict:
 
 
 def record_c13() -> None:
-    # The interval is 600 s: the first job loses 300 s, the second 540 s.
-    good = [job("long-1", 3500, [600, 1200, 3200]), job("long-2", 7140, [6000, 6600])]
-    write("c13_pass", {"interval_s": 600, "jobs": good})
-    # 900 s since the last checkpoint is 1.5 intervals.
-    write("c13_fail_loss", {"interval_s": 600, "jobs": [*good, job("long-3", 4500, [600, 3600])]})
-    wrong = job("long-3", 4500, [4200], digest="e2" * 32)
-    write("c13_fail_digest", {"interval_s": 600, "jobs": [*good, wrong]})
+    # The interval is 600 s and the heartbeat period 10 s: the first job loses 300 s, the second
+    # 540 s, so the checkpoints of the index, which commit at segment ends, never enter the loss.
+    good = [job("long-1", 3500, 3200), job("long-2", 7140, 6600)]
+    shape = {"interval_s": 600, "heartbeat_s": 10}
+    write("c13_pass", shape | {"jobs": good})
+    # A checkpoint stored just after the last delivered heartbeat is lost: 610 s is the bound.
+    write("c13_pass_at_bound", shape | {"jobs": [*good, job("long-3", 4610, 4000)]})
+    # 900 s since the stored checkpoint is 1.5 intervals.
+    write("c13_fail_loss", shape | {"jobs": [*good, job("long-3", 4500, 3600)]})
+    write("c13_fail_just_over", shape | {"jobs": [*good, job("long-3", 4611, 4000)]})
+    wrong = job("long-3", 4500, 4200, digest="e2" * 32)
+    write("c13_fail_digest", shape | {"jobs": [*good, wrong]})
 
 
 def record_c14() -> None:
