@@ -148,10 +148,10 @@ def control_in_outage(
     run.observe(f"the scenario held Temporal down for {outage_s:g} s")
     for label, at in marks:
         run.observe(f"{label} {at:.1f} s after Temporal went down")
-    run.observe(f"requests delivered: {_span(deliveries)} s after Temporal went down")
-    run.observe(f"job status changes: {_span(changed)} s after Temporal went down")
+    run.observe(f"requests delivered: {_span(deliveries)} after Temporal went down")
+    run.observe(f"job status changes: {_span(changed)} after Temporal went down")
     run.observe(
-        f"tasks stopped: {_span([at - went_down_wall for at in stops.values()])} s after "
+        f"tasks stopped: {_span([at - went_down_wall for at in stops.values()])} after "
         "Temporal went down"
     )
     count_after = accepted()
@@ -195,7 +195,7 @@ def _span(times: Sequence[float]) -> str:
     """The first and the last of the times, which the steps of a recovery are compared by."""
     if not times:
         return "none"
-    return f"{min(times):.1f} first, {max(times):.1f} last of {len(times)}"
+    return f"{min(times):.1f} s first, {max(times):.1f} s last of {len(times)}"
 
 
 def _all(found: dict[str, float], wanted: list[str]) -> dict[str, float] | None:
