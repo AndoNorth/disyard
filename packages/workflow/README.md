@@ -8,7 +8,7 @@ The contracts it loads are pinned in `contracts/activity/README.md` and `contrac
 The models (`dsy_workflow.models`), the loader `python -m dsy_workflow.contract --check FILE [--as NAME]` and the schema generator `python -m dsy_workflow.gen [--check]` are delivered.
 The placer and the stubs are delivered too:
 
-- `dsy_workflow.placement`: the `Placer` interface, `StaticPlacer` over pool table v0 and the `place` local activity.
+- `dsy_workflow.placement`: the `Placer` interface, `StaticPlacer` over the ci slots of `pools.yaml`, `ServicePlacer` over the placement service at `DSY_PLACEMENT_URL`, and the `place` local activity.
 - `dsy_workflow.testing`: `placer_contract`, `FakePool` with `activity_contract`, and `FakeControl` with `control_activity_contract`, where `dsy_workflow.testing.control` pins the argument and result of each control activity.
 
 The rest of the package is delivered as well:

@@ -12,8 +12,8 @@ Solid boxes are built, and a dashed box is a part that is not built yet.
 `disyard-job` has no dashed box, so it has no legend.
 
 `disyard-batch` shows 3 workflows, each run as a batch of 100,000 jobs with random seeds, followed by one aggregate-only job.
-Its results index is dashed, because the load CLI that builds an aggregate-only job's index from a batch is not built yet.
-The scene draws one aggregate-only job over all three batches, while the load CLI design builds one per batch, so treat the scene as a sketch and do not render it until that is settled.
+Its results index is dashed, although `dsy-load aggregate` builds that index today, from the results of a run's finished jobs.
+The scene draws one aggregate-only job over all three batches, while `dsy-load aggregate` builds one for the jobs it is given, so treat the scene as a sketch and do not render it until the two agree.
 
 ## Render
 

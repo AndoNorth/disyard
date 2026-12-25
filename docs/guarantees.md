@@ -111,7 +111,7 @@ These are the scenarios that check the second invariant.
 ## Guarantee 4: a checkpointed task loses at most one checkpoint interval
 
 A checkpointed task loses at most one checkpoint interval plus one heartbeat period (invariant `ckpt_loss_within_interval`).
-These scenarios wait for the checkpoint contract and the lane C of epic #15.
+These scenarios are in the failure catalogue and run with `just failures`.
 
 | Id | Scenario | Lane issue | Drill |
 | --- | --- | --- | --- |

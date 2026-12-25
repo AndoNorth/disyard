@@ -14,7 +14,7 @@ Schema: [preset.schema.json](preset.schema.json).
 | Key | Meaning |
 | --- | --- |
 | `name` | preset name |
-| `fitted` | `true` when the numbers are meant to run on a host that exists, `false` when the target host is still open (`soak`) |
+| `fitted` | `true` when the numbers are meant to run on a host that exists, `false` when the target host is still open; every shipped preset, `soak` included, is fitted |
 | `memory_mib` | sum over `nodes` of `count * memory_mib`, checked by the loader, and read by `just doctor` with a `sed` match on `^memory_mib:` so it stays a top-level scalar |
 | `cpus` | sum over `nodes` of `count * cpus`, checked by the loader |
 | `nodes` | list of `{role, count, cpus, memory_mib}`, where the limits are per node |

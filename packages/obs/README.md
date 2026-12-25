@@ -5,12 +5,12 @@ The rules it follows are the [instrumentation contract](../../contracts/instrume
 
 ## Dependencies
 
-`pyproject.toml` declares the dependency set of every module the package holds or will hold: `temporalio`, `opentelemetry-sdk`, `opentelemetry-exporter-otlp-proto-http`, `pyroscope-io`, `pyyaml`, and `dsy-events`, with `dsy-stateops` in the optional extra `stateops`, which the process that runs the state inputs exporter installs.
+`pyproject.toml` declares the dependency set of every module the package holds: `temporalio`, `opentelemetry-sdk`, `opentelemetry-exporter-otlp-proto-http`, `pyroscope-io`, `pyyaml`, and `dsy-events`, with `dsy-stateops` in the optional extra `stateops`, which the process that runs the state inputs exporter installs.
 `tests/test_wheel.py` builds the wheel, installs it with only those dependencies into a clean virtual environment, imports every module and `pyroscope`, and runs the client against the fake, so a module that imports an undeclared dependency fails there.
 
 ## State
 
-Delivered:
+Query client, scrape targets and fake:
 
 - `dsy_obs.query`, the client every harness and the smoke gate read the stack through.
   Each call takes the base address of its backend and raises `QueryError` when the backend does not answer, answers an error status, or does not know a trace.
@@ -26,7 +26,7 @@ Delivered:
   It records the bodies posted to Prometheus's OTLP receiver, `/api/v1/otlp/v1/metrics`, in `pushed`, and Grafana's `POST /api/annotations` in `annotations`.
   Use it as a context manager and pass its `url` as the address of any backend.
 
-Not written yet, with the shape the services build on:
+The setup the services build on, also delivered:
 
 - `dsy_obs.setup(component)`, which installs logs, traces and profiles once per process.
 - `dsy_obs.logs`, with `bind(**fields)` taking the log fields of the contract and a `traceparent` argument.

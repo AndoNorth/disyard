@@ -1,6 +1,6 @@
 # Security policy
 
-Disyard is a proof of concept and has no released versions, so only `main` is supported.
+Disyard is a proof of concept. Only the latest 0.1 release and `main` are supported, and a fix lands on `main` first and in a new patch release of the 0.1 line.
 
 ## Reporting a vulnerability
 

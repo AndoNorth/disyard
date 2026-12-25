@@ -34,16 +34,16 @@ A budget is a limit the code or the workflow enforces.
 | Live check | [dashboards and wiring](drills/live-check.md) | every dashboard loads and each service's metrics, logs and traces reach the stack | about 15 minutes, not measured to the end | a running `ci` cluster with the observability stack on, after `just smoke` | after changing a dashboard or a service's telemetry |
 | Acceptance gate tests | `nix develop -c uv run --frozen pytest packages/acceptance -q -m "not e2e"` | the smoke driver's and the e2e scenarios' own logic against fakes, with no cluster | about 75 s on 4 workers, measured once | the flake only | when `packages/acceptance` changed |
 
-### Not delivered yet
+### Run on demand
 
-These are named by recipes or presets and prove nothing today.
+These checks are built and take hours or days, so a change does not run them.
 
-| Check | State |
+| Check | What it does |
 | --- | --- |
-| `just characterize` | runs a point against the running cluster and writes its raw data; every point is still a stub that exits 3 |
-| Soak | the `soak` preset and `scripts/tilt/run.sh soak` exist, and no soak run or pass criterion does yet |
+| `just characterize` | runs each characterization point against the running cluster, writes its raw data outside the repository and a report under `docs/characterization/` |
+| `just soak` | runs the shakedown, the rehearsal or the weekend run against a `soak` cluster brought up with `scripts/tilt/run.sh soak`, see [the soak runbook](soak.md) |
 
-A stub exits 3 on purpose, so a script never mistakes it for success.
+A point or recipe that is not built exits 3 on purpose, so a script never mistakes it for success.
 The levels these checks belong to, and the rules that keep each behaviour at one level, are in the [test ladder](../acceptance-ladder.md).
 
 ## The smoke rows
