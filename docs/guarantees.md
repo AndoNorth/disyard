@@ -133,30 +133,28 @@ A missing alert or a slow recovery is a `revisit` issue and does not stop the ep
 A scenario that cannot reach its state on a preset records `not_reachable` with the measured peak or the refusal, and it is not proven there.
 Each item carries its revisit link.
 
-The exit test of epic #15 ran the whole catalogue on preset `ci` (observability on) and `node_loss` on preset `soak`.
-All 63 ids have a record with `pass` or `not_reachable`, none failed, and no invariant is false in any of them.
+The newest records come from the whole-catalogue run of 2026-12-24 on preset `ci` (observability on), and `node_loss` from its soak record on preset `soak`.
+Every id has a record with `pass` or `not_reachable`, except three whose newest record fails:
+
+- `api_killed_100k`: `no_job_lost` is false. The dispatch pod was killed with 10,000 rows accepted, the resend returned with no error, and 11,000 of 100,000 rows were accepted. Its 2026-12-24 and 2026-12-25 records fail the same way.
+- `store_corrupt`: the record stops on a 90 s timeout waiting for a simulate result and marks `no_job_lost`, `no_job_doubled` and `outputs_per_attempt` false. The cause is not diagnosed yet.
+- `aggregate_killed`: every invariant held, and the aggregate started once. The cause is not proven.
+
+A failed scenario is not a revisit under the rule above, and no issue covers these three yet.
 The tables below are every record that ran over its bound or could not reach its state.
 
 ### Held, but slower than the bound
 
 | Id | Preset | Recovery against the bound | Revisit |
 | --- | --- | --- | --- |
-| `control_in_outage` | ci | 242 s against 175 s (260 s in all) | [#1211](https://github.com/AndoNorth/disyard/issues/1211) |
-| `node_loss` | soak | 364.5 s against 155 s as first estimated; the bound now includes the 300 s eviction toleration the API server adds to every pod and reads 455 s, which it holds | [#1212](https://github.com/AndoNorth/disyard/issues/1212) |
-| `crash_window_manifest` | ci | 75.6 s against 75 s | [#1213](https://github.com/AndoNorth/disyard/issues/1213) |
-| `crash_window_links` | ci | 84.8 s against 75 s | [#1213](https://github.com/AndoNorth/disyard/issues/1213) |
-| `crash_window_start_ack` | ci | 175 s against 75 s | [#1213](https://github.com/AndoNorth/disyard/issues/1213) |
-| `memory_oom` | ci | 38 s against 10 s; the kill is reached and classified `oom_killed` | [#1217](https://github.com/AndoNorth/disyard/issues/1217) |
+| `memory_oom` | ci | 46.3 s against 45 s; the kill is reached and classified `oom_killed` | [#1217](https://github.com/AndoNorth/disyard/issues/1217) |
 | `aggregate_oom` | ci | 51.3 s against 10 s with the worker limit lowered to 300 MiB; the kill is reached and classified `aggregate_oom` | [#1217](https://github.com/AndoNorth/disyard/issues/1217) |
-| `compile_oom` | ci | 15.7 s against 10 s; classified `compile_oom` | [#1217](https://github.com/AndoNorth/disyard/issues/1217) |
-| `memory_pending` | ci | 1,970 s against 1,845 s, and the alert `DsyScheduleToStartBreached` did not fire | [#1215](https://github.com/AndoNorth/disyard/issues/1215) |
-| `poison_message` | ci | 55.7 s against 30 s | [#1216](https://github.com/AndoNorth/disyard/issues/1216) |
+| `memory_pending` | ci | 1,901 s against 1,845 s; the alert `DsyScheduleToStartBreached` fired | [#1215](https://github.com/AndoNorth/disyard/issues/1215) |
 
 ### Not reachable
 
 | Id | Why | Revisit |
 | --- | --- | --- |
-| `memory_unschedulable` | the dispatch API refuses a 1,025 MiB task at submit, so placement never sees it | [#1215](https://github.com/AndoNorth/disyard/issues/1215) |
 | `node_loss` on `ci` | preset `ci` has one simulate node; the scenario runs on `soak` only | [#1212](https://github.com/AndoNorth/disyard/issues/1212) |
 
 ## Long-run evidence from the soak
