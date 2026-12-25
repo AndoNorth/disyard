@@ -260,6 +260,9 @@ def _lose_input(client, events, batches, run: Run, label: str, allow_partial: bo
     seen = Lost()
     source, _ = waits.fresh_source(client, f"lost-{label}")
     document = jobs.two_chains((source, source), (echo_params(), SLOW), allow_partial=allow_partial)
+    # One task at a time places chain a's simulate before chain b's build, so the shared compile
+    # cannot hand chain b the simulate slot first and delay the result being deleted.
+    document["max_parallel"] = 1
     job_id = client.submit_one(document, batches())
     reference = waits.until_result(client, job_id, "a-sim", DRAIN_S)
     removed = store.remove(reference["uri"], "reaper", "workflow")

@@ -133,14 +133,13 @@ A missing alert or a slow recovery is a `revisit` issue and does not stop the ep
 A scenario that cannot reach its state on a preset records `not_reachable` with the measured peak or the refusal, and it is not proven there.
 Each item carries its revisit link.
 
-The newest records come from the whole-catalogue run of 2026-12-24 on preset `ci` (observability on), `api_killed_100k`, `compile_killed`, `aggregate_input_lost`, `aggregate_oom` and `aggregate_killed` from their runs of 2026-12-25 on the same preset, and `node_loss` from its soak record on preset `soak`.
-Every id has a record with `pass` or `not_reachable`, except one whose newest record fails:
-
-- `store_corrupt`: the record stops on a 90 s timeout waiting for a simulate result and marks `no_job_lost`, `no_job_doubled` and `outputs_per_attempt` false. The cause is not diagnosed yet.
+The newest records come from the whole-catalogue run of 2026-12-24 on preset `ci` (observability on), `api_killed_100k`, `compile_killed`, `store_corrupt`, `aggregate_input_lost`, `aggregate_oom` and `aggregate_killed` from their runs of 2026-12-25 on the same preset, and `node_loss` from its soak record on preset `soak`.
+Every id has a record with `pass` or `not_reachable`.
 
 `aggregate_oom` failed one of eleven runs earlier on 2026-12-25: the exec readiness probe started a process in the worker container at its lowered limit, the kernel killed the worker with the aggregate child, and the attempt ended as a heartbeat timeout.
 The probe now asks the worker over HTTP, and a task's processes are the OOM killer's first choice, so the next ten runs passed with one kernel kill each, of the child alone.
-A failed scenario is not a revisit under the rule above, and no issue covers `store_corrupt` yet.
+`store_corrupt` failed its 2026-12-24 record on a 90 s wait for chain a's simulate result: both chains share one compile, whichever asks first builds and simulates first on the one-slot worker, and chain b first delayed that result to about 108-120 s.
+The job now places one task at a time and the wait is 180 s; four runs of 2026-12-25 passed.
 The tables below are every record that ran over its bound or could not reach its state.
 
 ### Held, but slower than the bound

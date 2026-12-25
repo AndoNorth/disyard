@@ -15,6 +15,10 @@ from dsy_workflow.harness import echo_params
 ROOM = 3
 # Longer than the status poll, the read of the result and the forward to the store take.
 SLOW = {"mode": "slow_start", "seconds": 60}
+# Chain a's simulate result, which lands 47-62 s in when a-sim runs first. The ci simulate worker
+# has one slot, so a result that waits behind chain b's first component load and slow start
+# lands past 3 times the bound; the job places one task at a time so a-sim never does.
+RESULT_WAIT_S = 180.0
 
 
 def test_store_down(client: api.Api, events, batches, cluster):
@@ -75,8 +79,11 @@ def test_store_corrupt(client: api.Api, events, batches):
             (source, source),
             (echo_params(), {"workload": "fault", "seed": 7, "args": SLOW}),
         )
+        # Both chains share one source, so the first compile to ask builds it and that chain
+        # simulates first. One task at a time orders them a-build, a-sim, b-build, b-sim, agg.
+        document["max_parallel"] = 1
         job_id = client.submit_one(document, batches())
-        reference = waits.until_result(client, job_id, "a-sim", deadline_s)
+        reference = waits.until_result(client, job_id, "a-sim", RESULT_WAIT_S)
         damaged = store.damage(reference["uri"], "aggregate")
         restored = False
         try:
