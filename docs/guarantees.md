@@ -157,7 +157,7 @@ The tables below are every record that ran over its bound or could not reach its
 
 ## Long-run evidence from the soak
 
-The 72 h soak of epic #16 ran the platform at its caps with 14 disruptions, and its [result](characterization/soak-2026-12-20.md) is the long-run record of three guarantees.
+The 72 h soak of epic #16 ran the platform at its caps with 14 disruptions planned, of which only the 2 `worker_crash_hard` entries were injected ([#1276](https://github.com/AndoNorth/disyard/issues/1276)), and its [result](characterization/soak-2026-12-20.md) is the long-run record of three guarantees.
 
 | Criterion | Guarantee it observes | Result | Revisit |
 | --- | --- | --- | --- |
