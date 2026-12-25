@@ -5,14 +5,14 @@ Most rows come from the whole-catalogue run of 2026-12-24 on preset `ci` (observ
 
 - `engine_tempdb_long` takes the rerun of 2026-12-25.
 - `api_killed_100k` takes its run of 2026-12-25 after its resend was fixed to send the call again until every entry is answered.
-- `aggregate_oom` takes its 2026-12-24 record from an earlier run, since the whole-catalogue run did not produce one.
-- `aggregate_input_lost` and `node_loss` keep their 2026-12-19 records. `node_loss` runs only on preset `soak`, so its row is that soak record; the 2026-12-24 `ci` run recorded it `not_reachable`, as expected on one simulate node.
+- `aggregate_input_lost`, `aggregate_oom` and `aggregate_killed` take their runs of 2026-12-25, after their scenarios got a timeout above their waits, `aggregate_killed` deleted the pod Temporal showed running the attempt, and `aggregate_oom` read its memory from outside the worker's cgroup. In the whole-catalogue run the first two stopped at the 300 s test timeout and wrote no record. Of the eleven `aggregate_oom` runs that day with the scenario as it stands, one failed: an exec into the worker container at its lowered limit made the kernel kill the worker with the aggregate child.
+- `node_loss` keeps its 2026-12-19 record. It runs only on preset `soak`, so its row is that soak record; the 2026-12-24 `ci` run recorded it `not_reachable`, as expected on one simulate node.
 
 | Id | Preset | Verdict | Recovery | Bound | Over |
 | --- | --- | --- | --- | --- | --- |
-| `aggregate_input_lost` | ci | pass | 3.2 | 30.0 |  |
-| `aggregate_killed` | ci | fail | 62.2 | 175.0 |  |
-| `aggregate_oom` | ci | pass | 51.3 | 10.0 | yes |
+| `aggregate_input_lost` | ci | pass | 3.4 | 30.0 |  |
+| `aggregate_killed` | ci | pass | 110.1 | 175.0 |  |
+| `aggregate_oom` | ci | pass | 35.0 | 60.0 |  |
 | `api_killed_100k` | ci | pass | 85.3 | 945.0 |  |
 | `broker_restart` | ci | pass | 32.5 | 75.0 |  |
 | `bucket_write_role` | ci | pass |  | 5.0 |  |

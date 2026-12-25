@@ -133,12 +133,12 @@ A missing alert or a slow recovery is a `revisit` issue and does not stop the ep
 A scenario that cannot reach its state on a preset records `not_reachable` with the measured peak or the refusal, and it is not proven there.
 Each item carries its revisit link.
 
-The newest records come from the whole-catalogue run of 2026-12-24 on preset `ci` (observability on), `api_killed_100k` from its run of 2026-12-25 on the same preset, and `node_loss` from its soak record on preset `soak`.
-Every id has a record with `pass` or `not_reachable`, except two whose newest record fails:
+The newest records come from the whole-catalogue run of 2026-12-24 on preset `ci` (observability on), `api_killed_100k`, `aggregate_input_lost`, `aggregate_oom` and `aggregate_killed` from their runs of 2026-12-25 on the same preset, and `node_loss` from its soak record on preset `soak`.
+Every id has a record with `pass` or `not_reachable`, except one whose newest record fails:
 
 - `store_corrupt`: the record stops on a 90 s timeout waiting for a simulate result and marks `no_job_lost`, `no_job_doubled` and `outputs_per_attempt` false. The cause is not diagnosed yet.
-- `aggregate_killed`: every invariant held, and the aggregate started once. The cause is not proven.
 
+`aggregate_oom` passes in its newest record but failed one of the eleven runs of 2026-12-25 with the scenario as it stands: an exec into the worker container at its lowered limit made the kernel kill the worker with the aggregate child, so the worker restarted and the attempt ended as a heartbeat timeout.
 A failed scenario is not a revisit under the rule above, and no issue covers these two yet.
 The tables below are every record that ran over its bound or could not reach its state.
 
@@ -147,7 +147,6 @@ The tables below are every record that ran over its bound or could not reach its
 | Id | Preset | Recovery against the bound | Revisit |
 | --- | --- | --- | --- |
 | `memory_oom` | ci | 46.3 s against 45 s; the kill is reached and classified `oom_killed` | [#1217](https://github.com/AndoNorth/disyard/issues/1217) |
-| `aggregate_oom` | ci | 51.3 s against 10 s with the worker limit lowered to 300 MiB; the kill is reached and classified `aggregate_oom` | [#1217](https://github.com/AndoNorth/disyard/issues/1217) |
 | `memory_pending` | ci | 1,901 s against 1,845 s; the alert `DsyScheduleToStartBreached` fired | [#1215](https://github.com/AndoNorth/disyard/issues/1215) |
 
 ### Not reachable
