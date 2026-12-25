@@ -36,6 +36,7 @@ No database login, DSN or Secret reaches `dsy-workers`.
 ## Egress
 
 A NetworkPolicy per pool allows no ingress, and egress to DNS, the Temporal frontend and the object store only, plus the package mirror from the compile pod.
+The kubelet's readiness probe comes from the pod's own node, which a NetworkPolicy never blocks.
 With the observability switch on, the same policy also allows ingress from the Prometheus pods in `dsy-obs` on port 9464, the SDK metrics port named `metrics`, and egress to the collector (4318) and Pyroscope (4040) pods in `dsy-obs`.
 With the switch off the policy is as above, and the pod has no `OTEL_EXPORTER_OTLP_ENDPOINT` and resolves no name in `dsy-obs`.
 The probe prints what the pod reaches, `collector` and `pyroscope` among it, and exits 0 when that is what the policy allows: those two answer `ok` exactly when `OTEL_EXPORTER_OTLP_ENDPOINT` is set in the pod, and `refused` otherwise.
@@ -46,7 +47,10 @@ kubectl --context kind-dsy -n dsy-workers exec deploy/compile-worker -- python -
 
 ## Readiness and logs
 
-The service creates `/var/dsy/ready` once it polls, and the readiness probe tests for it.
+The service creates `/var/dsy/ready` once it polls and removes it when it starts to drain.
+It answers `GET /readyz` on port 8080, named `ready`, with 200 while the file exists and 503 otherwise, and the readiness probe asks there.
+The probe runs no command in the container: a process it started would be charged to the container's memory, and while a task's child holds the container at its limit, that process could make the kernel kill the worker along with the child.
+The service starts each task's child at the highest OOM score adjustment, which the child's own processes inherit, so a kill at the limit takes a process of the task before the worker.
 The module is ready when the Deployment is `Available`.
 The log names the queue polled, unversioned:
 

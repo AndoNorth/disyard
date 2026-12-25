@@ -12,8 +12,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+from dsy_servicekit.testing import free_port
 from dsy_storecheck.s3 import dump_credentials
-from dsy_worker.config import ENV, MIRROR_ENV, PREFIX_ENV
+from dsy_worker.config import ENV, MIRROR_ENV, PREFIX_ENV, READY_ADDRESS_ENV
 from dsy_workflow.contract import naming
 
 # The slot of each pool: simulate in the 512 MiB that spike S11 passed, since the 384 MiB of the ci
@@ -29,6 +30,7 @@ class Running:
     scratch: Path
     ready_file: Path
     log: Path
+    ready_port: int
 
     def stop(self) -> None:
         self.process.send_signal(signal.SIGTERM)
@@ -37,9 +39,11 @@ class Running:
         return self.log.read_text(errors="replace")
 
 
-def environment(pool: str, temporal: str, store, root: Path, prefix: str) -> dict[str, str]:
+def environment(
+    pool: str, temporal: str, store, root: Path, prefix: str, ready_port: int | None = None
+) -> dict[str, str]:
     """The environment of the pool's process, holding its own store identity only, on the host's
-    environment with no other DSY_ variable."""
+    environment with no other DSY_ variable, answering its readiness on `ready_port` when given."""
     credentials = root / "credentials.json"
     dump_credentials(credentials, {pool: store.credentials[pool]})
     given = {
@@ -52,6 +56,8 @@ def environment(pool: str, temporal: str, store, root: Path, prefix: str) -> dic
         ENV["ready_file"]: str(root / "ready"),
         PREFIX_ENV: prefix,
     }
+    if ready_port is not None:
+        given[READY_ADDRESS_ENV] = f"127.0.0.1:{ready_port}"
     if pool == "compile":
         # The workload library needs no package, so an empty wheelhouse stands in for the mirror.
         (root / "mirror").mkdir()
@@ -71,14 +77,15 @@ def worker(temporal, pool_store, tmp_path):
         root.mkdir()
         prefix = f"t-{uuid.uuid4().hex[:8]}-"
         log = root / "worker.log"
+        port = free_port()
         process = subprocess.Popen(
             [sys.executable, "-m", "dsy_worker", "--pool", pool],
-            env=environment(pool, temporal, pool_store, root, prefix),
+            env=environment(pool, temporal, pool_store, root, prefix, port),
             stdout=log.open("wb"),
             stderr=subprocess.STDOUT,
         )
         running = Running(
-            process, prefix + naming().pools[pool], root / "scratch", root / "ready", log
+            process, prefix + naming().pools[pool], root / "scratch", root / "ready", log, port
         )
         started.append(running)
         deadline = time.monotonic() + READY_S

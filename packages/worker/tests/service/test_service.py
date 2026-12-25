@@ -4,6 +4,7 @@ missing or malformed variable."""
 
 import asyncio
 import contextlib
+import http.client
 import os
 import subprocess
 import sys
@@ -13,6 +14,7 @@ from pathlib import Path
 
 import pytest
 from dsy_worker.config import ENV, MIRROR_ENV, PREFIX_ENV
+from dsy_worker.readiness import PATH as READY_PATH
 from dsy_worker.service import DRAIN
 from dsy_workflow.contract import check_failure
 from dsy_workflow.models import HeartbeatDetails, RaisedFailure, TaskInput
@@ -193,9 +195,11 @@ def test_cancel_during_drain_withdraws(worker, temporal, cases):
 @pytest.mark.pair
 @pytest.mark.seam
 def test_ready_file_while_polling(worker, temporal, tmp_path):
-    """The ready file exists once the worker polls and is gone once it stops, and a namespace
-    the server does not know fails the start without it, even when a killed process left one."""
+    """The ready file exists once the worker polls, the readiness address answers 200 for it, and
+    the file is gone once the worker stops, and a namespace the server does not know fails the
+    start without it, even when a killed process left one."""
     running = worker("aggregate")
+    assert ready_status(running.ready_port) == 200
     running.stop()
     assert running.process.wait(DRAIN.total_seconds()) == 0
     assert not running.ready_file.exists()
@@ -214,6 +218,15 @@ def test_ready_file_while_polling(worker, temporal, tmp_path):
     assert done.returncode != 0
     assert "nowhere" in done.stderr
     assert not Path(given[ENV["ready_file"]]).exists()
+
+
+def ready_status(port: int) -> int:
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    try:
+        connection.request("GET", READY_PATH)
+        return connection.getresponse().status
+    finally:
+        connection.close()
 
 
 def complete(root: Path) -> dict[str, str]:

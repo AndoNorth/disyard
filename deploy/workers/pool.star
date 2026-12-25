@@ -15,6 +15,11 @@ SCRATCH_ENV = {
     "UV_CACHE_DIR": SCRATCH + "/cache/uv",
 }
 READY = SCRATCH + "/ready"
+# Where the service answers the ready file's state over HTTP. The probe asks there instead of running
+# a command in the container, since a process it started would be charged to the container's memory,
+# which a task's child may hold at its limit.
+READY_PORT = 8080
+READY_PATH = "/readyz"
 CREDENTIALS = "/etc/dsy/store/credentials.json"
 # The user every pool image runs as.
 USER = 65532
@@ -106,6 +111,7 @@ def pool_worker(pool):
         "DSY_STORE_CREDENTIALS": CREDENTIALS,
         "DSY_SCRATCH": SCRATCH,
         "DSY_READY_FILE": READY,
+        "DSY_READY_ADDRESS": "0.0.0.0:%d" % READY_PORT,
         "DSY_METRICS_ADDRESS": "0.0.0.0:%d" % METRICS_PORT,
     }
     env.update(SCRATCH_ENV)
@@ -127,7 +133,8 @@ def pool_worker(pool):
         "apiVersion": "networking.k8s.io/v1",
         "kind": "NetworkPolicy",
         "metadata": {"name": name, "namespace": namespace},
-        # Without the switch there is no ingress rule, so nothing reaches the pod.
+        # Without the switch there is no ingress rule, so nothing reaches the pod but its own node's kubelet probe,
+        # which a policy never blocks.
         "spec": policy,
     }))
 
@@ -178,13 +185,21 @@ def pool_worker(pool):
                     "containers": [{
                         "name": name,
                         "image": image,
-                        "ports": [{"name": "metrics", "containerPort": METRICS_PORT}],
+                        "ports": [
+                            {"name": "metrics", "containerPort": METRICS_PORT},
+                            {"name": "ready", "containerPort": READY_PORT},
+                        ],
                         "env": [{"name": k, "value": v} for k, v in sorted(env.items())] + [{
                             "name": "DSY_SLOT_MEMORY_MIB",
                             "valueFrom": {"resourceFieldRef": {"resource": "limits.memory", "divisor": "1Mi"}},
                         }],
                         # The service creates the file once it polls, and removes it when it starts to drain.
-                        "readinessProbe": {"exec": {"command": ["test", "-e", READY]}, "periodSeconds": 5},
+                        # Its event loop answers, so the timeout allows for a moment of other work on it.
+                        "readinessProbe": {
+                            "httpGet": {"path": READY_PATH, "port": "ready"},
+                            "periodSeconds": 5,
+                            "timeoutSeconds": 5,
+                        },
                         "resources": res,
                         "securityContext": hardened,
                         "volumeMounts": [
