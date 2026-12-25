@@ -138,8 +138,9 @@ Every id has a record with `pass` or `not_reachable`, except one whose newest re
 
 - `store_corrupt`: the record stops on a 90 s timeout waiting for a simulate result and marks `no_job_lost`, `no_job_doubled` and `outputs_per_attempt` false. The cause is not diagnosed yet.
 
-`aggregate_oom` passes in its newest record but failed one of the eleven runs of 2026-12-25 with the scenario as it stands: an exec into the worker container at its lowered limit made the kernel kill the worker with the aggregate child, so the worker restarted and the attempt ended as a heartbeat timeout.
-A failed scenario is not a revisit under the rule above, and no issue covers these two yet.
+`aggregate_oom` failed one of eleven runs earlier on 2026-12-25: the exec readiness probe started a process in the worker container at its lowered limit, the kernel killed the worker with the aggregate child, and the attempt ended as a heartbeat timeout.
+The probe now asks the worker over HTTP, and a task's processes are the OOM killer's first choice, so the next ten runs passed with one kernel kill each, of the child alone.
+A failed scenario is not a revisit under the rule above, and no issue covers `store_corrupt` yet.
 The tables below are every record that ran over its bound or could not reach its state.
 
 ### Held, but slower than the bound
