@@ -203,12 +203,16 @@ class Killed:
         ).fetchone()[0]
 
     def resend(self, patience_s: float) -> list[dict]:
-        """The whole call again, as a client does once its call broke, until a pod answers it."""
+        """The whole call again, as a client does once its call broke, and again until one call
+        answers every entry. Right after the replacement pod is ready, the host port can still drop
+        a call before its status line, which ends it with no answer and no error."""
+        entries = set(range(len(self.seen.ids)))
         end = time.monotonic() + patience_s
         while True:
             again = Call(self.seen.world.client.url(DISPATCH, "batches"), self.seen.lines, 600.0)
             again.join()
-            if again.error is None or time.monotonic() > end:
+            answered = {a["index"] for a in again.answers if a.get("index") is not None}
+            if answered == entries or time.monotonic() > end:
                 return again.answers
             time.sleep(2.0)
 

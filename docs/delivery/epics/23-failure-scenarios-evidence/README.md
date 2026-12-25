@@ -3,7 +3,8 @@
 The newest record of each catalogue id. Recovery and bound are in seconds; a failed row's recovery is what its record measured before it stopped.
 Most rows come from the whole-catalogue run of 2026-12-24 on preset `ci` (observability on). The rows that differ:
 
-- `api_killed_100k` and `engine_tempdb_long` take the rerun of 2026-12-25.
+- `engine_tempdb_long` takes the rerun of 2026-12-25.
+- `api_killed_100k` takes its run of 2026-12-25 after its resend was fixed to send the call again until every entry is answered.
 - `aggregate_oom` takes its 2026-12-24 record from an earlier run, since the whole-catalogue run did not produce one.
 - `aggregate_input_lost` and `node_loss` keep their 2026-12-19 records. `node_loss` runs only on preset `soak`, so its row is that soak record; the 2026-12-24 `ci` run recorded it `not_reachable`, as expected on one simulate node.
 
@@ -12,7 +13,7 @@ Most rows come from the whole-catalogue run of 2026-12-24 on preset `ci` (observ
 | `aggregate_input_lost` | ci | pass | 3.2 | 30.0 |  |
 | `aggregate_killed` | ci | fail | 62.2 | 175.0 |  |
 | `aggregate_oom` | ci | pass | 51.3 | 10.0 | yes |
-| `api_killed_100k` | ci | fail | 3.4 | 945.0 |  |
+| `api_killed_100k` | ci | pass | 85.3 | 945.0 |  |
 | `broker_restart` | ci | pass | 32.5 | 75.0 |  |
 | `bucket_write_role` | ci | pass |  | 5.0 |  |
 | `cached_wasm_corrupt` | ci | pass | 14.7 | 120.0 |  |
