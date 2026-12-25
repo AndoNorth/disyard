@@ -166,7 +166,7 @@ def test_the_record_times_each_step_of_the_recovery_from_the_outage_start(make_r
 def test_the_record_it_writes_holds_the_bound_and_the_invariants_of_the_catalogue_entry(make_run):
     _, run, verdict = go(make_run)
     written = read(run.finish(verdict.outcome, verdict.invariants, verdict.recovered_s))
-    assert written.bound.value_s == 175.0
+    assert written.bound.value_s == 187.0
     assert set(written.invariants) == {"no_job_lost", "no_job_doubled", "caps_hold"}
 
 
