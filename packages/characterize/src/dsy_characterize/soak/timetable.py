@@ -16,7 +16,7 @@ from pathlib import Path
 from dsy_faults.bounds import REPO_ROOT, bound_s
 from dsy_faults.cluster import Cluster, Observation, Pod, State
 from dsy_faults.errors import FaultsError
-from dsy_faults.runner import catalogue
+from dsy_faults.runner import Stop, catalogue, run_one
 from dsy_faults.scenario import Entry
 
 SCHEMA = "urn:dsy:schema:baseline:timetable:1.0"
@@ -237,9 +237,46 @@ def hard_kill_simulate_worker(pods: Pods) -> Injector:
 
 
 def cluster_injectors(pods: Pods) -> dict[str, Injector]:
-    """The disruptions a `Cluster` alone can run. The rest are run by the scenario functions of the
-    failure catalogue's acceptance package, which the runner passes in as `injectors`."""
+    """The disruptions a `Cluster` alone can run. The rest are run through the failure catalogue by
+    `catalogue_injectors`."""
     return {"worker_crash_hard": hard_kill_simulate_worker(pods)}
+
+
+class NotReachable(FaultsError):
+    """The scenario ran and found nothing to disturb, so no fault was injected."""
+
+
+class _Unmarked:
+    """The soak marks each disruption on the dashboards itself, so the catalogue runner's own marks
+    would double each one."""
+
+    def post(self, *_args, **_kwargs) -> None:
+        pass
+
+    def run(self, *_args, **_kwargs) -> None:
+        pass
+
+
+def catalogue_injector(directory: Path) -> Injector:
+    """Runs the entry's own test of the failure catalogue, as `just failures -k <id>` does, and
+    closes the batches it submitted. The record it writes lands under `directory`, and a verdict
+    other than `pass`, or a job left open, is a failed injection."""
+
+    def inject(cluster: Cluster, entry: Entry, seed: int) -> None:
+        verdict, closed = run_one(entry, directory, _Unmarked(), Stop())  # type: ignore[arg-type]
+        if verdict == "not_reachable":
+            raise NotReachable(f"{entry.id} found nothing to disturb")
+        if verdict != "pass" or not closed:
+            raise FaultsError(f"{entry.id}: verdict {verdict}, batches closed: {closed}")
+
+    return inject
+
+
+def catalogue_injectors(directory: Path, entries: list[Entry] | None = None) -> dict[str, Injector]:
+    """An injector for every scenario the timetable can plan, other than the ones `Cluster` runs."""
+    wanted = {*DISRUPTIONS, MIRROR_DISRUPTION, *_poison_ids(entries or catalogue())}
+    own = cluster_injectors(lambda _selector: [])
+    return {i: catalogue_injector(directory) for i in sorted(wanted) if i not in own}
 
 
 @dataclass(frozen=True)
@@ -275,6 +312,8 @@ def run_timetable(
             try:
                 injector(cluster, entry, item.seed)
                 verdict = "pass"
+            except NotReachable:
+                verdict = "not_reachable"
             except FaultsError:
                 verdict = "fail"
         cluster.annotate(f"{item.scenario}: {verdict}")

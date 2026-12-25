@@ -898,7 +898,10 @@ def live_ports(
         jobs, long_job_id = live_jobs(folder, resume, stack, time.time())
     return Ports(
         cluster=cluster,
-        injectors=timetable.cluster_injectors(cluster.pods),
+        injectors={
+            **timetable.catalogue_injectors(folder.path / "scenarios"),
+            **timetable.cluster_injectors(cluster.pods),
+        },
         preflight=lambda: preflight.evaluate(
             preflight.read_probe(PRESET, PREFLIGHT_JOBS, MODES["run"].length_s, EXPORT_INTERVAL_S)
         ),
