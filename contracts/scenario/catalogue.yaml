@@ -704,22 +704,31 @@ entries:
       - no_job_doubled
       - caps_hold
     bound:
-      formula: heartbeat_s * 2 + backoff_s + pod_restart_s
+      formula: heartbeat_s * (outage_fraction + heartbeats) + ready_s + retry_wait_s
       inputs:
         heartbeat_s:
           kind: contract
           path: contracts/temporal/pools.yaml
           key: pools.simulate.heartbeat_s
-        backoff_s:
+        outage_fraction:
           kind: estimate
-          value: 10
-          source: first infrastructure backoff of the retry policy, in no contract key; the first measured run replaces
-            it
-        pod_restart_s:
+          value: 0.5
+          source: the short outage of the scenario is this fraction of the heartbeat timeout (FRACTION in
+            engines/outage.py), counted because the recovery is timed from the moment Temporal goes down
+        heartbeats:
           kind: estimate
-          value: 45
-          source: pod restart and warm-up of a worker, an estimate of the workers epic; the first measured run replaces
-            it
+          value: 2
+          source: heartbeat periods a running task takes to learn of a delivered cancel; the task stopped 4.8 s after
+            delivery in the run of 24 Dec and 105.5 s after it in the run of 25 Dec
+        ready_s:
+          kind: estimate
+          value: 5
+          source: Temporal and both API ports ready after the outage ends, 3.3 s and 3.4 s in the two runs
+        retry_wait_s:
+          kind: estimate
+          value: 32
+          source: the dispatch retrier's next per-row backoff after a 30 s outage (1, 2, 4, 8, 16, then 32 s), the
+            longest a request can wait once Temporal is back; delivery took 1 s in both runs
     promise: false
     preset: ci
     tier: T2
