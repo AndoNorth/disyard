@@ -6,6 +6,7 @@ Most rows come from the whole-catalogue run of 2026-12-24 on preset `ci` (observ
 - `engine_tempdb_long` takes the rerun of 2026-12-25.
 - `api_killed_100k` takes its run of 2026-12-25 after its resend was fixed to send the call again until every entry is answered.
 - `aggregate_input_lost`, `aggregate_oom` and `aggregate_killed` take their runs of 2026-12-25, after their scenarios got a timeout above their waits, `aggregate_killed` deleted the pod Temporal showed running the attempt, and `aggregate_oom` read its memory from outside the worker's cgroup. In the whole-catalogue run the first two stopped at the 300 s test timeout and wrote no record. Of the eleven `aggregate_oom` runs that day with the scenario as it stands, one failed: an exec into the worker container at its lowered limit made the kernel kill the worker with the aggregate child.
+- `compile_killed` takes its run of 2026-12-25, after its scenario waited for Temporal to show the build attempt started on the compile worker pod before deleting it. All eleven runs that day with the scenario as it stands passed, each with the first attempt ended by its heartbeat timeout and the build run again once.
 - `node_loss` keeps its 2026-12-19 record. It runs only on preset `soak`, so its row is that soak record; the 2026-12-24 `ci` run recorded it `not_reachable`, as expected on one simulate node.
 
 | Id | Preset | Verdict | Recovery | Bound | Over |
@@ -30,7 +31,7 @@ Most rows come from the whole-catalogue run of 2026-12-24 on preset `ci` (observ
 | `ckpt_state_layout_change` | ci | pass |  | 120.0 |  |
 | `ckpt_worker_kill` | ci | pass | 4.2 | 120.0 |  |
 | `ckpt_worker_kill_graceful` | ci | pass | 0.0 | 120.0 |  |
-| `compile_killed` | ci | pass | 86.3 | 235.0 |  |
+| `compile_killed` | ci | pass | 83.2 | 235.0 |  |
 | `compile_mirror_down` | ci | pass | 33.2 | 40.0 |  |
 | `compile_oom` | ci | pass | 15.0 | 20.0 |  |
 | `compile_stampede` | ci | pass | 42.1 | 240.0 |  |

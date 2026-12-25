@@ -133,7 +133,7 @@ A missing alert or a slow recovery is a `revisit` issue and does not stop the ep
 A scenario that cannot reach its state on a preset records `not_reachable` with the measured peak or the refusal, and it is not proven there.
 Each item carries its revisit link.
 
-The newest records come from the whole-catalogue run of 2026-12-24 on preset `ci` (observability on), `api_killed_100k`, `aggregate_input_lost`, `aggregate_oom` and `aggregate_killed` from their runs of 2026-12-25 on the same preset, and `node_loss` from its soak record on preset `soak`.
+The newest records come from the whole-catalogue run of 2026-12-24 on preset `ci` (observability on), `api_killed_100k`, `compile_killed`, `aggregate_input_lost`, `aggregate_oom` and `aggregate_killed` from their runs of 2026-12-25 on the same preset, and `node_loss` from its soak record on preset `soak`.
 Every id has a record with `pass` or `not_reachable`, except one whose newest record fails:
 
 - `store_corrupt`: the record stops on a 90 s timeout waiting for a simulate result and marks `no_job_lost`, `no_job_doubled` and `outputs_per_attempt` false. The cause is not diagnosed yet.
