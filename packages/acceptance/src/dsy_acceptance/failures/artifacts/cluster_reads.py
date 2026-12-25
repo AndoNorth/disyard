@@ -1,5 +1,6 @@
-"""Reads of the cluster that the compile scenarios judge a run by: the pods of a worker pool, the
-exit classes its attempts were counted under, and the compile cache entries of the index."""
+"""Reads of the cluster that the compile and aggregate scenarios judge a run by: the pods of a
+worker pool and the memory their cgroups count, the exit classes its attempts were counted under,
+and the compile cache entries of the index."""
 
 import json
 import re
@@ -40,40 +41,64 @@ def worker_pods(selector: str) -> list[WorkerPod]:
     ]
 
 
-def _cgroup_value(deployment: str, name: str, namespace: str) -> int:
-    out = subprocess.run(
-        [
-            "kubectl",
-            f"--context={CONTEXT}",
-            "-n",
-            namespace,
-            "exec",
-            f"deploy/{deployment}",
-            "--",
-            "cat",
-            f"/sys/fs/cgroup/{name}",
-        ],
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
-    return int(out)
+NODE_READER = "dsy-node-reader"
 
 
-def container_memory_bytes(deployment: str, namespace: str = "dsy-workers") -> int:
-    """The memory of the pod of the deployment as its cgroup counts it now."""
-    return _cgroup_value(deployment, "memory.current", namespace)
+@dataclass(frozen=True)
+class PodCgroup:
+    """The cgroup of one pod, read through the node-reader pod on its node (deploy/node-reader).
+    A read runs in the reader and never in the pod: a process started inside a cgroup held at its
+    memory limit can be killed before it prints."""
+
+    reader: str
+    path: str
+
+    def read(self, name: str) -> int:
+        return int(_reader(self.reader, "cat", f"{self.path}/{name}"))
 
 
-def container_limit_bytes(deployment: str, namespace: str = "dsy-workers") -> int:
-    """The memory limit of the pod of the deployment, as its cgroup holds it."""
-    return _cgroup_value(deployment, "memory.max", namespace)
+def pod_cgroup(selector: str) -> PodCgroup:
+    """The cgroup of the one running pod a label selector matches."""
+    items = json.loads(_kubectl("get", "pods", "-A", "-l", selector, "-o", "json"))["items"]
+    running = [
+        i
+        for i in items
+        if i["status"].get("phase") == "Running" and not i["metadata"].get("deletionTimestamp")
+    ]
+    if len(running) != 1:
+        raise RuntimeError(f"{len(running)} running pods match {selector}, not one")
+    pod = running[0]
+    node = pod["spec"]["nodeName"]
+    reader = _kubectl(
+        "-n",
+        NODE_READER,
+        "get",
+        "pods",
+        "-l",
+        "app=node-reader",
+        "--field-selector",
+        f"spec.nodeName={node},status.phase=Running",
+        "-o",
+        "jsonpath={.items[0].metadata.name}",
+    ).strip()
+    # The kubelet's systemd cgroup driver names a pod's slice after its uid with underscores.
+    slice_name = f"*pod{pod['metadata']['uid'].replace('-', '_')}.slice"
+    found = _reader(
+        reader, "find", "/sys/fs/cgroup", "-maxdepth", "4", "-type", "d", "-name", slice_name
+    ).split()
+    if len(found) != 1:
+        raise RuntimeError(f"pod {pod['metadata']['name']} has {len(found)} cgroups on {node}")
+    return PodCgroup(reader, found[0])
 
 
 def _kubectl(*args: str) -> str:
     return subprocess.run(
         ["kubectl", f"--context={CONTEXT}", *args], capture_output=True, text=True, check=True
     ).stdout
+
+
+def _reader(pod: str, *command: str) -> str:
+    return _kubectl("-n", NODE_READER, "exec", pod, "-c", "reader", "--", *command)
 
 
 def container_memory(deployment: str, namespace: str = "dsy-workers") -> tuple[str, str]:

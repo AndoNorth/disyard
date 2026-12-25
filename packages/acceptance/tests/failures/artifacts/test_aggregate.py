@@ -143,7 +143,8 @@ def test_aggregate_oom(client: api.Api, events, batches):
 
 def _aggregate_oom(client: api.Api, events, batches, run: Run) -> None:
     pool_mib = _pool_mib()
-    limit_mib = _limit_mib()
+    cgroup = reads.pod_cgroup(AGGREGATE_POD)
+    limit_mib = cgroup.read("memory.max") / 2**20
     run.observe(
         f"the aggregate worker's memory request and limit are lowered to {LOWERED_MIB} MiB for "
         f"this run, {limit_mib:.0f} MiB at its cgroup, against the {pool_mib} MiB of "
@@ -153,7 +154,7 @@ def _aggregate_oom(client: api.Api, events, batches, run: Run) -> None:
     source = client.upload_source(heavy_result.result_bundle(f"heavy-{time.time_ns()}"))
     document = heavy_result.document(api.template(source, echo_params()))
     job_id = client.submit_one(document, batches())
-    peak = _peak_during_aggregate(client, job_id)
+    peak = _peak_during_aggregate(client, job_id, cgroup)
     status = waits.until_terminal(client, job_id, HEAVY_S)
     rows = events(job_id)
     after = reads.worker_pods(AGGREGATE_POD)
@@ -314,11 +315,7 @@ def _pool_mib() -> int:
     return pools["aggregate"]["memory_mib"]
 
 
-def _limit_mib() -> float:
-    return reads.container_limit_bytes(AGGREGATE) / 2**20
-
-
-def _peak_during_aggregate(client: api.Api, job_id: str) -> int:
+def _peak_during_aggregate(client: api.Api, job_id: str, cgroup: reads.PodCgroup) -> int:
     """The most memory the aggregate pod held, sampled while the workflow says the aggregate runs
     and until the job ends."""
     peak = 0
@@ -329,6 +326,6 @@ def _peak_during_aggregate(client: api.Api, job_id: str) -> int:
             break
         tasks = (status.get("detail") or {}).get("tasks", [])
         if any(t["id"] == "agg" and t["state"] == "running" for t in tasks):
-            peak = max(peak, reads.container_memory_bytes(AGGREGATE))
+            peak = max(peak, cgroup.read("memory.current"))
         time.sleep(0.25)
     return peak
