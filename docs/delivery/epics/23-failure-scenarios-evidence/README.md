@@ -6,6 +6,7 @@ Most rows come from the whole-catalogue run of 2026-12-24 on preset `ci` (observ
 - `engine_tempdb_long` takes the rerun of 2026-12-25.
 - `api_killed_100k` takes its run of 2026-12-25 after its resend was fixed to send the call again until every entry is answered.
 - `aggregate_input_lost`, `aggregate_oom` and `aggregate_killed` take their runs of 2026-12-25, after their scenarios got a timeout above their waits, `aggregate_killed` deleted the pod Temporal showed running the attempt, and `aggregate_oom` read its memory from outside the worker's cgroup. In the whole-catalogue run the first two stopped at the 300 s test timeout and wrote no record. Of the eleven `aggregate_oom` runs that day with the scenario as it stands, one failed: an exec into the worker container at its lowered limit made the kernel kill the worker with the aggregate child. Its row takes the last of ten later runs, all passed, after the readiness probe moved to HTTP and a task's processes became the OOM killer's first choice; each had one kernel kill, of the child alone.
+- `store_corrupt` takes its run of 2026-12-25. Its 2026-12-24 record failed on a 90 s wait: both chains share one compile, so the chain that asked first built and simulated first on the one-slot worker, and when that was chain b, chain a's result landed at about 108-120 s. The job now sets `max_parallel` 1, which orders a-build, a-sim, b-build, b-sim, agg, and waits 180 s for the result. Four runs passed, each in 115-118 s with one `aggregate_input_corrupt` failure. `aggregate_input_lost` has the same layout and takes the same `max_parallel` 1; its two runs passed.
 - `compile_killed` takes its run of 2026-12-25, after its scenario waited for Temporal to show the build attempt started on the compile worker pod before deleting it. All eleven runs that day with the scenario as it stands passed, each with the first attempt ended by its heartbeat timeout and the build run again once.
 - `node_loss` keeps its 2026-12-19 record. It runs only on preset `soak`, so its row is that soak record; the 2026-12-24 `ci` run recorded it `not_reachable`, as expected on one simulate node.
 
@@ -67,7 +68,7 @@ Most rows come from the whole-catalogue run of 2026-12-24 on preset `ci` (observ
 | `rollout_pool_worker` | ci | pass | 41.8 | 55.0 |  |
 | `rollout_workflow_worker` | ci | pass | 1.6 | 75.0 |  |
 | `scheduler_restart` | ci | pass | 16.3 | 55.0 |  |
-| `store_corrupt` | ci | fail |  | 30.0 |  |
+| `store_corrupt` | ci | pass |  | 30.0 |  |
 | `store_down` | ci | pass | 12.2 | 165.0 |  |
 | `terminate_batch` | ci | pass | 8.1 | 48.0 |  |
 | `terminate_single` | ci | pass | 7.8 | 48.0 |  |
