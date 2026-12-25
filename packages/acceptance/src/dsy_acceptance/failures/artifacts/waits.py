@@ -110,18 +110,6 @@ def until_gone(listing: Callable[[], Sequence], timeout_s: float, what: str) -> 
     wait(lambda: not listing(), timeout_s, f"{what} to be gone")
 
 
-def until_task_state(client: api.Api, job_id: str, task: str, state: str, timeout_s: float) -> None:
-    """Blocks until the workflow reports the task in `state`. The status reads the workflow, which
-    leads the event rows by seconds, so an injection that must land inside a short attempt waits
-    on this and not on an event."""
-
-    def reached() -> bool:
-        detail = client.status(job_id).get("detail") or {}
-        return any(t["id"] == task and t["state"] == state for t in detail.get("tasks", []))
-
-    wait(reached, timeout_s, f"{task} of {job_id} to be {state}", every_s=0.25)
-
-
 def until_attempt_on(job_id: str, worker: str, timeout_s: float) -> str:
     """The pod of the `worker` deployment that Temporal shows running an activity of the job,
     waited for to the deadline. The status names a task running from the moment the workflow places

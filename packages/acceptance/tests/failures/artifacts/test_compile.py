@@ -14,6 +14,7 @@ from dsy_workflow.harness import REAL_ENTRY, echo_params
 
 ROOM = 3
 COMPILE_POD = "app.kubernetes.io/name=compile-worker"
+COMPILE = "compile-worker"
 MIRROR = "dsy-infra/mirror"
 MIRROR_POD = "app=mirror"
 # More than the 1 GiB of a compile slot, so the build child is killed and not the worker.
@@ -186,12 +187,14 @@ def test_compile_killed(client: api.Api, events, database, batches, cluster):
         deadline_s = ROOM * run.bound_s
         source, _ = waits.fresh_source(client, "killed")
         job_id = client.submit_one(api.template(source, echo_params()), batches())
-        waits.until_task_state(client, job_id, "build", "running", deadline_s)
-        before = reads.worker_pods(COMPILE_POD)
+        running_on = waits.until_attempt_on(job_id, COMPILE, deadline_s)
         killed_at = time.time()
-        cluster.delete_pod(COMPILE_POD, 0)
+        deleted = cluster.delete_pod(COMPILE_POD, 0)
         cluster.annotate(f"compile_killed: {job_id} the compile worker is force deleted")
-        run.observe(f"job {job_id}: force deleted {[p.name for p in before]} during the compile")
+        run.observe(
+            f"job {job_id}: force deleted {[p.name for p in deleted]} while Temporal showed the "
+            f"build attempt running on {running_on}"
+        )
         status = waits.until_terminal(client, job_id, deadline_s)
         rows = events(job_id)
         after = reads.worker_pods(COMPILE_POD)
