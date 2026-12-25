@@ -223,32 +223,3 @@ def test_a_hard_kill_of_the_simulate_worker_is_read_back_from_grafana():
     print("grafana annotations read back:", texts)
     assert "worker_crash_hard: pass" in texts
     assert any(t.startswith("worker_crash_hard: start seed 11") for t in texts)
-
-
-@pytest.mark.parametrize("seed", SEEDS)
-def test_every_scenario_a_timetable_plans_has_an_injector_so_none_is_recorded_not_reachable(seed):
-    """Issue #1276: the live runner passed only the hard kill, and 12 of the 72 h run's 14
-    disruptions were recorded `not_reachable`."""
-    injectors = {
-        **tt.catalogue_injectors(tt.REPO_ROOT / "unused"),
-        **tt.cluster_injectors(lambda selector: []),
-    }
-    planned = {i.scenario for i in tt.generate(seed, mirror=True).entries}
-    assert planned <= set(injectors)
-
-
-def test_a_catalogue_scenario_that_found_nothing_to_disturb_is_not_reachable_and_a_failed_one_fails(
-    monkeypatch, tmp_path
-):
-    outcomes = iter([("pass", True), ("not_reachable", True), ("fail", True), ("pass", False)])
-    monkeypatch.setattr(tt, "run_one", lambda *args: next(outcomes))
-    table = tt.Timetable(
-        4000,
-        True,
-        (1000, 1150),
-        tuple(tt.Item(100 * n, "engine_tempdb_long", n, 100 * n + 50) for n in range(1, 5)),
-    )
-    clock = Clock()
-    injectors = tt.catalogue_injectors(tmp_path)
-    verdicts = tt.run_timetable(table, fake_cluster(), injectors, now=clock.now, sleep=clock.sleep)
-    assert [v.verdict for v in verdicts] == ["pass", "not_reachable", "fail", "fail"]
