@@ -6,13 +6,13 @@ and aggregates the results, on Temporal and a fixed-size local Kubernetes cluste
 ## Shape
 Temporal owns job state. RabbitMQ carries job intake only. Layer 1 admission releases jobs,
 layer 2 placement picks a pool queue for each task. Postgres (TimescaleDB) and object storage hold the rest.
-Detail: docs/architecture/.
+Detail: [docs/architecture/](docs/architecture/README.md).
 
 ## Where to look
 | Need | Go to |
 |------|-------|
 | What a project term means, and which source owns it | [docs/glossary.md](docs/glossary.md) |
-| Why the system has this shape | docs/architecture/ (draw.io diagrams today, a note per area is added as each domain executes) |
+| Why the system has this shape | [docs/architecture/README.md](docs/architecture/README.md), the overview and index of the diagrams |
 | How to run and test | docs/dev-setup.md |
 | What a domain must deliver, and how delivery is run | the Delivery section below |
 
@@ -24,7 +24,7 @@ Only the captain, firstmate and agents managing the PoC need this material. Gene
 
 ## Working here
 Epics are broad specs. Before executing a domain, align the design with the captain and update
-the area's architecture note. During execution, rely on the architecture and the epic breakdown spec in docs/delivery/epics/.
+the area's architecture note, which is its diagram in docs/architecture/. During execution, rely on the architecture and the epic breakdown spec in docs/delivery/epics/.
 When a domain closes, refine the note and the epic with what was learned.
 
 ## Conventions

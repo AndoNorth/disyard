@@ -12,6 +12,7 @@ Lane issues are filed on GitHub only after approval, and the other lanes start o
 Before executing a domain, its breakdown spec is reviewed once by the captain.
 Approval is the alignment, and no separate design meeting is held.
 During execution, work relies on the architecture note, the pinned contracts and the epic.
+The architecture notes are [the overview](../architecture/README.md) and the diagram of each area, which counts as that area's note.
 When a domain closes, the note and the epic are refined with what was learned.
 
 ## Artifacts, one source of truth each
@@ -20,7 +21,7 @@ When a domain closes, the note and the epic are refined with what was learned.
 | --- | --- | --- |
 | What a domain must deliver | the epic issue (label `epic`, GitHub Project 2) | GitHub issue |
 | How to deliver it in parallel | `docs/delivery/epics/NN-<slug>.md` | repo file, reviewed as a PR |
-| Why the system has this shape | `docs/architecture/` (draw.io files, one note per area as each domain executes) | repo files |
+| Why the system has this shape | `docs/architecture/` (the overview and one draw.io diagram per area, each counted as its area's note) | repo files |
 | Pinned contracts | `contracts/<name>/` | schema files, tables, test vectors, a loader test, `README.md` |
 | How a release is cut | [`docs/delivery/release-process.md`](release-process.md) | repo file |
 | Spike results | `docs/delivery/spikes/S<n>/<slug>.md`, throwaway code in `docs/delivery/spikes/S<n>/code/` | repo files |
