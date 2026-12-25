@@ -45,10 +45,10 @@ NODE_READER = "dsy-node-reader"
 
 
 @dataclass(frozen=True)
-class PodCgroup:
-    """The cgroup of one pod, read through the node-reader pod on its node (deploy/node-reader).
-    A read runs in the reader and never in the pod: a process started inside a cgroup held at its
-    memory limit can be killed before it prints."""
+class Cgroup:
+    """A cgroup on a node, read through the node-reader pod there (deploy/node-reader). A read runs
+    in the reader and never in the pod the cgroup holds: a process started inside a cgroup held at
+    its memory limit can be killed before it prints."""
 
     reader: str
     path: str
@@ -57,8 +57,11 @@ class PodCgroup:
         return int(_reader(self.reader, "cat", f"{self.path}/{name}"))
 
 
-def pod_cgroup(selector: str) -> PodCgroup:
-    """The cgroup of the one running pod a label selector matches."""
+def pod_cgroups(selector: str, container: str) -> tuple[Cgroup, Cgroup]:
+    """The cgroup of the one running pod a label selector matches, and that of its named container.
+    The pod's cgroup counts the memory of all its containers and outlives a restart of one. Its
+    limit also covers the init containers, so a container's own limit is read from the container's
+    cgroup, which a restart of the container replaces."""
     items = json.loads(_kubectl("get", "pods", "-A", "-l", selector, "-o", "json"))["items"]
     running = [
         i
@@ -81,14 +84,17 @@ def pod_cgroup(selector: str) -> PodCgroup:
         "-o",
         "jsonpath={.items[0].metadata.name}",
     ).strip()
-    # The kubelet's systemd cgroup driver names a pod's slice after its uid with underscores.
+    # The kubelet's systemd cgroup driver names a pod's slice after its uid with underscores, and
+    # containerd names a container's scope beneath it after the container's id.
     slice_name = f"*pod{pod['metadata']['uid'].replace('-', '_')}.slice"
     found = _reader(
         reader, "find", "/sys/fs/cgroup", "-maxdepth", "4", "-type", "d", "-name", slice_name
     ).split()
     if len(found) != 1:
         raise RuntimeError(f"pod {pod['metadata']['name']} has {len(found)} cgroups on {node}")
-    return PodCgroup(reader, found[0])
+    [status] = [s for s in pod["status"]["containerStatuses"] if s["name"] == container]
+    scope = f"cri-containerd-{status['containerID'].removeprefix('containerd://')}.scope"
+    return Cgroup(reader, found[0]), Cgroup(reader, f"{found[0]}/{scope}")
 
 
 def _kubectl(*args: str) -> str:
