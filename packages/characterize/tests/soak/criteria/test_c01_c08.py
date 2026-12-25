@@ -94,6 +94,22 @@ def test_c2_fails_a_second_completion_and_a_second_committed_attempt():
     assert (c2(evidence).verdict, c2(evidence).value) == ("fail", jobs + tasks)
 
 
+def test_c2_passes_the_second_commit_of_a_compile_task_that_follows_a_resume():
+    """Intent: C2 counts once per resume (#1232). A resumed patch run committed `c0-build` on
+    attempt 1 at 61 s and on attempt 2 at 64 s, with `job.resumed` at 63 s between them."""
+    evidence = fixture("c02_pass_resumed")
+    assert [r["attempt"] for r in evidence["events"] if ".task.succeeded." in r["type"]] == [1, 2]
+    assert (c2(evidence).verdict, c2(evidence).value) == ("pass", 0)
+
+
+def test_c2_fails_a_third_commit_that_no_resume_precedes_and_names_it():
+    """Intent: C2 counts once per resume (#1232): one resume allows one more commit, so attempt 3
+    at 65 s after the only resume at 63 s is a real second commit."""
+    result = c2(fixture("c02_fail_recommitted"))
+    assert (result.verdict, result.value) == ("fail", 1)
+    assert [d for d in result.detail if d.endswith(" c0-build 3")]
+
+
 def test_c2_counts_a_redelivered_event_once():
     evidence = fixture("c02_pass")
     evidence["events"] += evidence["events"]

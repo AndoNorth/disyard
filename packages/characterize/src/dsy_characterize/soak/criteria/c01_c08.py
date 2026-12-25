@@ -10,6 +10,7 @@ import math
 import statistics
 from collections import Counter, defaultdict
 from dataclasses import dataclass
+from datetime import datetime
 
 from dsy_broker.tenancy import load as load_tenancy
 
@@ -20,6 +21,7 @@ JOB_TERMINAL = frozenset(
     {"job.succeeded", "job.partial", "job.failed", "job.cancelled", "job.terminated"}
 )
 TASK_COMMIT = "task.succeeded"
+JOB_RESUME = "job.resumed"
 # The catalogue entries whose injection publishes one message that the consumer dead-letters.
 POISONING = frozenset({"poison_message", "poison_previous_major", "poison_schema_invalid"})
 PROFILE = "soak"
@@ -63,25 +65,44 @@ def _name(event_type: str) -> str:
     return event_type.removeprefix("dev.dsy.").rsplit(".v", 1)[0]
 
 
+def _moment(value: float | str) -> float:
+    """An event time as epoch seconds, from the export's epoch or the ISO text of a stored row."""
+    if isinstance(value, str):
+        return datetime.fromisoformat(value).timestamp()
+    return float(value)
+
+
 def c2(evidence: dict) -> Outcome:
-    """Jobs with a second completion plus tasks with a second committed attempt."""
+    """Jobs with a second completion plus task commits that no resume separates from the commit
+    before them. A resume with a patch runs the changed compile tasks again, so each `job.resumed`
+    between two commits of a task allows the second one."""
     rows = {row["event_id"]: row for row in evidence["events"]}.values()
     completions: Counter[str] = Counter()
-    attempts: defaultdict[tuple[str, str], set[int]] = defaultdict(set)
+    commits: defaultdict[tuple[str, str], list[tuple[float, int]]] = defaultdict(list)
+    resumes: defaultdict[str, list[float]] = defaultdict(list)
     for row in rows:
         kind = _name(row["type"])
         if kind in JOB_TERMINAL:
             completions[row["job_id"]] += 1
         elif kind == TASK_COMMIT:
-            attempts[(row["job_id"], row["task_id"])].add(row["attempt"])
+            commits[(row["job_id"], row["task_id"])].append(
+                (_moment(row["event_time"]), row["attempt"])
+            )
+        elif kind == JOB_RESUME:
+            resumes[row["job_id"]].append(_moment(row["event_time"]))
     doubled = sorted(job for job, n in completions.items() if n > 1)
-    recommitted = sorted(task for task, seen in attempts.items() if len(seen) > 1)
+    recommitted = []
+    for (job, task), seen in sorted(commits.items()):
+        seen.sort()
+        for (before, _), (after, attempt) in zip(seen, seen[1:], strict=False):
+            if not any(before < at <= after for at in resumes[job]):
+                recommitted.append((job, task, attempt))
     detail = [f"second completion {job}" for job in doubled]
-    detail += [f"second committed attempt {job} {task}" for job, task in recommitted]
+    detail += [f"second committed attempt {job} {task} {a}" for job, task, a in recommitted]
     return _outcome(
         "C2",
         len(doubled) + len(recommitted),
-        "event rows: jobs with two completions plus tasks with two committed attempts",
+        "event rows: jobs with two completions plus task commits with no resume since the last",
         detail,
     )
 

@@ -76,7 +76,7 @@ The criteria code reads each bound from this table and does not repeat it.
 | Id | What the value is | Direction | Bound | Unit | Source of the value |
 | --- | --- | --- | --- | --- | --- |
 | C1 | jobs lost or duplicated | max | 0 | count | `dsy-load reconcile` classes `lost` and `duplicated`, and the event rows |
-| C2 | jobs with a second completion plus tasks with a second committed attempt | max | 0 | count | event rows |
+| C2 | jobs with a second completion plus task commits with no `job.resumed` since the task's previous commit | max | 0 | count | event rows |
 | C3 | digests that differ on the host recompute of `verify=1` | max | 0 | count | the host recompute |
 | C4 | dead-letter messages that were not injected | max | 0 | count | broker dead-letter counts less the poison entries of the timetable |
 | C5 | late maximum working set over the mid-run median, worst long-lived component, with no `OOMKilled` | max | 1.2 | ratio | cAdvisor `container_memory_working_set_bytes`, and `OOMKilled` from kube-state-metrics and the monitor's pod reads |

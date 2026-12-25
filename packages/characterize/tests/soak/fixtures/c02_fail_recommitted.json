@@ -1,0 +1,67 @@
+{
+  "evidence": {
+    "events": [
+      {
+        "attempt": null,
+        "body": "{\"data\":{},\"datacontenttype\":\"application/json\",\"dataschema\":\"urn:dsy:schema:job.published:1.0\",\"id\":\"0be8f06b-928a-5b9d-933f-e1ca6a89143b\",\"jobclass\":\"short\",\"jobid\":\"c37a493a-b318-5427-8503-8860a76dfd37\",\"priorityclass\":\"standard\",\"source\":\"/dsy/test\",\"specversion\":\"1.0\",\"subject\":\"c37a493a-b318-5427-8503-8860a76dfd37\",\"tenant\":\"steady\",\"time\":\"2026-12-06T10:01:00.000000Z\",\"traceparent\":\"00-11111111111111111111111111111111-2222222222222222-01\",\"type\":\"dev.dsy.job.published.v1\"}",
+        "event_id": "/dsy/test#0be8f06b-928a-5b9d-933f-e1ca6a89143b",
+        "event_time": "2026-12-06T10:01:00+00:00",
+        "job_id": "c37a493a-b318-5427-8503-8860a76dfd37",
+        "task_id": null,
+        "tenant": "steady",
+        "type": "dev.dsy.job.published.v1"
+      },
+      {
+        "attempt": 1,
+        "body": "{\"attempt\":1,\"data\":{},\"datacontenttype\":\"application/json\",\"dataschema\":\"urn:dsy:schema:task.succeeded:1.0\",\"id\":\"e56e10b8-2c33-5146-b8aa-2975df14dcbf\",\"jobclass\":\"short\",\"jobid\":\"c37a493a-b318-5427-8503-8860a76dfd37\",\"priorityclass\":\"standard\",\"source\":\"/dsy/test\",\"specversion\":\"1.0\",\"subject\":\"c37a493a-b318-5427-8503-8860a76dfd37/c0-build\",\"taskid\":\"c0-build\",\"tenant\":\"steady\",\"time\":\"2026-12-06T10:01:01.000000Z\",\"traceparent\":\"00-11111111111111111111111111111111-2222222222222222-01\",\"type\":\"dev.dsy.task.succeeded.v1\"}",
+        "event_id": "/dsy/test#e56e10b8-2c33-5146-b8aa-2975df14dcbf",
+        "event_time": "2026-12-06T10:01:01+00:00",
+        "job_id": "c37a493a-b318-5427-8503-8860a76dfd37",
+        "task_id": "c0-build",
+        "tenant": "steady",
+        "type": "dev.dsy.task.succeeded.v1"
+      },
+      {
+        "attempt": null,
+        "body": "{\"data\":{},\"datacontenttype\":\"application/json\",\"dataschema\":\"urn:dsy:schema:job.paused:1.0\",\"id\":\"6391ae63-c45d-5b2f-b8e4-2b76ca21f6c6\",\"jobclass\":\"short\",\"jobid\":\"c37a493a-b318-5427-8503-8860a76dfd37\",\"priorityclass\":\"standard\",\"source\":\"/dsy/test\",\"specversion\":\"1.0\",\"subject\":\"c37a493a-b318-5427-8503-8860a76dfd37\",\"tenant\":\"steady\",\"time\":\"2026-12-06T10:01:02.000000Z\",\"traceparent\":\"00-11111111111111111111111111111111-2222222222222222-01\",\"type\":\"dev.dsy.job.paused.v1\"}",
+        "event_id": "/dsy/test#6391ae63-c45d-5b2f-b8e4-2b76ca21f6c6",
+        "event_time": "2026-12-06T10:01:02+00:00",
+        "job_id": "c37a493a-b318-5427-8503-8860a76dfd37",
+        "task_id": null,
+        "tenant": "steady",
+        "type": "dev.dsy.job.paused.v1"
+      },
+      {
+        "attempt": null,
+        "body": "{\"data\":{},\"datacontenttype\":\"application/json\",\"dataschema\":\"urn:dsy:schema:job.resumed:1.0\",\"id\":\"da49e37a-43ed-528b-ae74-d05e7ed88250\",\"jobclass\":\"short\",\"jobid\":\"c37a493a-b318-5427-8503-8860a76dfd37\",\"priorityclass\":\"standard\",\"source\":\"/dsy/test\",\"specversion\":\"1.0\",\"subject\":\"c37a493a-b318-5427-8503-8860a76dfd37\",\"tenant\":\"steady\",\"time\":\"2026-12-06T10:01:03.000000Z\",\"traceparent\":\"00-11111111111111111111111111111111-2222222222222222-01\",\"type\":\"dev.dsy.job.resumed.v1\"}",
+        "event_id": "/dsy/test#da49e37a-43ed-528b-ae74-d05e7ed88250",
+        "event_time": "2026-12-06T10:01:03+00:00",
+        "job_id": "c37a493a-b318-5427-8503-8860a76dfd37",
+        "task_id": null,
+        "tenant": "steady",
+        "type": "dev.dsy.job.resumed.v1"
+      },
+      {
+        "attempt": 2,
+        "body": "{\"attempt\":2,\"data\":{},\"datacontenttype\":\"application/json\",\"dataschema\":\"urn:dsy:schema:task.succeeded:1.0\",\"id\":\"cf841298-8084-5596-8085-db7e01e8e773\",\"jobclass\":\"short\",\"jobid\":\"c37a493a-b318-5427-8503-8860a76dfd37\",\"priorityclass\":\"standard\",\"source\":\"/dsy/test\",\"specversion\":\"1.0\",\"subject\":\"c37a493a-b318-5427-8503-8860a76dfd37/c0-build\",\"taskid\":\"c0-build\",\"tenant\":\"steady\",\"time\":\"2026-12-06T10:01:04.000000Z\",\"traceparent\":\"00-11111111111111111111111111111111-2222222222222222-01\",\"type\":\"dev.dsy.task.succeeded.v1\"}",
+        "event_id": "/dsy/test#cf841298-8084-5596-8085-db7e01e8e773",
+        "event_time": "2026-12-06T10:01:04+00:00",
+        "job_id": "c37a493a-b318-5427-8503-8860a76dfd37",
+        "task_id": "c0-build",
+        "tenant": "steady",
+        "type": "dev.dsy.task.succeeded.v1"
+      },
+      {
+        "attempt": 3,
+        "body": "{\"attempt\":3,\"data\":{},\"datacontenttype\":\"application/json\",\"dataschema\":\"urn:dsy:schema:task.succeeded:1.0\",\"id\":\"1d10804f-3327-5764-b01f-fd3f3192d19a\",\"jobclass\":\"short\",\"jobid\":\"c37a493a-b318-5427-8503-8860a76dfd37\",\"priorityclass\":\"standard\",\"source\":\"/dsy/test\",\"specversion\":\"1.0\",\"subject\":\"c37a493a-b318-5427-8503-8860a76dfd37/c0-build\",\"taskid\":\"c0-build\",\"tenant\":\"steady\",\"time\":\"2026-12-06T10:01:05.000000Z\",\"traceparent\":\"00-11111111111111111111111111111111-2222222222222222-01\",\"type\":\"dev.dsy.task.succeeded.v1\"}",
+        "event_id": "/dsy/test#1d10804f-3327-5764-b01f-fd3f3192d19a",
+        "event_time": "2026-12-06T10:01:05+00:00",
+        "job_id": "c37a493a-b318-5427-8503-8860a76dfd37",
+        "task_id": "c0-build",
+        "tenant": "steady",
+        "type": "dev.dsy.task.succeeded.v1"
+      }
+    ]
+  },
+  "provenance": "recorded: events built and encoded by dsy_events"
+}
