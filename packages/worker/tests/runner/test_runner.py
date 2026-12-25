@@ -1,5 +1,5 @@
-"""The runner with host processes: the group stop, the parent death signal, the live line reader,
-the tail, and the OOM fact read from a memory.events file."""
+"""The runner with host processes: the group stop, the parent death signal, the OOM score of the
+task's processes, the live line reader, the tail, and the OOM fact read from memory.events."""
 
 import asyncio
 import signal
@@ -123,6 +123,28 @@ def test_parent_death_kills_child(tmp_path):
     finally:
         worker.kill()
         worker.wait()
+
+
+def test_task_processes_are_the_oom_killers_first_choice(tmp_path):
+    """The child and a grandchild it starts carry the highest OOM score adjustment, 1000, and the
+    worker keeps its own, so a kill at the container's limit ends the task and never the worker."""
+    script = (
+        "import subprocess\n"
+        "print(open('/proc/self/oom_score_adj').read().strip(), flush=True)\n"
+        "subprocess.run(['cat', '/proc/self/oom_score_adj'], check=True)\n"
+    )
+    worker = Path("/proc/self/oom_score_adj")
+    before = worker.read_text()
+
+    async def body():
+        child = await Child.start(python(script), tmp_path)
+        return await output(child), await child.wait()
+
+    lines, exit = run(body())
+    assert exit == Exit(0, None, False)
+    assert lines == ["1000", "1000"]
+    assert before.strip() != "1000"
+    assert worker.read_text() == before
 
 
 def test_heartbeat_lines_parsed_live(tmp_path):

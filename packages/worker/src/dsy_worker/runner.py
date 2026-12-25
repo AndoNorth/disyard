@@ -1,5 +1,6 @@
-"""The one way the worker starts a child: in its own process group that dies with the worker,
-with its output read live into a tail and the heartbeat parser, and stopped as a group."""
+"""The one way the worker starts a child: in its own process group that dies with the worker and
+that the OOM killer takes before the worker, with its output read live into a tail and the
+heartbeat parser, and stopped as a group."""
 
 import asyncio
 import ctypes
@@ -23,6 +24,13 @@ CHUNK_BYTES = TAIL_BYTES
 STOP_GRACE_S = 5.0
 
 PR_SET_PDEATHSIG = 1
+# The kernel's highest OOM score adjustment, which a process may set on itself unprivileged and its
+# descendants inherit. A kill at the container's limit then takes a process of the task before the
+# worker, whatever their sizes, since the worker's own score cannot be lowered without privilege.
+# The kernel also sets it on every process sharing the writer's memory, so it is written only after
+# a real fork, never a vfork, which the pre-exec function guarantees.
+OOM_SCORE_ADJ = b"1000"
+OOM_SCORE_ADJ_FILE = "/proc/self/oom_score_adj"
 # Loaded before any fork, so the child only calls into it.
 _prctl = ctypes.CDLL(None, use_errno=True).prctl
 
@@ -70,7 +78,7 @@ class Child:
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.STDOUT,
             start_new_session=True,
-            preexec_fn=lambda: _die_with(parent),
+            preexec_fn=lambda: _before_exec(parent),
         )
         return cls(process, oom_before, memory_events)
 
@@ -148,11 +156,20 @@ class Child:
             pass
 
 
-def _die_with(parent: int) -> None:
-    """Runs in the child before exec: SIGKILL when the worker dies, and exit if it already has."""
+def _before_exec(parent: int) -> None:
+    """Runs in the child before exec: SIGKILL when the worker dies, exit if it already has, and the
+    OOM killer's first choice in the container."""
     if _prctl(PR_SET_PDEATHSIG, signal.SIGKILL, 0, 0, 0) != 0:
         os._exit(127)
     if os.getppid() != parent:
+        os._exit(127)
+    try:
+        fd = os.open(OOM_SCORE_ADJ_FILE, os.O_WRONLY)
+        try:
+            os.write(fd, OOM_SCORE_ADJ)
+        finally:
+            os.close(fd)
+    except OSError:
         os._exit(127)
 
 

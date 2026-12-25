@@ -18,8 +18,9 @@ import yaml
 from dsy_runtime.command import PAGE, command
 from dsy_runtime.pins import GUEST_MIN_PAGES
 from dsy_storecheck.s3 import Creds, dump_credentials
-from dsy_worker.config import ENV, MIRROR_ENV
+from dsy_worker.config import ENV, MIRROR_ENV, READY_ADDRESS_ENV
 from dsy_worker.pools.simulate import WORKER_RESERVE_MIB
+from dsy_worker.readiness import PATH as READY_PATH
 
 ROOT = Path(__file__).resolve().parents[2]
 POOLS = ("compile", "simulate", "aggregate")
@@ -264,7 +265,13 @@ def test_pod_settings_and_readiness(rendered, pool):
         assert c["securityContext"]["readOnlyRootFilesystem"] is True
         assert c["securityContext"]["allowPrivilegeEscalation"] is False
     [container] = spec["containers"]
-    assert container["readinessProbe"]["exec"]["command"] == ["test", "-e", "/var/dsy/ready"]
+    # Over HTTP at the address and path the service answers, since an exec probe's process would be
+    # charged to the container's memory, which a task's child may hold at its limit.
+    probe = container["readinessProbe"]
+    assert "exec" not in probe
+    assert probe["httpGet"] == {"path": READY_PATH, "port": "ready"}
+    ports = {p["name"]: p["containerPort"] for p in container["ports"]}
+    assert env_of(objects, pool)[READY_ADDRESS_ENV] == f"0.0.0.0:{ports['ready']}"
     template = objects["Deployment", f"{pool}-worker"]["spec"]["template"]["metadata"]
     assert template["annotations"]["kubectl.kubernetes.io/default-container"] == container["name"]
 
@@ -339,7 +346,9 @@ def env_of(objects, pool: str) -> dict:
 def test_metrics_port_is_named_and_the_address_is_set_either_way(rendered, rendered_on, pool):
     for _, objects in (rendered, rendered_on):
         [container] = pod(objects, pool)["containers"]
-        assert container["ports"] == [{"name": "metrics", "containerPort": 9464}]
+        assert [p for p in container["ports"] if p["name"] == "metrics"] == [
+            {"name": "metrics", "containerPort": 9464}
+        ]
         assert env_of(objects, pool)["DSY_METRICS_ADDRESS"] == "0.0.0.0:9464"
 
 

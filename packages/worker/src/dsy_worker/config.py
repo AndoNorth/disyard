@@ -25,6 +25,8 @@ ENV = {
 MIRROR_ENV = "DSY_MIRROR"
 # Optional: put in front of the pool's queue name, so one run can hold queues of its own.
 PREFIX_ENV = "DSY_POOL_QUEUE_PREFIX"
+# Optional: the host:port where the worker answers its readiness over HTTP (dsy_worker.readiness).
+READY_ADDRESS_ENV = "DSY_READY_ADDRESS"
 
 
 @dataclass(frozen=True)
@@ -39,6 +41,7 @@ class Config:
     ready_file: Path
     mirror: str | None = None
     queue_prefix: str = ""
+    ready_address: tuple[str, int] | None = None
 
     @property
     def queue(self) -> str:
@@ -65,10 +68,20 @@ class Config:
             ready_file=Path(environ[ENV["ready_file"]]),
             mirror=environ.get(MIRROR_ENV) if pool == "compile" else None,
             queue_prefix=environ.get(PREFIX_ENV, ""),
+            ready_address=_address(environ[READY_ADDRESS_ENV])
+            if environ.get(READY_ADDRESS_ENV)
+            else None,
         )
         if not re.fullmatch(QUEUE, config.queue):
             raise ConfigError(f"{PREFIX_ENV} gives the queue {config.queue!r}, outside {QUEUE}")
         return config
+
+
+def _address(value: str) -> tuple[str, int]:
+    host, _, port = value.rpartition(":")
+    if not host or not port.isdigit() or not 0 < int(port) < 65536:
+        raise ConfigError(f"{READY_ADDRESS_ENV} is {value!r}, not host:port")
+    return host, int(port)
 
 
 def load(pool: str, environ: Mapping[str, str]) -> Config:

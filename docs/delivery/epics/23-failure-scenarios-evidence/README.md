@@ -5,7 +5,7 @@ Most rows come from the whole-catalogue run of 2026-12-24 on preset `ci` (observ
 
 - `engine_tempdb_long` takes the rerun of 2026-12-25.
 - `api_killed_100k` takes its run of 2026-12-25 after its resend was fixed to send the call again until every entry is answered.
-- `aggregate_input_lost`, `aggregate_oom` and `aggregate_killed` take their runs of 2026-12-25, after their scenarios got a timeout above their waits, `aggregate_killed` deleted the pod Temporal showed running the attempt, and `aggregate_oom` read its memory from outside the worker's cgroup. In the whole-catalogue run the first two stopped at the 300 s test timeout and wrote no record. Of the eleven `aggregate_oom` runs that day with the scenario as it stands, one failed: an exec into the worker container at its lowered limit made the kernel kill the worker with the aggregate child.
+- `aggregate_input_lost`, `aggregate_oom` and `aggregate_killed` take their runs of 2026-12-25, after their scenarios got a timeout above their waits, `aggregate_killed` deleted the pod Temporal showed running the attempt, and `aggregate_oom` read its memory from outside the worker's cgroup. In the whole-catalogue run the first two stopped at the 300 s test timeout and wrote no record. Of the eleven `aggregate_oom` runs that day with the scenario as it stands, one failed: an exec into the worker container at its lowered limit made the kernel kill the worker with the aggregate child. Its row takes the last of ten later runs, all passed, after the readiness probe moved to HTTP and a task's processes became the OOM killer's first choice; each had one kernel kill, of the child alone.
 - `compile_killed` takes its run of 2026-12-25, after its scenario waited for Temporal to show the build attempt started on the compile worker pod before deleting it. All eleven runs that day with the scenario as it stands passed, each with the first attempt ended by its heartbeat timeout and the build run again once.
 - `node_loss` keeps its 2026-12-19 record. It runs only on preset `soak`, so its row is that soak record; the 2026-12-24 `ci` run recorded it `not_reachable`, as expected on one simulate node.
 
@@ -13,7 +13,7 @@ Most rows come from the whole-catalogue run of 2026-12-24 on preset `ci` (observ
 | --- | --- | --- | --- | --- | --- |
 | `aggregate_input_lost` | ci | pass | 3.4 | 30.0 |  |
 | `aggregate_killed` | ci | pass | 110.1 | 175.0 |  |
-| `aggregate_oom` | ci | pass | 35.0 | 60.0 |  |
+| `aggregate_oom` | ci | pass | 35.8 | 60.0 |  |
 | `api_killed_100k` | ci | pass | 85.3 | 945.0 |  |
 | `broker_restart` | ci | pass | 32.5 | 75.0 |  |
 | `bucket_write_role` | ci | pass |  | 5.0 |  |
