@@ -5,6 +5,7 @@ catalogue."""
 import json
 import time
 
+import pytest
 import yaml
 from dsy_acceptance.clients import api
 from dsy_acceptance.e2e import negatives
@@ -28,6 +29,12 @@ HEAVY_S = 420.0
 # Between what the pod holds before the reduce, about 205 MiB anonymous, and its peak on the heavy
 # result, about 385 MiB, so the kernel kills the aggregate child and nothing else.
 LOWERED_MIB = 300
+# A scenario waits on several jobs and rollouts in turn, each to a deadline of its own. Their sum
+# passes the default of the suite and stays under this timeout, so a wait that runs out fails the
+# scenario before the timeout does. The signal method fails the test inside its body, so the
+# scenario still writes its record and runs its cleanup; the default thread method ends the process
+# and skips both.
+pytestmark = pytest.mark.timeout(3600, method="signal")
 
 
 def test_malformed_block(client: api.Api, events, batches):
@@ -187,15 +194,23 @@ def _aggregate_oom(client: api.Api, events, batches, run: Run) -> None:
 def test_aggregate_killed(client: api.Api, events, batches, cluster):
     with Run("aggregate_killed") as run:
         deadline_s = ROOM * run.bound_s + HEAVY_S
+        reads.until_rolled_out(AGGREGATE)
+        settled = reads.worker_pods(AGGREGATE_POD)
+        run.observe(
+            f"the aggregate worker's rollout is complete before the job, pods "
+            f"{[(p.name, p.restarts) for p in settled]}"
+        )
         source = client.upload_source(heavy_result.result_bundle(f"heavy-{time.time_ns()}"))
         document = heavy_result.document(api.template(source, echo_params()))
         job_id = client.submit_one(document, batches())
-        waits.until_task_state(client, job_id, "agg", "running", deadline_s)
-        before = reads.worker_pods(AGGREGATE_POD)
+        running_on = waits.until_attempt_on(job_id, AGGREGATE, deadline_s)
         killed_at = time.time()
-        cluster.delete_pod(AGGREGATE_POD, 0)
+        deleted = cluster.delete_pod(AGGREGATE_POD, 0)
         cluster.annotate(f"aggregate_killed: {job_id} the aggregate worker is force deleted")
-        run.observe(f"job {job_id}: force deleted {[p.name for p in before]} during the aggregate")
+        run.observe(
+            f"job {job_id}: force deleted {[p.name for p in deleted]} while Temporal showed the "
+            f"aggregate attempt running on {running_on}"
+        )
         status = waits.until_terminal(client, job_id, deadline_s)
         rows = events(job_id)
         failed = ev.failed_attempts(rows, "agg")

@@ -1,14 +1,19 @@
 """Waits on the state of a job, each with the deadline its caller derives from a bound."""
 
+import asyncio
 import time
 import uuid
 from collections.abc import Callable, Sequence
 
+from dsy_clusterkit import INFRA, until
 from dsy_workflow.harness.cluster import TERMINAL
+from temporalio.api.enums.v1 import PendingActivityState
+from temporalio.service import RPCError
 
-from ...clients import api
+from ...clients import api, temporal
 from ...e2e import wait
 from ...fixtures import bundles
+from ...smoke import forwarded
 from .events import failed_attempts, started_attempts
 
 
@@ -115,3 +120,30 @@ def until_task_state(client: api.Api, job_id: str, task: str, state: str, timeou
         return any(t["id"] == task and t["state"] == state for t in detail.get("tasks", []))
 
     wait(reached, timeout_s, f"{task} of {job_id} to be {state}", every_s=0.25)
+
+
+def until_attempt_on(job_id: str, worker: str, timeout_s: float) -> str:
+    """The pod of the `worker` deployment that Temporal shows running an activity of the job,
+    waited for to the deadline. The status names a task running from the moment the workflow places
+    it, before steps of its own and before Temporal hands the activity to a worker, so an injection
+    that must land on the pod holding the attempt waits on this."""
+
+    async def poll(address: str) -> str:
+        client = await temporal.connect(address)
+
+        async def running_on() -> str | None:
+            try:
+                described = await temporal.describe(client, job_id)
+            except RPCError:
+                return None
+            for pending in described.raw_description.pending_activities:
+                pod = pending.last_worker_identity.partition("@")[2]
+                started = pending.state == PendingActivityState.PENDING_ACTIVITY_STATE_STARTED
+                if started and pod.startswith(f"{worker}-"):
+                    return pod
+            return None
+
+        return await until(running_on, timeout_s, f"an attempt of {job_id} on {worker}", 0.25)
+
+    with forwarded(INFRA, "svc/temporal-frontend", 7233) as address:
+        return asyncio.run(poll(address))

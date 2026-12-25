@@ -94,6 +94,12 @@ def set_container_memory(
     spec = {"containers": [{"name": container, "resources": resources}]}
     patch = {"spec": {"template": {"spec": spec}}}
     _kubectl("-n", namespace, "patch", "deployment", deployment, "-p", json.dumps(patch))
+    until_rolled_out(deployment, namespace)
+
+
+def until_rolled_out(deployment: str, namespace: str = "dsy-workers") -> None:
+    """Returns once the deployment's last rollout has left only pods of its current template, all
+    ready, and raises CalledProcessError when that takes longer than kubectl's 300 s."""
     _kubectl("-n", namespace, "rollout", "status", f"deployment/{deployment}", "--timeout=300s")
 
 
