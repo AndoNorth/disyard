@@ -133,14 +133,13 @@ A missing alert or a slow recovery is a `revisit` issue and does not stop the ep
 A scenario that cannot reach its state on a preset records `not_reachable` with the measured peak or the refusal, and it is not proven there.
 Each item carries its revisit link.
 
-The newest records come from the whole-catalogue run of 2026-12-24 on preset `ci` (observability on), and `node_loss` from its soak record on preset `soak`.
-Every id has a record with `pass` or `not_reachable`, except three whose newest record fails:
+The newest records come from the whole-catalogue run of 2026-12-24 on preset `ci` (observability on), `api_killed_100k` from its run of 2026-12-25 on the same preset, and `node_loss` from its soak record on preset `soak`.
+Every id has a record with `pass` or `not_reachable`, except two whose newest record fails:
 
-- `api_killed_100k`: `no_job_lost` is false. The dispatch pod was killed with 10,000 rows accepted, the resend returned with no error, and 11,000 of 100,000 rows were accepted. Its 2026-12-24 and 2026-12-25 records fail the same way.
 - `store_corrupt`: the record stops on a 90 s timeout waiting for a simulate result and marks `no_job_lost`, `no_job_doubled` and `outputs_per_attempt` false. The cause is not diagnosed yet.
 - `aggregate_killed`: every invariant held, and the aggregate started once. The cause is not proven.
 
-A failed scenario is not a revisit under the rule above, and no issue covers these three yet.
+A failed scenario is not a revisit under the rule above, and no issue covers these two yet.
 The tables below are every record that ran over its bound or could not reach its state.
 
 ### Held, but slower than the bound
