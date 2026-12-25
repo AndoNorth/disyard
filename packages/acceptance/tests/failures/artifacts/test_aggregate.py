@@ -5,6 +5,7 @@ catalogue."""
 import json
 import time
 
+import pytest
 import yaml
 from dsy_acceptance.clients import api
 from dsy_acceptance.e2e import negatives
@@ -28,6 +29,12 @@ HEAVY_S = 420.0
 # Between what the pod holds before the reduce, about 205 MiB anonymous, and its peak on the heavy
 # result, about 385 MiB, so the kernel kills the aggregate child and nothing else.
 LOWERED_MIB = 300
+# A scenario waits on several jobs and rollouts in turn, each to a deadline of its own. Their sum
+# passes the default of the suite and stays under this timeout, so a wait that runs out fails the
+# scenario before the timeout does. The signal method fails the test inside its body, so the
+# scenario still writes its record and runs its cleanup; the default thread method ends the process
+# and skips both.
+pytestmark = pytest.mark.timeout(3600, method="signal")
 
 
 def test_malformed_block(client: api.Api, events, batches):
@@ -125,7 +132,7 @@ def test_aggregate_oom(client: api.Api, events, batches):
         container, original = reads.container_memory(AGGREGATE)
         reads.set_container_memory(AGGREGATE, container, f"{LOWERED_MIB}Mi")
         try:
-            _aggregate_oom(client, events, batches, run)
+            _aggregate_oom(client, events, batches, run, container)
         finally:
             reads.set_container_memory(AGGREGATE, container, original)
             run.observe(
@@ -134,9 +141,10 @@ def test_aggregate_oom(client: api.Api, events, batches):
             )
 
 
-def _aggregate_oom(client: api.Api, events, batches, run: Run) -> None:
+def _aggregate_oom(client: api.Api, events, batches, run: Run, container: str) -> None:
     pool_mib = _pool_mib()
-    limit_mib = _limit_mib()
+    pod, worker = reads.pod_cgroups(AGGREGATE_POD, container)
+    limit_mib = worker.read("memory.max") / 2**20
     run.observe(
         f"the aggregate worker's memory request and limit are lowered to {LOWERED_MIB} MiB for "
         f"this run, {limit_mib:.0f} MiB at its cgroup, against the {pool_mib} MiB of "
@@ -146,15 +154,16 @@ def _aggregate_oom(client: api.Api, events, batches, run: Run) -> None:
     source = client.upload_source(heavy_result.result_bundle(f"heavy-{time.time_ns()}"))
     document = heavy_result.document(api.template(source, echo_params()))
     job_id = client.submit_one(document, batches())
-    peak = _peak_during_aggregate(client, job_id)
+    peak = _peak_during_aggregate(client, job_id, pod)
     status = waits.until_terminal(client, job_id, HEAVY_S)
     rows = events(job_id)
     after = reads.worker_pods(AGGREGATE_POD)
     failed = ev.failed_attempts(rows, "agg")
     run.observe(
         f"job {job_id}: a result of {heavy_result.ROWS} rows; the aggregate ended "
-        f"{status['status']} after {_agg_s(rows)} s; the pod held at most {peak / 2**20:.0f} "
-        f"MiB of {limit_mib:.0f} MiB while it ran"
+        f"{status['status']} after {_agg_s(rows)} s; while it ran the pod's cgroup, which also "
+        f"counts the pod's pause container, held at most {peak / 2**20:.0f} MiB against the "
+        f"worker container's {limit_mib:.0f} MiB"
     )
     run.observe(
         f"aggregate worker pods before {[(p.name, p.restarts) for p in before]}, after "
@@ -187,15 +196,23 @@ def _aggregate_oom(client: api.Api, events, batches, run: Run) -> None:
 def test_aggregate_killed(client: api.Api, events, batches, cluster):
     with Run("aggregate_killed") as run:
         deadline_s = ROOM * run.bound_s + HEAVY_S
+        reads.until_rolled_out(AGGREGATE)
+        settled = reads.worker_pods(AGGREGATE_POD)
+        run.observe(
+            f"the aggregate worker's rollout is complete before the job, pods "
+            f"{[(p.name, p.restarts) for p in settled]}"
+        )
         source = client.upload_source(heavy_result.result_bundle(f"heavy-{time.time_ns()}"))
         document = heavy_result.document(api.template(source, echo_params()))
         job_id = client.submit_one(document, batches())
-        waits.until_task_state(client, job_id, "agg", "running", deadline_s)
-        before = reads.worker_pods(AGGREGATE_POD)
+        running_on = waits.until_attempt_on(job_id, AGGREGATE, deadline_s)
         killed_at = time.time()
-        cluster.delete_pod(AGGREGATE_POD, 0)
+        deleted = cluster.delete_pod(AGGREGATE_POD, 0)
         cluster.annotate(f"aggregate_killed: {job_id} the aggregate worker is force deleted")
-        run.observe(f"job {job_id}: force deleted {[p.name for p in before]} during the aggregate")
+        run.observe(
+            f"job {job_id}: force deleted {[p.name for p in deleted]} while Temporal showed the "
+            f"aggregate attempt running on {running_on}"
+        )
         status = waits.until_terminal(client, job_id, deadline_s)
         rows = events(job_id)
         failed = ev.failed_attempts(rows, "agg")
@@ -299,11 +316,7 @@ def _pool_mib() -> int:
     return pools["aggregate"]["memory_mib"]
 
 
-def _limit_mib() -> float:
-    return reads.container_limit_bytes(AGGREGATE) / 2**20
-
-
-def _peak_during_aggregate(client: api.Api, job_id: str) -> int:
+def _peak_during_aggregate(client: api.Api, job_id: str, pod: reads.Cgroup) -> int:
     """The most memory the aggregate pod held, sampled while the workflow says the aggregate runs
     and until the job ends."""
     peak = 0
@@ -314,6 +327,6 @@ def _peak_during_aggregate(client: api.Api, job_id: str) -> int:
             break
         tasks = (status.get("detail") or {}).get("tasks", [])
         if any(t["id"] == "agg" and t["state"] == "running" for t in tasks):
-            peak = max(peak, reads.container_memory_bytes(AGGREGATE))
+            peak = max(peak, pod.read("memory.current"))
         time.sleep(0.25)
     return peak
