@@ -1,15 +1,25 @@
 """The verdicts of E.2 against fakes (issue #1021): control requests accepted while Temporal is down
 are applied once it is back with the accepted-job count unchanged and no slot freed before the task
-stopped, and a 100,000-job call killed part way and sent again leaves exactly one row per entry."""
+stopped, and a 100,000-job call killed part way and sent again leaves exactly one row per entry. The
+resend of that call runs against a listener on 127.0.0.1."""
 
+import json
+import socket
+import threading
 from collections import Counter
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
-from dsy_acceptance.failures.engines import control
+from dsy_acceptance.clients import api
+from dsy_acceptance.e2e import TENANT
+from dsy_acceptance.failures.engines import control, control_live
+from dsy_acceptance.failures.intake import wiring
 from dsy_acceptance.failures.intake.harness import Run, entry_for
+from dsy_faults.bounds import REPO_ROOT
 from dsy_faults.record import read
+from dsy_keys import job_id as job_id_of
+from dsy_workflow.harness import echo_params
 
 OUTAGE_ID = "control_in_outage"
 KILLED_ID = "api_killed_100k"
@@ -323,3 +333,95 @@ def test_a_call_that_ends_before_the_rows_to_kill_at_is_not_reachable(make_run):
 def test_a_replacement_that_never_answers_fails_before_the_resend(make_run):
     _, _, verdict = killed(make_run, never_ready=True)
     assert verdict.outcome == "fail" and verdict.invariants["no_job_lost"] is False
+
+
+VECTORS = REPO_ROOT / "contracts/api/vectors"
+ACCEPTED = json.loads((VECTORS / "entry-answer/valid/accepted.json").read_bytes())
+SUBMITTED = (VECTORS / "summary-line/valid/submit.json").read_bytes().strip() + b"\n"
+CREATED = json.loads((VECTORS / "object-answer/valid/created-source.json").read_bytes())
+
+
+class Dispatch:
+    """A listener that serves each submit call by the next of `plays`: `drop` reads the call and
+    closes before a status line, `part` answers the first half of its entries and closes, and `all`
+    answers every entry and the summary. `bodies` holds the body of each call."""
+
+    def __init__(self, *plays: str):
+        self.plays = list(plays)
+        self.bodies: list[bytes] = []
+        self.listener = socket.create_server(("127.0.0.1", 0))
+        self.url = f"http://127.0.0.1:{self.listener.getsockname()[1]}"
+        threading.Thread(target=self._serve, daemon=True).start()
+
+    def _serve(self) -> None:
+        while self.plays:
+            conn, _ = self.listener.accept()
+            with conn, conn.makefile("rb") as reader:
+                while reader.readline() not in (b"\r\n", b""):
+                    pass
+                body = b""
+                while size := int(reader.readline(), 16):
+                    body += reader.read(size)
+                    reader.readline()
+                reader.readline()
+                self.bodies.append(body)
+                play = self.plays.pop(0)
+                if play == "drop":
+                    continue
+                header, *entries = (json.loads(line) for line in body.splitlines())
+                if play == "part":
+                    entries = entries[: len(entries) // 2]
+                key = header["batch_key"]
+                lines = [
+                    json.dumps(
+                        {
+                            **ACCEPTED,
+                            "index": e["index"],
+                            "job_id": job_id_of(TENANT, f"{key}/{e['index']}"),
+                        }
+                    ).encode()
+                    + b"\n"
+                    for e in entries
+                ]
+                conn.sendall(
+                    b"HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\n"
+                    b"Connection: close\r\n\r\n"
+                    + b"".join(lines)
+                    + (SUBMITTED if play == "all" else b"")
+                )
+
+
+@pytest.fixture
+def dispatch():
+    started: list[Dispatch] = []
+
+    def start(*plays: str) -> Dispatch:
+        started.append(Dispatch(*plays))
+        return started[-1]
+
+    yield start
+    for listener in started:
+        listener.listener.close()
+
+
+def test_the_resend_sends_the_whole_call_again_until_one_call_answers_every_entry(
+    dispatch, monkeypatch
+):
+    """Intent: once the dispatch pod is killed, the resend carries on until every entry of the call
+    is answered. On the cluster the first resend ended before its status line with no error, and
+    the resend stopped there with 89,000 of the 100,000 entries never sent again."""
+    entries = 20
+    server = dispatch("drop", "part", "all")
+    monkeypatch.setattr(control_live, "DISPATCH", server.url)
+    document = api.template(CREATED["reference"], echo_params())
+    key = api.batch_key()
+    seen = wiring.Crashes(
+        wiring.Intake(api.Api(server.url, server.url, TENANT), document, "", ""), None, ""
+    )
+    seen.key, seen.lines = key, api.batch(key, document, entries)
+    seen.ids = [job_id_of(TENANT, f"{key}/{n}") for n in range(entries)]
+
+    answers = control_live.Killed(seen).resend(60.0)
+
+    assert server.bodies == [b"".join(seen.lines)] * 3
+    assert [a["index"] for a in answers if "index" in a] == list(range(entries))
