@@ -163,7 +163,7 @@ The 72 h soak of epic #16 ran the platform at its caps with 14 disruptions, and 
 | Criterion | Guarantee it observes | Result | Revisit |
 | --- | --- | --- | --- |
 | C1 | no accepted job is lost or doubled | held: 0 jobs lost or duplicated | |
-| C2 | a job or task completes once | not held: the compile task of the 60 h job committed success on attempts 1 and 2; whether that followed the planned resume is unproven, the export now carries the event times that decide it | [#1232](https://github.com/AndoNorth/disyard/issues/1232) |
+| C2 | a job or task completes once | not held as the soak counted it, and the count was wrong: a resumed patch run commits each changed compile task again, once per resume, and C2 counted that second commit as a double. On `ci`, `ckpt_fail_at_97_patch_resume` committed `sim` once, attempt 3 after `job.resumed`, and the job succeeded once. C2 now allows one further commit of a task per `job.resumed` between the commits; whether the 60 h job's attempt 2 of `c0-build` followed its resume stays unproven until a soak's export, which now carries the event times, is read | [#1232](https://github.com/AndoNorth/disyard/issues/1232) |
 | C13 | a crash loses at most one checkpoint interval plus one heartbeat of progress | not measured: C13 read the last indexed checkpoint, 32.5 intervals before the hard crash at 29.7 h, and the index is written once per segment by design; C13 now reads the checkpoint the next attempt resumed from, and the next soak measures it | [#1234](https://github.com/AndoNorth/disyard/issues/1234) |
 
 ## Drills without a scenario

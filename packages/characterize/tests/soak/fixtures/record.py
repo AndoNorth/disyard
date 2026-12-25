@@ -165,7 +165,29 @@ def record_c2() -> None:
     # The doubled job is completed again, and a task of another job commits on a second attempt.
     doubled = [*clean, event("job.succeeded", jobs[0], 50)]
     doubled.append(event("task.succeeded", jobs[1], 51, task="c0-sim", attempt=2))
+    # A patched resume runs a compile task again, so its second commit follows the resume. The
+    # failing run commits the same task a third time with no resume before it.
+    job = jobs[2]
+    resumed = [
+        event("job.published", job, 60),
+        event("task.succeeded", job, 61, task="c0-build", attempt=1),
+        event("job.paused", job, 62),
+        event("job.resumed", job, 63),
+        event("task.succeeded", job, 64, task="c0-build", attempt=2),
+        event("job.succeeded", job, 65),
+    ]
+    recommitted = [*resumed[:5], event("task.succeeded", job, 65, task="c0-build", attempt=3)]
     write("c02_pass", "recorded: events built and encoded by dsy_events", {"events": clean})
+    write(
+        "c02_pass_resumed",
+        "recorded: events built and encoded by dsy_events",
+        {"events": resumed},
+    )
+    write(
+        "c02_fail_recommitted",
+        "recorded: events built and encoded by dsy_events",
+        {"events": recommitted},
+    )
     write("c02_fail", "recorded: events built and encoded by dsy_events", {"events": doubled})
 
 
