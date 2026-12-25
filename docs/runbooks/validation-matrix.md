@@ -40,7 +40,7 @@ These checks are built and take hours or days, so a change does not run them.
 
 | Check | What it does |
 | --- | --- |
-| `just characterize` | runs each characterization point against the running cluster, writes its raw data outside the repository and a report under `docs/characterization/` |
+| `just characterize` | runs each characterization point except `nodesize-platform` against the running cluster (or the named point) and writes its raw data and a summary outside the repository; the dated report under `docs/characterization/` comes from the separate publish step, `dsy_characterize.points.publish` |
 | `just soak` | runs the shakedown, the rehearsal or the weekend run against a `soak` cluster brought up with `scripts/tilt/run.sh soak`, see [the soak runbook](soak.md) |
 
 A point or recipe that is not built exits 3 on purpose, so a script never mistakes it for success.

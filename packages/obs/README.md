@@ -28,9 +28,9 @@ Query client, scrape targets and fake:
 
 The setup the services build on, also delivered:
 
-- `dsy_obs.setup(component)`, which installs logs, traces and profiles once per process.
+- `dsy_obs.setup(component, pool=None)`, which installs logs, traces and profiles once per process.
 - `dsy_obs.logs`, with `bind(**fields)` taking the log fields of the contract and a `traceparent` argument.
-- `dsy_obs.metrics`, with `runtime(address, buckets)` and `export_registry(meter)`.
+- `dsy_obs.metrics`, with `runtime(address, buckets)` and `export_registry(meter, component)`.
 - `dsy_obs.traces` and `dsy_obs.profiles`.
 - `python -m dsy_obs.inputs`, the state inputs exporter.
 

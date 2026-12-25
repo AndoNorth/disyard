@@ -20,7 +20,7 @@ The cluster rules are in the [operator runbook](runbooks/operator.md).
 | 5 Failure and recovery | The guarantees hold under injected failures | Epics #15 and #18, with the [failure drills](runbooks/drills/README.md) for the observable half | On demand | `just failures` and the drills | delivered |
 | 6 Load | Behaviour at saturation: caps hold, no job is lost or duplicated | #14 provides the tool and #16 owns the runs | Before the soak, on a host sized for it | `just load-test`, hours, see the [load test runbook](runbooks/load-test.md) | tool delivered by #14, the runs are #16's |
 | 7 Performance | Numbers: throughput, latency, compile cost | #16 | On demand | `just characterize`, hours | points delivered, reports in `docs/characterization/` |
-| 8 Soak | Durability and correctness over days | #16 | A weekend run | `just soak shakedown`, `rehearsal` (6 hours) or `run` (72 hours), see [the soak runbook](runbooks/soak.md) | tool delivered, no weekend run recorded yet |
+| 8 Soak | Durability and correctness over days | #16 | A weekend run | `just soak shakedown`, `rehearsal` (6 hours) or `run` (72 hours), see [the soak runbook](runbooks/soak.md) | tool delivered; the first 72 hour run is in the [soak result](characterization/soak-2026-12-20.md), which failed four criteria (C2, C5, C10, C13) |
 
 Each budget is enforced by a timer in the recipe, so a slow level fails loudly and is not skipped.
 A time in the levels table is a budget, and a measured one is in [Tiers](#tiers) and [Measured](#measured).
