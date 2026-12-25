@@ -351,10 +351,24 @@ All figures are estimates.
 
 ## 9. Closure
 
-Filled at close.
-- Commit: <sha> on `main`, CI run <url>.
-- Exit test: <the eight steps, the evidence folder>.
-- What was learned and what moved: the node-size table and its first limits, the first accepted baseline, the soak result and which criteria failed and why, the measured throughput at one and two slots, every `revisit` issue filed (a failed criterion that is a defect holds this epic's close; a value PR does not), the answer to Q1 and Q2 and whether the soak's first run was 48 or 72 h.
-- Architecture note: refined if a measured limit changed a picture, and `scripts/export-diagrams.sh --check` clean.
+Filled at the exit test of 2026-12-25.
+- Commit: `41b073d6` on `main`, CI runs [51787624887](https://github.com/AndoNorth/disyard/actions/runs/51787624887) and [51787624882](https://github.com/AndoNorth/disyard/actions/runs/51787624882).
+- Exit test: run by a worker who did not write the lanes, on the desktop, steps 4 and 6 read from the committed reports.
+  1. All 18 reports of `docs/characterization/` pass `contracts/baseline/check.sh --as report`, the soak result passes `--as soak`, `check-contracts-map.sh` and `export-diagrams.sh --check` exit 0.
+  2. `check-characterization.sh` (18 reports) and `check-links.sh` exit 0.
+  3. On preset `ci` with observability on, `just characterize --list` names eight points and `just characterize --repeats 1 throughput` exited 0, flagged `single_run` and `cpu_throttled`.
+  4. Each of the seven points and the node-size table have their reports, and `baselines.md` has the first accepted baseline.
+  5. After one switch of the cluster to preset `soak` with observability on, `just soak shakedown` ran 30 minutes and wrote a result and a timetable that both pass the contract check, with a Grafana annotation for the start, each load and the end. It read 15 criteria: 12 pass, C5 (1.26 against 1.2) and C12 (0.83 against 0.9) fail as explained, C14 is `abort` because a rehearsal runs no pause, so the run exits 5. Its one disruption, `engine_tempdb_long`, was recorded `not_reachable` and injected nothing, see the revisit below.
+  6. The 72 h result of 2026-12-20 reports 15 criteria, each with value, bound and source; the four failures (C2, C5, C10, C13) are `defect` with a revisit issue each.
+  7. `check-guarantees.sh`: 0 of 63 ids pending; C1, C2 and C13 are cited as the long-run evidence and no `not held` item lacks its revisit link.
+  8. `just pre-pr` and `just ci --checks` exit 0; `just pre-pr` ran `== unit tests: none` and `== integration tests: none` because this change touches no package.
+- What was learned and what moved:
+  - The soak result of 72 h held C1, C3, C4, C6 to C9, C11, C12, C14 and C15 and failed four criteria. C2 was a count error, fixed by [#1273](https://github.com/AndoNorth/disyard/pull/1273) and read on `ci` with `ckpt_fail_at_97_patch_resume` (one commit per resume); [#1232](https://github.com/AndoNorth/disyard/issues/1232) is closed on that run, and the 60 h job's attempt 2 of `c0-build` stays unproven until a soak's export carries the event times.
+  - [#1211](https://github.com/AndoNorth/disyard/issues/1211) (control during an engine outage) closed by [#1266](https://github.com/AndoNorth/disyard/pull/1266), and [#1233](https://github.com/AndoNorth/disyard/issues/1233) (the artifact reaper's heartbeats) by [#1256](https://github.com/AndoNorth/disyard/pull/1256).
+  - Closed before this exit test: [#1231](https://github.com/AndoNorth/disyard/issues/1231) (C5 and the OOM kill) and [#1234](https://github.com/AndoNorth/disyard/issues/1234) (C13, epic #18); their fixes are read by the next soak. Still open: [#1215](https://github.com/AndoNorth/disyard/issues/1215) (schedule-to-start alert) and [#1276](https://github.com/AndoNorth/disyard/issues/1276).
+  - [#1276](https://github.com/AndoNorth/disyard/issues/1276) is new: the live soak runner passes only `worker_crash_hard` as an injector, so the 72 h run injected 2 of its 14 planned disruptions and recorded the other 12 `not_reachable`. Its C1, C2 and C13 evidence holds for two hard crashes, not for the engine outages, the rollout or the poison messages.
+  - A second 72 h soak, which would read #1233 gone, C13 per crash, C8 per-job window waits and C5 after #1231, runs after the proof of concept, and so does the wiring of #1276 that it needs.
+  - Q1 settled as `preset_replicas`, Q2 as `one_run`: the first soak run was 72 h, with the max-load window inside it. The node-size table and the throughput and latency baselines are in `docs/characterization/baselines.md`.
+- Architecture note: no measured limit changed a picture, so no diagram changed and `scripts/export-diagrams.sh --check` is clean.
 
 Closure addenda, one dated line each, added after close when a `revisit` child issue is filed against this epic:
