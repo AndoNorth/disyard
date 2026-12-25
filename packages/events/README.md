@@ -9,7 +9,7 @@ The owning contract is [events](../../contracts/events/README.md).
 - `to_bytes`, `from_bytes` and `MAX_BYTES`: the canonical codec, which raises `EventTooLarge`, `SchemaInvalid` or `UnsupportedMajor`.
 - `layout`: the artifact layout every event reference follows.
 - `to_event_row`: the row that [dsy-eventstore](../eventstore/README.md) stores.
-- `schemagen.py`: regenerates the schemas under `contract/`.
+- `schemagen.py`: regenerates `contracts/events/schemas/` and `contracts/artifact/reference.schema.json`; the package's own `contract/` holds `layout.yaml` and `metrics.yaml`.
 
 ## Commands
 

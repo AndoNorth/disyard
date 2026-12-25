@@ -8,7 +8,7 @@ The owning contract is [artifact](../../contracts/artifact/README.md).
 
 - `dsy_artifactindex`: the library surface, with the compile cache calls (`Claimed`, `Hit`, `Invalidated`) and the index records.
 - `migrations/`: `0300_artifact_index.sql`, `0301_artifact_use.sql` and `0302_compile_claim.sql`, applied by [dsy-migrate](../migrate/README.md).
-- `gen.py`: writes the generated schema files under `contract/`.
+- `gen.py`: writes the row schemas under `contracts/state/schemas/` and the repeatable migration `R__artifact_kinds.sql`.
 
 The library takes a `psycopg` connection it is handed and never opens its own.
 

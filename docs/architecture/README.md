@@ -8,10 +8,9 @@ The terms are in the [glossary](../glossary.md).
 
 - Every `NN-name.drawio` is the editable source and the same-named `NN-name.drawio.svg` is the export that these pages embed. [DIAGRAMS.md](../DIAGRAMS.md) says how to edit and regenerate them.
 - Diagram 01 is the whole system, and each later diagram zooms into one area. Start with 01, then 02.
-- Where a diagram uses a dashed box for something not built, the box is planned. A diagram that still draws the first design is listed under [changed while the old diagram stood](#the-initial-design-and-what-became-of-it); read the source that the table names instead.
+- Where a diagram uses a dashed box for something not built, the box is planned. See [the initial design](#the-initial-design-and-what-became-of-it) for what changed since the first sketch.
 - A diagram is a picture of intent, and the contract under `contracts/` or the code wins when they disagree. [Contracts](../contracts.md) maps each boundary to its owner.
 - Diagram 21 has a note, [domains and access](21-domains-and-access.md), because it is derived from the code.
-- Each diagram counts as the architecture note of its area, as [the delivery method](../delivery/method.md#alignment-rule) says.
 
 ## Index by area
 
@@ -43,7 +42,7 @@ The terms are in the [glossary](../glossary.md).
 
 The first design was drawn on 25 and 26 October 2026, before the first code commit, as diagrams 01 to 14; the later diagrams were drawn as each area was built.
 It made 16 decisions.
-7 are kept, 5 changed and the diagrams show the change, and 4 changed while the old diagram still stands.
+7 are kept, 5 changed and the diagrams show the change, and 4 changed in the code first: diagrams 03, 06, 10 and 12 first drew the old design.
 
 ### Kept (7)
 
@@ -54,27 +53,27 @@ It made 16 decisions.
 | Temporal holds the task backlog on per-pool queues and workers poll (option A) | Option B, a scheduler that pushes tasks, was never built. |
 | Placement keeps no backlog | The answer is recorded in the workflow history and the service holds no state. |
 | A duplicate is stopped once, at submit, by a unique (tenant, key) | One check at one place; a same key with a different document is `KEY_CONFLICT`. |
-| Dead letters are for unprocessable intake only | Now with four reasons, each saying how to recover. |
+| Dead letters are for unprocessable intake only | Each reason says how to recover, see [the dead-letter reasons](../../contracts/broker/README.md#dead-letter-reasons). |
 | A job pauses on retry exhaustion, can be patched and resumes from a checkpoint | The verified head resumes, two are kept and a fallback chain covers a bad one. |
 
 ### Changed and drawn (5)
 
 | Decision as first drawn | What it became |
 | --- | --- |
-| Every task type runs as a WebAssembly guest | Compile and aggregate run natively, and only simulate is a guest, because only the testbench is untrusted workload code. |
+| Every task type runs as a WebAssembly guest | Compile and aggregate run natively, and only simulate is a guest: the compile task builds the guest and the aggregate task is native Python ([workload contract](../../contracts/workload/README.md)). |
 | Placement picks a priority class and fairness weights | It picks the memory class and the timeouts, with no priority class and no fairness weights. |
 | Observability is always on | It is opt-in with `DSY_OBS=on`, with traces end to end and Prometheus scraping directly. |
 | A prebuilt wasm is uploaded by the submitter | The compile task builds from a source bundle and a compile cache removes repeated builds. |
 | A `timeouts` control verb | Dropped: no operator verb sets timeouts, and placement answers them for each task. |
 
-### Changed while the old diagram stood (4)
+### Changed in the code before its diagram (4)
 
-| Decision as first drawn | What it became, and where the diagram is stale |
+| Decision as first drawn | What it became, and what the first diagram drew |
 | --- | --- |
-| One aggregate once per batch | An aggregate task per job, plus an aggregate-only job the client builds with `dsy-load aggregate`; diagram 03 still says once per batch. |
-| Temporal's own retries around `run_task` | `run_task` has one attempt and the workflow owns the retries with failure budgets; diagram 06 still draws Temporal's retries. |
-| A backpressure gate on the layer 2 queue depth | Not built: [the admission epic](../delivery/epics/12-admission.md) defers it as later and not for the first version; diagram 10 still draws it solid. |
-| Admission releases by plan stats | Admission caps by the declared job class, with no plan stats; diagram 12 still says plan stats. |
+| One aggregate once per batch | An aggregate task per job, plus an aggregate-only job the client builds with `dsy-load aggregate`; diagram 03 drew one per batch. |
+| Temporal's own retries around `run_task` | `run_task` has one attempt and the workflow owns the retries with failure budgets; diagram 06 drew Temporal's retries. |
+| A backpressure gate on the layer 2 queue depth | Not built: [the admission epic](../delivery/epics/12-admission.md) defers it as later and not for the first version; diagram 10 drew it solid. |
+| Admission releases by plan stats | Admission caps by the declared job class, with no plan stats; diagram 12 said plan stats. |
 
 ## Where the code is the answer
 

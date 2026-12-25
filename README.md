@@ -11,7 +11,7 @@ Dump in your jobs. Disyard runs them in order.
 </p>
 
 Disyard is a proof of concept that runs large scale digital validation as durable batch jobs on Temporal: a job compiles a testbench, runs it across many seeds and configurations, and aggregates the results, aiming at millions of jobs and at jobs that run for weeks on a fixed-size local Kubernetes cluster.
-Millions of jobs and weeks of runtime are the aim, not a measured result: the [throughput characterization](docs/characterization/2026-12-13-soak-throughput-d5465aa7.md) saturated at about 0.27 level 0 jobs per second, and the [72 hour soak](docs/characterization/soak-2026-12-20.md) is the longest run so far.
+So far it saturates at about 0.27 level 0 jobs per second in the [throughput characterization](docs/characterization/2026-12-13-soak-throughput-d5465aa7.md), and its longest job ran about 60 hours in the [72 hour soak](docs/characterization/soak-2026-12-20.md).
 Guest workloads run as WebAssembly components.
 
 ![System context](docs/architecture/01-system-context.drawio.svg)

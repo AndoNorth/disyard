@@ -1,7 +1,7 @@
 # dsy-stateops
 
 Operations over the application database: the invariant queries, the batch bench and the metric inputs exporter.
-The queries and retention rules are under `contract/`, owned by the [state contract](../../contracts/state/README.md).
+The invariant queries and state retention are under `contract/`, owned by the [state contract](../../contracts/state/README.md); `artifact-retention.yaml` and `failures.yaml` there, which link into the [artifact contract](../../contracts/artifact/README.md), are owned there.
 
 ## Entry points
 
