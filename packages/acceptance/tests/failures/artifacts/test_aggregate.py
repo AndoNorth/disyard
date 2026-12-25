@@ -161,8 +161,9 @@ def _aggregate_oom(client: api.Api, events, batches, run: Run, container: str) -
     failed = ev.failed_attempts(rows, "agg")
     run.observe(
         f"job {job_id}: a result of {heavy_result.ROWS} rows; the aggregate ended "
-        f"{status['status']} after {_agg_s(rows)} s; the pod held at most {peak / 2**20:.0f} "
-        f"MiB of {limit_mib:.0f} MiB while it ran"
+        f"{status['status']} after {_agg_s(rows)} s; while it ran the pod's cgroup, which also "
+        f"counts the pod's pause container, held at most {peak / 2**20:.0f} MiB against the "
+        f"worker container's {limit_mib:.0f} MiB"
     )
     run.observe(
         f"aggregate worker pods before {[(p.name, p.restarts) for p in before]}, after "
