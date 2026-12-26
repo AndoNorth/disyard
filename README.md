@@ -10,13 +10,16 @@ Dump in your jobs. Disyard runs them in order.
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/AndoNorth/disyard"></a>
 </p>
 
-Disyard is a proof of concept that runs large scale digital validation as durable batch jobs on Temporal: a job compiles a testbench, runs it across many seeds and configurations, and aggregates the results, scaling to millions of jobs and to jobs that run for weeks on a fixed-size local Kubernetes cluster.
+Disyard is a proof of concept that runs large scale digital validation as durable batch jobs on Temporal: a job compiles a testbench, runs it across many seeds and configurations, and aggregates the results, aiming at millions of jobs and at jobs that run for weeks on a fixed-size local Kubernetes cluster.
+So far it saturates at about 0.27 level 0 jobs per second in the [throughput characterization](docs/characterization/2026-12-13-soak-throughput-d5465aa7.md), and its longest job ran about 60 hours in the [72 hour soak](docs/characterization/soak-2026-12-20.md).
 Guest workloads run as WebAssembly components.
 
 ![System context](docs/architecture/01-system-context.drawio.svg)
 
+The [architecture overview](docs/architecture/README.md) indexes all the diagrams and records how the design changed since the first sketch.
+
 The name comes from dispatch scrapyard: a load is tipped in, sorted, and processed in order.
-Solid boxes are built, the dashed one is planned, and the amber frame is the observability stack, which runs only on a cluster brought up with `DSY_OBS=on`.
+The amber frame is the observability stack, which runs only on a cluster brought up with `DSY_OBS=on`.
 [Diagram 05](docs/architecture/05-observability-data-flow.drawio.svg) draws the stack's data flow.
 
 ## Worked example

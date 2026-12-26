@@ -39,13 +39,20 @@ The domain map with the packages and deployables of each component is in [domain
 | intake queue | The RabbitMQ quorum queue of one tenant and priority class, where an accepted job waits for admission. | [Broker contract](../contracts/broker/README.md) | a pool queue |
 | dead letter | An intake message that cannot be processed, held with a reason that says how to recover it. | [Broker contract](../contracts/broker/README.md) | - |
 | admission (layer 1) | The scheduling step that decides when a submitted job may start, by claiming the row and starting its workflow, under the caps of the tenancy profile. | [Admission epic](delivery/epics/12-admission.md) | placement, and the API accepting a job |
-| placement (layer 2) | The stateless service that picks the pool queue and the timeouts of each ready task. | [Placement epic](delivery/epics/14-placement.md) | admission |
+| placement (layer 2) | The stateless service that picks the pool queue, the memory class and the timeouts of each ready task. | [Placement epic](delivery/epics/14-placement.md) | admission |
 | workflow engine | Temporal and the workflow code that own job lifecycle, task dependencies, retries and the task backlog, one workflow for each admitted job. | [Workflow engine epic](delivery/epics/08-workflow-engine.md) | - |
 | pool | A set of nodes labelled and tainted for one task type, with its own worker and task queue, named compile, simulate or aggregate. | [Topology contract](../contracts/topology/README.md) | a lane, and a connection pool |
 | worker | The long-lived single-slot pod of a pool that polls the pool queue and serves `run_task`. | [Workers epic](delivery/epics/11-workers.md) | - |
 | event | A CloudEvent 1.0 in structured mode, the same bytes on every hop, that records a step of a job. | [Events contract](../contracts/events/README.md) | - |
 | status | The stored value on the job row, set by one job lifecycle event type, among ten values from `accepted` to `terminated`. | [Status contract](../contracts/status/README.md) | - |
 | artifact | An object in the store that a reference points to, such as a source, a compile output, a result or a checkpoint. | [Artifact contract](../contracts/artifact/README.md) | - |
+| batch | A group of jobs sent in one call to the dispatch API under one batch key, answered per job. | [API contract](../contracts/api/README.md) | a job, which is one document of tasks |
+| compile cache | The index rows that map the key of a compile task to its output, so a job that repeats a source, entry and toolchain reuses the build instead of compiling again. | [State contract](../contracts/state/README.md), [Artifact contract](../contracts/artifact/README.md) for its retention | the artifact index, which also holds plain references |
+| memory class | The memory size a pool slot offers a task, which placement picks with the pool queue; each pool has one class today. | [Placement](../packages/placement/README.md) | a preset node size |
+| reaper | The Temporal Schedule, with its worker hosted in the workflow worker's process, that deletes artifact objects and index rows once their retention window passes. | [Artifact reaper](../packages/artifactreaper/README.md) | - |
+| checkpoint segment | One run of a checkpointed simulate task of up to `segment_s` seconds, which the worker ends with the stop marker so the workflow starts the next. | [Checkpoint contract](../contracts/checkpoint/README.md#interval-and-segment) | the checkpoint interval, which is how often a guest writes inside a segment |
+| source bundle | The uncompressed POSIX tar archive of a compile task's sources, uploaded before submit and named by `params.source`. | [Workload contract](../contracts/workload/README.md) | an `inputs` entry, which links tasks of one job |
+| publish receipt | The time on the job row, set once, that records the broker accepted the intake publish of the job. | [State contract](../contracts/state/README.md) | the broker's own acknowledgement |
 | checkpoint | An object that an attempt uploads so a paused or killed task resumes from it, kept in its own bucket. | [Artifact contract](../contracts/artifact/README.md), [Checkpoint contract](../contracts/checkpoint/README.md) for what a guest writes and prints | a Temporal heartbeat, which carries the latest reference |
 
 ## Contracts and tenancy
