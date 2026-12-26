@@ -46,7 +46,7 @@ Later entries take seconds.
 ## Recipes
 
 `just --list` prints every recipe name.
-Recipes that are not built yet print `not implemented: owned by #N` and exit 3.
+Every recipe below is built. A recipe that is not built prints `not implemented: owned by #N` and exits 3, so a script never mistakes it for success.
 No logic lives in the justfile, and each real recipe calls `scripts/<name>.sh`.
 
 | Recipe | Status | Owner | What it does |
@@ -67,7 +67,9 @@ No logic lives in the justfile, and each real recipe calls `scripts/<name>.sh`.
 | `down` | real | - | stops the node containers and keeps the cluster, the registry and the host data directory |
 | `nuke` | real | - | destroys the cluster, its registry and the host data directory of the preset that started it |
 | `cluster-verify` | real | - | read-only checks that the cluster `dsy` matches `DSY_PRESET` (default `ci`): preset, pod slots, module budget, nodes, node limits, quotas, module readiness, live requests, pressure and loopback ports, one `ok` or `FAIL` line each |
+| `seam` | real | - | level 3a: the seam tests, one summary line per group, in a 120 s budget, in containers with no cluster, see [the test ladder](acceptance-ladder.md) |
 | `smoke` | real | - | the smoke gate: attaches to the running `ci` or `soak` cluster (`DSY_PRESET`), checks every layer and runs one job to its known answer within 300 s, see [the validation matrix](runbooks/validation-matrix.md#the-smoke-rows) |
+| `release X.Y.Z [--publish]` | real | - | checks the release preconditions and writes the notes; with `--publish` it creates the signed tag, pushes it and creates the GitHub Release, see [the release process](delivery/release-process.md) |
 | `scan [deps \| images \| secrets]` | real | - | the security scans, see [Security scans](#security-scans) |
 | `e2e [-k expr]` | real | - | the end-to-end run: the smoke gate, then the level 4 scenarios, or only those whose tests match the pytest expression, in a 600 s budget, see [the test ladder](acceptance-ladder.md); a pytest run of the scenarios outside the recipe, without the `DSY_CLUSTER_LOCK_HELD` it sets, skips each before it submits a job |
 | `load-test` | real | - | the load tool `dsy-load` against the deployed API, see [the load test runbook](runbooks/load-test.md) |

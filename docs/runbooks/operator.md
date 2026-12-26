@@ -320,7 +320,7 @@ The WSL settings that keep the VM running are in [the cluster host guide](../clu
 
 ## Where the names are
 
-A project rename is planned, so the names live in a few places.
+The names live in a few places, which a project rename would have to change.
 The cluster, its kubectl context and the namespaces are the only names a command in these runbooks repeats.
 
 | Name | Meaning | Defined in |

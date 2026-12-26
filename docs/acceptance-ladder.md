@@ -2,7 +2,7 @@
 
 The levels of testing, the rules that keep each behaviour at one level, the recipe and budget of each level, and the order in which they gate each other.
 The ladder is owned by epic #17.
-The unit, integration, smoke and end-to-end levels are delivered.
+Levels 1 to 4 and the seam level 3a are delivered, and so are the tools of levels 5 to 8; the load, performance and soak runs are recorded as they are made, see the reports in `docs/characterization/`.
 Level 4 was proven on a fresh cluster in the exit test of pass 2, see the closure in [the epic](delivery/epics/17-acceptance-smoke.md#10-pass-2-closure).
 
 Which check to run for a change is in the [validation matrix](runbooks/validation-matrix.md).
@@ -15,12 +15,12 @@ The cluster rules are in the [operator runbook](runbooks/operator.md).
 | 1 Unit | One function or module in isolation, with no network and no containers | Each epic, for its own code | Every change, locally and in CI | `just test` | delivered |
 | 2 Integration | One component against its real dependencies, without the whole cluster: Postgres, RabbitMQ, Temporal, the object store, the real compile toolchain | Each epic, for its own component | Every change in CI, and locally for one domain | `just itest [domain]` | delivered |
 | 3 Smoke | After a deploy every layer answers and one level 0 job produces the known answer | Epic #17 owns the suite, and the cluster epic owns `just cluster-verify` as its infrastructure half | After every `just up` and deploy, and first in every higher level | `just smoke`, 300 s budget | delivered |
-| 3a Seam smoke (tier T1) | Every service boots and drains on the shared start-up code, and a new workflow module is added without a core edit | This epic | After every change to a service entrypoint, to `dsy_servicekit`, to `dsy_workflow.service` or to a module, and before `just smoke` | `just seam`, 2 minutes, measured at 80 s, containers and no cluster | delivered by this epic |
+| 3a Seam smoke (tier T1) | Every service boots and drains on the shared start-up code, and a new workflow module is added without a core edit | Epic #19 | After every change to a service entrypoint, to `dsy_servicekit`, to `dsy_workflow.service` or to a module, and before `just smoke` | `just seam`, 2 minutes, measured at 80 s, containers and no cluster | delivered |
 | 4 End to end | The platform works on public surfaces: a level 1 job with several result blocks, the native aggregate, observability, and one canonical case of each negative and control behaviour | Epic #17, pass 2 | Nightly or locally, and before the proof of concept is called done | `just e2e`, 600 s budget, measured at 174 s of scenarios on a warm deploy and 319 s on a fresh one, plus the smoke gate | delivered |
-| 5 Failure and recovery | The guarantees hold under injected failures | Epics #15 and #18, with the [failure drills](runbooks/drills/README.md) for the observable half | On demand | The drills and #15's scripts | drills delivered |
+| 5 Failure and recovery | The guarantees hold under injected failures | Epics #15 and #18, with the [failure drills](runbooks/drills/README.md) for the observable half | On demand | `just failures` and the drills | delivered |
 | 6 Load | Behaviour at saturation: caps hold, no job is lost or duplicated | #14 provides the tool and #16 owns the runs | Before the soak, on a host sized for it | `just load-test`, hours, see the [load test runbook](runbooks/load-test.md) | tool delivered by #14, the runs are #16's |
-| 7 Performance | Numbers: throughput, latency, compile cost | #16 | On demand | `just characterize`, hours | not delivered, exits 3 |
-| 8 Soak | Durability and correctness over days | #16 | A weekend run | `just soak`, days, a stub until #16 lane Q builds it | not delivered |
+| 7 Performance | Numbers: throughput, latency, compile cost | #16 | On demand | `just characterize`, hours | points delivered, reports in `docs/characterization/` |
+| 8 Soak | Durability and correctness over days | #16 | A weekend run | `just soak shakedown`, `rehearsal` (6 hours) or `run` (72 hours), see [the soak runbook](runbooks/soak.md) | tool delivered; the first 72 hour run is in the [soak result](characterization/soak-2026-12-20.md), which failed four criteria (C2, C5, C10, C13) |
 
 Each budget is enforced by a timer in the recipe, so a slow level fails loudly and is not skipped.
 A time in the levels table is a budget, and a measured one is in [Tiers](#tiers) and [Measured](#measured).
@@ -109,7 +109,7 @@ The design is in [the platform seams epic](delivery/epics/19-platform-seams.md#5
 | `just smoke` | The smoke gate, see [the rows](runbooks/validation-matrix.md#the-smoke-rows) | a running `ci` or `soak` cluster | 0 ok, 1 a row failed or the budget ran out, 2 usage, 4 refused |
 | `just e2e` | Level 4: the smoke gate first, then the scenarios, in a 600 s budget | a running `ci` cluster with the observability stack on | 0 ok, 1 a scenario or smoke failed or the budget ran out, 2 usage, 4 refused: no cluster, the stack off or the lock not taken |
 
-Exit 3 is what a stub returns on purpose, so a script never mistakes an undelivered level for success.
+Exit 3 is what a recipe or characterization point that is not built returns on purpose, so a script never mistakes it for success; none returns it today.
 
 Every cluster recipe takes `/tmp/dsy-cluster.lock` and waits up to 900 s for it, unless `DSY_CLUSTER_LOCK_HELD` says the caller holds it.
 A wait that runs out is a refusal (exit 4) and not a failure, so a queued gate is not mistaken for a failed one.

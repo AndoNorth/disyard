@@ -237,7 +237,7 @@ All of these must pass on the exact commit being tagged.
 2. The `kind-smoke` workflow concluded `success` on that push (`.github/workflows/kind-smoke.yml:3-5`).
 3. `just smoke` passed once on a fresh cluster: `just nuke`, `just up`, a deploy on preset `ci` with `scripts/tilt/run.sh ci`, then `just smoke`, from a clean export of the commit.
    By 0.1.0 this includes the telemetry row the observability epic adds to `just smoke` (`docs/delivery/epics/17-acceptance-smoke.md:29`).
-4. `just e2e` passed once on that same deploy (`just/acceptance.just:4-5`, a stub today at `scripts/e2e.sh`).
+4. `just e2e` passed once on that same deploy (`just/acceptance.just:4-5`, which runs `scripts/e2e.sh`).
 5. `just versions --check` passed, so every third-party pin has a digest (`docs/versions-policy.md`).
 
 Checks 1 and 2 are read by the release recipe from the GitHub API, so they cannot be skipped by mistake.
