@@ -413,6 +413,9 @@ class Submitter:
         except HttpError:
             self._call_line(call_id, "ended", None, "CONNECTION_LOST")
             return Outcome("ended", "CONNECTION_LOST", answered=seen["answered"])
+        if status == 0:
+            self._call_line(call_id, "ended", None, "CONNECTION_LOST")
+            return Outcome("ended", "CONNECTION_LOST", answered=seen["answered"])
         if status != 200:
             code = refusal.get("code") or "UNKNOWN"
             self._call_line(call_id, "refused", status, code)

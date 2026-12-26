@@ -889,6 +889,8 @@ def live_ports(
 ) -> Ports:
     from dsy_faults.kube import KubeCluster
 
+    from . import injectors
+
     for change in restore_replicas():
         print(f"scaled {change}")
     cluster = KubeCluster()
@@ -898,7 +900,10 @@ def live_ports(
         jobs, long_job_id = live_jobs(folder, resume, stack, time.time())
     return Ports(
         cluster=cluster,
-        injectors=timetable.cluster_injectors(cluster.pods),
+        injectors={
+            **injectors.injectors(),
+            **timetable.cluster_injectors(cluster.pods),
+        },
         preflight=lambda: preflight.evaluate(
             preflight.read_probe(PRESET, PREFLIGHT_JOBS, MODES["run"].length_s, EXPORT_INTERVAL_S)
         ),

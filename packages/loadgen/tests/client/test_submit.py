@@ -489,3 +489,15 @@ def test_a_run_stopped_by_sigterm_leaves_no_call_unknown_or_duplicated(state, tm
         0,
         f"run stop: {len(answered)} calls sent, stopped by SIGTERM",
     )
+
+
+def test_a_connection_that_drops_before_any_response_is_an_ended_call_not_a_refusal(state):
+    """The soak's shakedown of 2026-12-25 lost its steady load to a pydantic error when the
+    database outage cut a call before the dispatch API answered (status 0)."""
+    sc = scenario(jobs=6)
+    with FakeApi() as api:
+        api.fail("submit", drop=True, after_entries=0)
+        result = run(sc, api)
+    assert result.unresolved == []
+    first = of_kind(lines_of(), "call")[0]
+    assert (first.outcome, first.reason, first.http_status) == ("ended", "CONNECTION_LOST", None)

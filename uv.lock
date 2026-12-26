@@ -519,6 +519,9 @@ name = "dsy-characterize"
 version = "0.0.0"
 source = { editable = "packages/characterize" }
 dependencies = [
+    { name = "dsy-acceptance" },
+    { name = "dsy-broker" },
+    { name = "dsy-clusterkit" },
     { name = "dsy-dispatchapi" },
     { name = "dsy-faults" },
     { name = "dsy-itest" },
@@ -536,6 +539,9 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "dsy-acceptance", editable = "packages/acceptance" },
+    { name = "dsy-broker", editable = "packages/broker" },
+    { name = "dsy-clusterkit", editable = "packages/clusterkit" },
     { name = "dsy-dispatchapi", editable = "packages/dispatchapi" },
     { name = "dsy-faults", editable = "packages/faults" },
     { name = "dsy-itest", editable = "packages/itest" },
