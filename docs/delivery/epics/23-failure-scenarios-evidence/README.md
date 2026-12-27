@@ -8,6 +8,7 @@ Most rows come from the whole-catalogue run of 2026-12-24 on preset `ci` (observ
 - `aggregate_input_lost`, `aggregate_oom` and `aggregate_killed` take their runs of 2026-12-25, after their scenarios got a timeout above their waits, `aggregate_killed` deleted the pod Temporal showed running the attempt, and `aggregate_oom` read its memory from outside the worker's cgroup. In the whole-catalogue run the first two stopped at the 300 s test timeout and wrote no record. Of the eleven `aggregate_oom` runs that day with the scenario as it stands, one failed: an exec into the worker container at its lowered limit made the kernel kill the worker with the aggregate child. Its row takes the last of ten later runs, all passed, after the readiness probe moved to HTTP and a task's processes became the OOM killer's first choice; each had one kernel kill, of the child alone.
 - `store_corrupt` takes its run of 2026-12-25. Its 2026-12-24 record failed on a 90 s wait: both chains share one compile, so the chain that asked first built and simulated first on the one-slot worker, and when that was chain b, chain a's result landed at about 108-120 s. The job now sets `max_parallel` 1, which orders a-build, a-sim, b-build, b-sim, agg, and waits 180 s for the result. Four runs passed, each in 115-118 s with one `aggregate_input_corrupt` failure. `aggregate_input_lost` has the same layout and takes the same `max_parallel` 1; its two runs passed.
 - `compile_killed` takes its run of 2026-12-25, after its scenario waited for Temporal to show the build attempt started on the compile worker pod before deleting it. All eleven runs that day with the scenario as it stands passed, each with the first attempt ended by its heartbeat timeout and the build run again once.
+- `memory_pending` and `memory_unschedulable` take their run of 2026-12-27. `memory_pending` now scales the simulate pool back as soon as it sees the re-schedule and reads the alert after the job ended, so the alert's wait is no longer in its recovery. Its bound counts the steps its record times after the 1,800 s timeout: the new pod starting the task, the cold attempt that compiles the component into the pod's empty module cache, and the aggregate with the workflow's close. The bound allows 100 s after the timeout, each step's slowest of three timed runs rounded up; those runs took 50.9 to 93.2 s after the timeout, and the recorded run 69.2 s. One run between them failed its check that the first wait lasts 1,800 s, because two polled sightings read 1,799.8 s apart; the check now reads Temporal's own times.
 - `node_loss` keeps its 2026-12-19 record. It runs only on preset `soak`, so its row is that soak record; the 2026-12-24 `ci` run recorded it `not_reachable`, as expected on one simulate node.
 
 | Id | Preset | Verdict | Recovery | Bound | Over |
@@ -57,7 +58,7 @@ Most rows come from the whole-catalogue run of 2026-12-24 on preset `ci` (observ
 | `lost_completion` | ci | pass | 50.7 | 115.0 |  |
 | `malformed_block` | ci | pass | 4.1 | 60.0 |  |
 | `memory_oom` | ci | pass | 46.3 | 45.0 | yes |
-| `memory_pending` | ci | pass | 1900.7 | 1845.0 | yes |
+| `memory_pending` | ci | pass | 1869.1 | 1900.0 |  |
 | `memory_unschedulable` | ci | pass |  | 10.0 |  |
 | `node_loss` | soak | pass | 364.5 | 455.0 |  |
 | `poison_message` | ci | pass | 3.0 | 30.0 |  |

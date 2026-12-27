@@ -133,7 +133,7 @@ A missing alert or a slow recovery is a `revisit` issue and does not stop the ep
 A scenario that cannot reach its state on a preset records `not_reachable` with the measured peak or the refusal, and it is not proven there.
 Each item carries its revisit link.
 
-The newest records come from the whole-catalogue run of 2026-12-24 on preset `ci` (observability on), `api_killed_100k`, `compile_killed`, `store_corrupt`, `aggregate_input_lost`, `aggregate_oom` and `aggregate_killed` from their runs of 2026-12-25 on the same preset, and `node_loss` from its soak record on preset `soak`.
+The newest records come from the whole-catalogue run of 2026-12-24 on preset `ci` (observability on), `api_killed_100k`, `compile_killed`, `store_corrupt`, `aggregate_input_lost`, `aggregate_oom` and `aggregate_killed` from their runs of 2026-12-25 on the same preset, `memory_pending` and `memory_unschedulable` from their run of 2026-12-27 on the same preset, and `node_loss` from its soak record on preset `soak`.
 Every id has a record with `pass` or `not_reachable`.
 
 `aggregate_oom` failed one of eleven runs earlier on 2026-12-25: the exec readiness probe started a process in the worker container at its lowered limit, the kernel killed the worker with the aggregate child, and the attempt ended as a heartbeat timeout.
@@ -147,7 +147,6 @@ The tables below are every record that ran over its bound or could not reach its
 | Id | Preset | Recovery against the bound | Revisit |
 | --- | --- | --- | --- |
 | `memory_oom` | ci | 46.3 s against 45 s; the kill is reached and classified `oom_killed` | [#1217](https://github.com/AndoNorth/disyard/issues/1217) |
-| `memory_pending` | ci | 1,901 s against 1,845 s; the alert `DsyScheduleToStartBreached` fired | [#1215](https://github.com/AndoNorth/disyard/issues/1215) |
 
 ### Not reachable
 
