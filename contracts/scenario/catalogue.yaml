@@ -289,17 +289,30 @@ entries:
       - no_job_lost
       - no_job_doubled
     bound:
-      formula: schedule_to_start_s + pod_restart_s
+      formula: schedule_to_start_s + pod_start_s + cold_attempt_s + aggregate_s
       inputs:
         schedule_to_start_s:
           kind: contract
           path: contracts/temporal/pools.yaml
           key: pools.simulate.schedule_to_start_s
-        pod_restart_s:
+        pod_start_s:
           kind: estimate
-          value: 45
-          source: pod restart and warm-up of a worker, an estimate of the workers epic; the first measured run replaces
-            it
+          value: 25
+          source: from the timeout to the task starting on the new simulate pod, which takes the scenario seeing the
+            re-schedule, the scale-up and the worker starting under its 250m CPU limit; measured 7.0, 7.7 and 23.1 s in
+            three runs of 27 Dec
+        cold_attempt_s:
+          kind: estimate
+          value: 60
+          source: the simulate attempt on the new pod, which compiles the component into its empty module cache before
+            the 2 s task runs; measured 39.2, 42.4 and 56.3 s in three runs of 27 Dec, and memory_oom's cold attempt
+            38.2 s
+        aggregate_s:
+          kind: estimate
+          value: 15
+          source: from the simulate result to the scenario seeing the job end, which takes the aggregate task and the
+            workflow's close; measured 4.7, 7.5 and 13.8 s in three runs of 27 Dec, the slowest run slowest in every
+            step
     promise: false
     preset: ci
     tier: T2
