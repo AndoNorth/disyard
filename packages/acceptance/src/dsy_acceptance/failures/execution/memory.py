@@ -16,7 +16,7 @@ from dsy_faults.errors import DeadlineExceeded, FaultsError
 
 from ...clients import Failed
 from ...e2e.negatives import of
-from .surfaces import SIM, SIMULATE, SIMULATE_DEPLOYMENT, Job, Surfaces, live
+from .surfaces import SIM, SIMULATE, SIMULATE_DEPLOYMENT, Job, Span, Surfaces, live
 from .worker import (
     HOLD_S,
     POOLS,
@@ -31,6 +31,7 @@ from .worker import (
 
 SLOT_ENV = "DSY_SLOT_MEMORY_MIB"
 ALERT = "DsyScheduleToStartBreached"
+AGG = "agg"
 # The Pending scenario needs the compile of its job done before the simulate pool is missed.
 PENDING_TASK_S = 2
 
@@ -155,13 +156,16 @@ def memory_unschedulable() -> None:
 
 def memory_pending() -> None:
     """Scales the simulate pool to zero once the compile is done, so the simulate task waits with no
-    worker. Reads the schedule-to-start timeout, the re-schedule with the doubled timeout and the
-    alert, then scales the pool back and reads the job's end."""
+    worker. Reads the schedule-to-start timeout and the re-schedule with the doubled timeout, scales
+    the pool back and reads the job's end, then reads the alert. The alert stays firing for the
+    window its rule looks back over, so it is read after the recovery and its wait is not part of
+    it."""
     began = time.monotonic()
     entry = entry_of("memory_pending")
     value_s, _ = bound_s(entry)
     out = Outcome()
     first_s = schedule_to_start_s()
+    marks: dict[str, float] = {}
     with live() as surfaces:
         replicas = deployment(surfaces)["spec"]["replicas"]
         scaled = False
@@ -184,6 +188,7 @@ def memory_pending() -> None:
                 first_s,
             )
             waited_from = time.monotonic()
+            marks["first wait seen"] = time.time()
             out.see(f"{seen.detail}, pool at 0 replicas")
 
             def rescheduled() -> Observation:
@@ -208,25 +213,19 @@ def memory_pending() -> None:
                 f"the re-schedule doubles the timeout to {2 * first_s:.0f} s",
                 f"second timeout {waits[1].schedule_to_start_s:.0f} s",
             )
-            fired = fired_alert(surfaces)
-            out.see(
-                f"{ALERT} {'fired' if fired else 'did not fire'}"
-                + (
-                    f" at {fired}"
-                    if fired
-                    else f", Prometheus read: {surfaces.cluster.alert_cause}"
-                )
-            )
         finally:
             if scaled:
+                marks["pool scale-up sent"] = time.time()
                 surfaces.cluster.scale(SIMULATE_DEPLOYMENT, replicas)
         restored = time.monotonic()
         surfaces.cluster.wait_for(settled(surfaces, replicas), WAIT_FACTOR * value_s)
+        marks["pool ready"] = time.time()
         try:
             surfaces.cluster.wait_for(ended(surfaces, job), WAIT_FACTOR * value_s)
         except DeadlineExceeded as late:
             out.failed.append(f"the job did not end after the pool was back: {late}")
         out.recovery_s = time.monotonic() - waited_from
+        marks["job end seen"] = time.time()
         status = surfaces.status(job)["status"]
         events = surfaces.events(job)
         succeeded = of(events, "job.succeeded")
@@ -236,7 +235,41 @@ def memory_pending() -> None:
             f"pool back after {restored - waited_from:.0f} s of waiting; job {status}, "
             f"{len(succeeded)} job.succeeded event"
         )
+        out.see(steps(*surfaces.spans(job), marks))
+        fired = fired_alert(surfaces)
+        out.see(
+            f"{ALERT} {'fired' if fired else 'did not fire'}"
+            + (f" at {fired}" if fired else f", Prometheus read: {surfaces.cluster.alert_cause}")
+        )
     finish(entry, out, began)
+
+
+def steps(spans: list[Span], closed: float | None, marks: dict[str, float]) -> str:
+    """Each step of the recovery in seconds from the first scheduling of the simulate task, where
+    the first wait starts: Temporal's times of the simulate and aggregate activities and of the
+    workflow's close, and the scenario's own marks, in time order."""
+    sims = [s for s in spans if s.task == SIM]
+    if not sims:
+        return "steps: the history holds no simulate scheduling"
+    points = [
+        ("first wait timed out", sims[0].ended),
+        ("simulate scheduled again", sims[-1].scheduled if len(sims) > 1 else None),
+        ("simulate started", sims[-1].started),
+        ("simulate ended", sims[-1].ended),
+        ("job closed", closed),
+        *marks.items(),
+    ]
+    for agg in (s for s in spans if s.task == AGG):
+        points += [
+            ("aggregate scheduled", agg.scheduled),
+            ("aggregate started", agg.started),
+            ("aggregate ended", agg.ended),
+        ]
+    origin = sims[0].scheduled
+    timed = sorted((at - origin, label) for label, at in points if at is not None)
+    return "steps from the first simulate scheduling: " + ", ".join(
+        f"{label} {at:.1f} s" for at, label in timed
+    )
 
 
 def fired_alert(surfaces: Surfaces) -> str | None:

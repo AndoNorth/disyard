@@ -58,6 +58,17 @@ class Attempt:
 
 
 @dataclass(frozen=True)
+class Span:
+    """One run_task activity of a task as Temporal's history times it, in Unix seconds: when it was
+    scheduled, when a worker started it and when it ended, each None until it happened."""
+
+    task: str
+    scheduled: float
+    started: float | None
+    ended: float | None
+
+
+@dataclass(frozen=True)
 class QueueWait:
     """One scheduling of the simulate task's activity: the schedule-to-start timeout it was given,
     whether a worker started it, and how its wait ended (a timeout type, or None while open)."""
@@ -293,6 +304,12 @@ class Surfaces:
                     return scheduled[sid], event.event_time.ToNanoseconds()
         return None
 
+    def spans(self, job: Job) -> tuple[list[Span], float | None]:
+        """Every run_task activity of the job in the order Temporal scheduled it, and when the
+        workflow closed, None while it is open."""
+        history = self.loop.run_until_complete(temporal.history(self.workflows, job.job_id))
+        return spans_of(history)
+
     def objects_of(self, job: Job, task: str = SIM) -> list[str]:
         """The keys under the job's results for the task, over every attempt."""
         row = job.row
@@ -312,6 +329,47 @@ class Surfaces:
 
     def pods(self) -> list:
         return self.cluster.pods(SIMULATE)
+
+
+ACTIVITY_ENDS = (
+    "activity_task_completed_event_attributes",
+    "activity_task_failed_event_attributes",
+    "activity_task_timed_out_event_attributes",
+    "activity_task_canceled_event_attributes",
+)
+WORKFLOW_ENDS = (
+    "workflow_execution_completed_event_attributes",
+    "workflow_execution_failed_event_attributes",
+    "workflow_execution_canceled_event_attributes",
+    "workflow_execution_terminated_event_attributes",
+    "workflow_execution_timed_out_event_attributes",
+)
+
+
+def spans_of(history: list) -> tuple[list[Span], float | None]:
+    """The run_task activities of a workflow history with their times, and the workflow's close
+    time. Temporal writes the started event of an activity when the activity ends, stamped with the
+    time the worker started it, so a started time reads only once the activity ended."""
+    found: dict[int, list] = {}
+    closed = None
+    for event in history:
+        at = event.event_time.ToNanoseconds() / 1e9
+        if event.HasField("activity_task_scheduled_event_attributes"):
+            a = event.activity_task_scheduled_event_attributes
+            if a.activity_type.name == "run_task":
+                task = json.loads(a.input.payloads[0].data)["request"]["taskid"]
+                found[event.event_id] = [task, at, None, None]
+        elif event.HasField("activity_task_started_event_attributes"):
+            sid = event.activity_task_started_event_attributes.scheduled_event_id
+            if sid in found:
+                found[sid][2] = at
+        elif any(event.HasField(name) for name in WORKFLOW_ENDS):
+            closed = at
+        else:
+            ending = next((name for name in ACTIVITY_ENDS if event.HasField(name)), None)
+            if ending and (sid := getattr(event, ending).scheduled_event_id) in found:
+                found[sid][3] = at
+    return [Span(*found[sid]) for sid in sorted(found)], closed
 
 
 def task_pod_prefix(task: str) -> str:
