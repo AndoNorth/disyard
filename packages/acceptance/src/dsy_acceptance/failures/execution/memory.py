@@ -200,13 +200,20 @@ def memory_pending() -> None:
                 State("the first wait timed out and the task was scheduled again", rescheduled),
                 WAIT_FACTOR * (first_s + value_s),
             )
-            waited_s = time.monotonic() - waited_from
+            seen_s = time.monotonic() - waited_from
+            out.see(f"{seen.detail}, {seen_s:.0f} s after the first wait was seen")
             waits = surfaces.sim_waits(job)
-            out.see(f"{seen.detail}, {waited_s:.0f} s after the first wait began")
+            # The scenario sees the scheduling and the timeout each up to a poll late, so two
+            # sightings can be closer than the wait itself; Temporal's own times are the wait.
+            # Temporal keeps a timer's due time to the millisecond, so a wait may read up to 1 ms
+            # short of its timeout.
+            first = next(s for s in surfaces.spans(job)[0] if s.task == SIM)
+            waited_s = first.ended - first.scheduled
             out.expect(
-                waits[0].schedule_to_start_s == first_s and waited_s >= first_s,
+                waits[0].schedule_to_start_s == first_s and waited_s >= first_s - 0.001,
                 f"the first wait lasts the {first_s:.0f} s of the contract",
-                f"first timeout {waits[0].schedule_to_start_s:.0f} s, ended after {waited_s:.0f} s",
+                f"first timeout {waits[0].schedule_to_start_s:.0f} s, timed out {waited_s:.1f} s "
+                "after it was scheduled",
             )
             out.expect(
                 waits[1].schedule_to_start_s == 2 * first_s,
